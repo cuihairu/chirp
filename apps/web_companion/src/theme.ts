@@ -1,30 +1,31 @@
 import { createTheme } from '@mui/material/styles';
 
-// Dark, chat-density theme shared by every page.
+// Dark chat-density theme shared by every page.
+// CHIRP-UX-001 §4.5：与桌面端同一色板（indigo 主色 + §2.1 深色规范态），
+// 圆角阶与文本三档对齐 §2.3。
 export const theme = createTheme({
   palette: {
     mode: 'dark',
-    primary: { main: '#6366f1' },
-    background: { default: '#0f1117', paper: '#171a23' },
-    // 显式钉住三级文本层级：MUI 9 的 Typography color prop 只认驼峰写法
-    // （textSecondary/textDisabled），点号写法（color="text.secondary"）静默
-    // 通过类型检查但运行时不生成任何颜色类，全部回落继承 text.primary——
-    // 时间戳、空态文案与脚注跟正文同亮。值与桌面端同款（桌面端 UI 审核实测
-    // 14.03/7.55/4.56，均 ≥AA）；sx 里的 color: 'text.primary' 走 sx 引擎，
-    // 点号写法本来就好，不受影响。
+    primary: { main: '#6366f1', contrastText: '#ffffff' },
+    secondary: { main: '#a5b4fc' },
+    background: { default: '#0f1115', paper: '#161923' },
+    divider: '#222741',
+    // 显式钉住三级文本层级（驼峰写法;注释历史教训见原文件）:
+    // 与桌面端同款三档,§2.1 text/text-2/text-3。
     text: {
-      primary: '#eef1f4',
-      secondary: 'rgba(238, 241, 244, 0.70)',
-      disabled: 'rgba(238, 241, 244, 0.50)',
+      primary: '#f3f4f6',
+      secondary: '#9ca3af',
+      disabled: '#6b7280',
     },
   },
+  shape: { borderRadius: 12 },
   typography: {
-    fontSize: 13.5,
+    fontSize: 13,
   },
   components: {
     MuiDrawer: {
       styleOverrides: {
-        paper: { backgroundColor: '#171a23' },
+        paper: { backgroundColor: '#161923' },
       },
     },
   },

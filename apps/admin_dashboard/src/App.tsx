@@ -26,13 +26,26 @@ const drawerWidth = 240;
 const theme = createTheme({
   palette: {
     mode: 'dark',
+    // CHIRP-UX-001 §4.6:与全端同一色板(indigo 主色/§2.1 深色底/三档文本)。
     primary: {
       main: '#6366f1',
+      contrastText: '#ffffff',
     },
     secondary: {
-      main: '#ec4899',
+      main: '#a5b4fc',
+    },
+    background: {
+      default: '#0f1115',
+      paper: '#161923',
+    },
+    divider: '#222741',
+    text: {
+      primary: '#f3f4f6',
+      secondary: '#9ca3af',
+      disabled: '#6b7280',
     },
   },
+  shape: { borderRadius: 12 },
 });
 
 function App() {

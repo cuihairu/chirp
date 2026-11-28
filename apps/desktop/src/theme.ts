@@ -1,33 +1,43 @@
 import { createTheme } from '@mui/material/styles';
 
-// 桌面聊天 App 深色主题：与图标同族的青绿主色。
+// 桌面聊天 App 深色主题（CHIRP-UX-001 §4.4）：主色青绿 → indigo
+// （桌面原型既有裁决成文化），与移动/harmony 同一色板。保留桌面布局，
+// 只对齐色彩/字阶/圆角/按钮语言。
 export const theme = createTheme({
   palette: {
     mode: 'dark',
-    // contrastText 显式钉住自研气泡文字色（主色底上的近黑文字，UI 审核实测
-    // 对比达标）；ChatPanel 用 primary.contrastText 令牌引用，换主色时这里
-    // 一处跟随。
-    primary: { main: '#2ecc9f', contrastText: '#08130f' },
-    secondary: { main: '#7c8cf8' },
-    background: { default: '#181a20', paper: '#1f222a' },
-    divider: '#2c303a',
+    // contrastText 显式钉住主色底上的文字色：indigo #6366f1 底上白字
+    // 对比 ≥4.5:1（自气泡文字经 primary.contrastText 一处跟随）。
+    primary: { main: '#6366f1', contrastText: '#ffffff' },
+    secondary: { main: '#a5b4fc' },
+    background: { default: '#0f1115', paper: '#161923' },
+    divider: '#222741',
     // 显式钉住三级文本层级：MUI 9 的 Typography color 只认 textSecondary/
-    // textDisabled 驼峰写法，点号写法（color="text.secondary"）静默通过类型
-    // 检查但运行时不生成任何颜色类，全部回落继承 text.primary——时间戳、
-    // 左栏脚注、气泡发送者名与正文同亮。0.5/0.7 两档在 paper 上仍 ≥5:1。
+    // textDisabled 驼峰写法；三档数值 §2.1 text/text-2/text-3。
     text: {
-      primary: '#eef1f4',
-      secondary: 'rgba(238, 241, 244, 0.70)',
-      disabled: 'rgba(238, 241, 244, 0.50)',
+      primary: '#f3f4f6',
+      secondary: '#9ca3af',
+      disabled: '#6b7280',
     },
   },
-  shape: { borderRadius: 10 },
+  shape: { borderRadius: 12 },
   typography: {
     fontFamily: '"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
+    fontSize: 13,
   },
   components: {
     MuiListItemButton: {
       defaultProps: { dense: true },
+    },
+    MuiPaper: {
+      styleOverrides: {
+        rounded: { borderRadius: 16 },
+      },
+    },
+    MuiButton: {
+      styleOverrides: {
+        root: { borderRadius: 999, textTransform: 'none' },
+      },
     },
   },
 });
