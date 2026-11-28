@@ -3,7 +3,7 @@ import { PresenceStatus } from '@chirp/proto/social';
 import type { ConnStatus } from '@chirp/app-protocol/chirp_client';
 import { appServices } from '../common/AppServices';
 import { TabBar, TopBar, Avatar, PillButton, Sheet } from '../common/widgets.ets';
-import { C, R, S, ChatRouteParams, conversationTime } from '../common/Tokens';
+import { C, R, S, ChatRouteParams, TtlTier, conversationTime } from '../common/Tokens';
 import { privateKey, groupKey, type Conversation } from '../code/state/models';
 import { upsertConversation } from '../code/state/conversation_store';
 
@@ -23,6 +23,7 @@ struct SessionsPage {
   @State showNewGroup: boolean = false;
   @State peerIdInput: string = '';
   @State groupNameInput: string = '';
+  @State ttlSelection: number = 0;
   @State sheetError: string = '';
   @State busy: boolean = false;
   private now: number = Date.now();
@@ -142,6 +143,7 @@ struct SessionsPage {
               this.groupNameInput = v;
               this.sheetError = '';
             })
+            this.TtlSegment()
             if (this.sheetError !== '') {
               Text(this.sheetError)
                 .fontSize(13)
@@ -273,6 +275,47 @@ struct SessionsPage {
       .onChange((v: string) => onChange(v))
   }
 
+  /** TTL 分段档位(07 稿,§6 裁决三档+永久;值=秒,0=永久)。 */
+  private static readonly TTL_TIERS: TtlTier[] = [
+    new TtlTier('永久', 0),
+    new TtlTier('1 天', 86400),
+    new TtlTier('7 天', 604800),
+    new TtlTier('30 天', 2592000),
+  ];
+
+  @Builder
+  private TtlSegment() {
+    Column({ space: 6 }) {
+      Text('消息有效期')
+        .fontSize(12)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(C.text3)
+        .width('100%')
+      Row({ space: 4 }) {
+        ForEach(SessionsPage.TTL_TIERS, (tier: TtlTier, idx: number) => {
+          Text(tier.label)
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.ttlSelection === idx ? '#ffffff' : C.text2)
+            .backgroundColor(this.ttlSelection === idx ? C.accent : Color.Transparent)
+            .borderRadius(R.pill)
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+            .onClick(() => {
+              this.ttlSelection = idx;
+            })
+        }, (tier: TtlTier) => tier.label)
+      }
+      .padding(3)
+      .backgroundColor(C.surface2)
+      .borderRadius(R.pill)
+      .width('100%')
+    }
+    .width('100%')
+    .margin({ top: 10 })
+  }
+
   private get privates(): Conversation[] {
     return this.conversations.filter((c) => c.kind === 'private');
   }
@@ -343,6 +386,7 @@ struct SessionsPage {
     this.sheetError = '';
     this.peerIdInput = '';
     this.groupNameInput = '';
+    this.ttlSelection = 0;
     if (kind === 'newChat') this.showNewChat = true;
     else this.showNewGroup = true;
   }
@@ -380,7 +424,8 @@ struct SessionsPage {
     if (this.busy || name === '' || !services) return;
     this.busy = true;
     try {
-      const groupId = await services.api.createGroup(name);
+      const ttl = SessionsPage.TTL_TIERS[this.ttlSelection].seconds;
+      const groupId = await services.api.createGroup(name, '', ttl);
       if (groupId) {
         this.closeSheets();
         this.openConversation(groupKey(groupId));

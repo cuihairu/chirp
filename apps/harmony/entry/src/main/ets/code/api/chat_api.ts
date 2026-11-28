@@ -642,10 +642,10 @@ export class ChatApi {
     void this.refreshGroups();
   }
 
-  async createGroup(name: string, description = ''): Promise<string | null> {
+  async createGroup(name: string, description = '', ttlSeconds = 0): Promise<string | null> {
     const userId = this.auth.get().userId;
     if (!userId) return null;
-    const resp = await this.conn.request(CREATE_GROUP, { creatorId: userId, groupName: name, description });
+    const resp = await this.conn.request(CREATE_GROUP, { creatorId: userId, groupName: name, description, ttlSeconds });
     if (resp.code !== 0) return null;
     await this.refreshGroups();
     return resp.groupId;

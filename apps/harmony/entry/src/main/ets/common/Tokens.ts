@@ -119,3 +119,14 @@ export class GroupRouteParams {
   /** 群组 id；空串 = 列表/新建模式。 */
   groupId: string = '';
 }
+
+/** 建群 TTL 分段档位(07 稿,CHIRP-UX-001 §6 裁决三档+永久)。 */
+export class TtlTier {
+  label: string;
+  seconds: number;
+
+  constructor(label: string, seconds: number) {
+    this.label = label;
+    this.seconds = seconds;
+  }
+}

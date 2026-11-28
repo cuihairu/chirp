@@ -2,7 +2,7 @@ import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
 import { appServices } from '../common/AppServices';
 import { TopBar, Avatar, PillButton, Sheet } from '../common/widgets.ets';
-import { C, R, S, ChatRouteParams, GroupRouteParams, conversationTime } from '../common/Tokens';
+import { C, R, S, ChatRouteParams, GroupRouteParams, TtlTier, conversationTime } from '../common/Tokens';
 import { groupKey } from '../code/state/models';
 import type { Conversation } from '../code/state/models';
 
@@ -50,6 +50,7 @@ struct GroupPage {
   @State showAlias: boolean = false;
   @State showMute: boolean = false;
   @State nameInput: string = '';
+  @State ttlSelection: number = 0;
   @State inviteInput: string = '';
   @State aliasInput: string = '';
   @State muteMinutes: string = '';
@@ -167,6 +168,7 @@ struct GroupPage {
               this.nameInput = v;
               this.sheetError = '';
             })
+            this.TtlSegment()
             if (this.sheetError !== '') {
               Text(this.sheetError)
                 .fontSize(13)
@@ -296,6 +298,47 @@ struct GroupPage {
       .height(48)
       .width('100%')
       .onChange((v: string) => onChange(v))
+  }
+
+  /** TTL 分段档位(07 稿,§6 裁决三档+永久;值=秒,0=永久)。 */
+  private static readonly TTL_TIERS: TtlTier[] = [
+    new TtlTier('永久', 0),
+    new TtlTier('1 天', 86400),
+    new TtlTier('7 天', 604800),
+    new TtlTier('30 天', 2592000),
+  ];
+
+  @Builder
+  private TtlSegment() {
+    Column({ space: 6 }) {
+      Text('消息有效期')
+        .fontSize(12)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(C.text3)
+        .width('100%')
+      Row({ space: 4 }) {
+        ForEach(GroupPage.TTL_TIERS, (tier: TtlTier, idx: number) => {
+          Text(tier.label)
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.ttlSelection === idx ? '#ffffff' : C.text2)
+            .backgroundColor(this.ttlSelection === idx ? C.accent : Color.Transparent)
+            .borderRadius(R.pill)
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+            .onClick(() => {
+              this.ttlSelection = idx;
+            })
+        }, (tier: TtlTier) => tier.label)
+      }
+      .padding(3)
+      .backgroundColor(C.surface2)
+      .borderRadius(R.pill)
+      .width('100%')
+    }
+    .width('100%')
+    .margin({ top: 10 })
   }
 
   @Builder
@@ -499,6 +542,7 @@ struct GroupPage {
 
   private openCreate(): void {
     this.nameInput = '';
+    this.ttlSelection = 0;
     this.sheetError = '';
     this.showCreate = true;
   }
@@ -611,7 +655,8 @@ struct GroupPage {
     if (this.busy || name === '' || !services) return;
     this.busy = true;
     try {
-      const groupId = await services.api.createGroup(name);
+      const ttl = GroupPage.TTL_TIERS[this.ttlSelection].seconds;
+      const groupId = await services.api.createGroup(name, '', ttl);
       if (groupId) {
         this.closeCreate();
         this.openConversation(groupKey(groupId));
