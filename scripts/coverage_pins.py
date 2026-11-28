@@ -9,9 +9,9 @@
 KNOWN_UNCOVERABLE = {
     # crash_handler SelfExeDir: the readlink-failure return line. /proc/self/exe
     # resolves for every real (and therefore test) process; the branch-level
-    # entry for the same condition (crash_handler.cc arm set, line 92) carries
+    # entry for the same condition (crash_handler.cc arm set, line 95) carries
     # the full rationale - keep the two in sync.
-    ("libs/common/crash_handler.cc", 93),
+    ("libs/common/crash_handler.cc", 96),
     # gzip.cc zlib-internal failure arms with fixed valid arguments:
     # deflateInit2/inflateInit2 return non-OK only on allocation failure,
     # and the compress Z_STREAM_END check cannot trip because deflateBound
@@ -29,18 +29,20 @@ KNOWN_UNCOVERABLE = {
     # Keep in sync with the branch-level entry for the same lambda below.
     # Re-pinned 302/303 -> 321/322 for the socket-lifetime fix's +19-line
     # upstream drift (36e294c), then 321/322 -> 325/327/329 when the resolve
-    # phase was added to ConnectTcpWithDeadline.)
-    ("services/app/notification/src/http_push_transport.cc", 325),
-    ("services/app/notification/src/http_push_transport.cc", 327),
-    ("services/app/notification/src/http_push_transport.cc", 329),
+    # phase was added to ConnectTcpWithDeadline, then 325/327/329 -> 326/328/330
+    # for the i18n comment rewrap's +1-line drift (2026-11-28).)
+    ("services/app/notification/src/http_push_transport.cc", 326),
+    ("services/app/notification/src/http_push_transport.cc", 328),
+    ("services/app/notification/src/http_push_transport.cc", 330),
     # Connect's success-path "new TcpHttpConnection" lines carry only the
     # bad_alloc unwind block of the make_unique call; the live block of the
     # statement sits on the neighbouring return line and is covered by the
     # loopback tests. Same for the SSL factory's plain-scheme fallthrough.
     # (Re-pinned 351/523 -> 370/542 for the same 36e294c drift, then
-    # 370/542 -> 395/567 for the resolve-phase addition's +25-line drift.)
-    ("services/app/notification/src/http_push_transport.cc", 395),
-    ("services/app/notification/src/http_push_transport.cc", 567),
+    # 370/542 -> 395/567 for the resolve-phase addition's +25-line drift, then
+    # 395/567 -> 396/568 for the i18n comment rewrap's +1-line drift (2026-11-28).)
+    ("services/app/notification/src/http_push_transport.cc", 396),
+    ("services/app/notification/src/http_push_transport.cc", 568),
     # Frame encoder guards: needs a >4GiB message / a Message whose
     # SerializeToArray disagrees with ByteSizeLong. L12's untaken arms are
     # the >UINT32_MAX / >INT_MAX sides of the size check (same 4GiB wall).
@@ -119,19 +121,19 @@ KNOWN_UNCOVERABLE = {
     # erased only together with timer->cancel(); a handler already dispatched
     # before the cancel exits at the timer_ec arm above, so the find-miss
     # return is unreachable by construction.
-    ("sdks/core/src/sdk_client.cc", 498),
+    ("sdks/core/src/sdk_client.cc", 525),
     # ChatClient::Impl::SendRequest pending_.emplace: next_seq_ is monotonic,
     # so the red-black insert comparison always walks the greater side; the
     # less/duplicate arms would require a 2^32 sequence wrap.
-    ("sdks/core/src/sdk_client.cc", 507),
+    ("sdks/core/src/sdk_client.cc", 534),
     # SendPacket null-socket arm: every caller is state-guarded via
     # ReadyForRequests(), so socket_ is only null inside the teardown window
     # between DoClose dropping the socket and the state flip - a disconnect
     # race no public-API sequence reaches deterministically.
-    ("sdks/core/src/sdk_client.cc", 792),
+    ("sdks/core/src/sdk_client.cc", 829),
     # HandleFrame pong match: the untaken arm is the throw edge into landing
     # pad block 83 (string/stdexcept during logging).
-    ("sdks/core/src/sdk_client.cc", 628),
+    ("sdks/core/src/sdk_client.cc", 658),
     # Login/Request/SendMessage asio::post lines: untaken arms are (a) throw
     # edges, (b) the out-edges of pad blocks 13/11 which have no in-edges,
     # and (c) the fall arm of the same-destination merge emitted for the
@@ -140,13 +142,13 @@ KNOWN_UNCOVERABLE = {
     # SBO/heap std::function captures -- takes the tree arm; the fall arm is
     # the untaken half of an always-equal allocator/equality check (same
     # shape as the asio chrono_time_traits comparisons excluded above).
-    ("sdks/core/src/sdk_client.cc", 128),
-    ("sdks/core/src/sdk_client.cc", 274),
-    ("sdks/core/src/sdk_client.cc", 319),
+    ("sdks/core/src/sdk_client.cc", 133),
+    ("sdks/core/src/sdk_client.cc", 290),
+    ("sdks/core/src/sdk_client.cc", 339),
     # ChatClient::Impl::SendPacket socket guard: every caller checks the
     # connection state on the same io thread immediately before sending, and
     # only DoClose (same thread) clears socket_.
-    ("sdks/core/src/sdk_client.cc", 786),
+    ("sdks/core/src/sdk_client.cc", 823),
     # Logger::LevelToString fallthrough: every enumerator has a case; the
     # trailing return only exists to satisfy the compiler.
     ("libs/common/logger.cc", 40),
@@ -197,7 +199,7 @@ KNOWN_UNCOVERABLE = {
     # the race against a pending tick in every deterministic test loop.
     # (Line re-pinned for the P1-5 per-device split: slot param + Late
     # struct pushed RunCheck down; guard semantics unchanged.)
-    ("services/shared/chat/src/delivery_ack_manager.cc", 165),
+    ("services/shared/chat/src/delivery_ack_manager.cc", 167),
     # MetricsHttpServer::Start catch arm: async_accept(ec form) does not
     # throw, so the arm is purely defensive.
     ("libs/common/src/metrics_http_server.cc", 35),
@@ -230,13 +232,13 @@ KNOWN_UNCOVERABLE = {
     # ServiceBridge::FailClient re-entry guard: the failed/closing flags make a
     # second entry unreachable in the single-threaded call graph - the timer,
     # read and write completions all check those flags before calling.
-    ("libs/network/service_bridge.cc", 398),
+    ("libs/network/service_bridge.cc", 406),
     # ServiceBridge::ReattachForDegrade expired-credential erase: a forward
     # for a session whose weak ref already expired dereferences the session
     # in DegradeSearch first, so reaching this arm would already be
     # use-after-free - unreachable in the single-threaded gateway graph.
-    ("libs/network/service_bridge.cc", 452),
-    ("libs/network/service_bridge.cc", 453),
+    ("libs/network/service_bridge.cc", 462),
+    ("libs/network/service_bridge.cc", 463),
     # Server-plane registry defensive arms: the by-id map and the
     # tuple/game-user index are only ever mutated together under one lock,
     # so a tuple hit whose by-id record is missing cannot happen. (These
@@ -268,7 +270,7 @@ KNOWN_UNCOVERABLE = {
     # Confirmed compiler-attribution artifact via a gcc13/gcc15 minimal
     # repro; the CI compiler (ubuntu-22.04 gcc11) does not emit the line as
     # uncovered at all, so this pin is a local-parity shim only.
-    ("libs/network/redis_client.cc", 97),
+    ("libs/network/redis_client.cc", 99),
     # base64 DecodeTable function-local static: gcov counts the guard's
     # exception-cleanup arcs, but MakeDecodeTable is non-throwing so those
     # arcs can never fire.
@@ -283,33 +285,33 @@ KNOWN_UNCOVERABLE = {
     #   now covers each step-failure arm in turn), while the statement text is constant and prepare
     #   cannot fail on a healthy schema. The del arm (block 220) is covered empirically by
     #   DeleteMessageFailsWhenMapDropped (after the map is tampered with, del_fts's subquery prepare
-    #   fails immediately), so it is not listed here. Lines 151-154/194-198 including 152/195:
+    #   fails immediately), so it is not listed here. Lines 158-161/202-206 including 159/203:
     #   gcov counts continuation lines of multi-literal-concatenated error messages separately,
     #   so each line must be pinned individually.
-    # (3) The rollback arm for ins_fts.Run failure in UpsertMessage (187-188) is unreachable: when
+    # (3) The rollback arm for ins_fts.Run failure in UpsertMessage (195-196) is unreachable: when
     #   the fts mirror table is damaged, the earlier del step in the transaction must fail first
     #   (same as (2)), and likewise for ins_map.
-    ("services/search/src/message_search_index.cc", 114),
-    ("services/search/src/message_search_index.cc", 115),
-    ("services/search/src/message_search_index.cc", 116),
-    ("services/search/src/message_search_index.cc", 143),
-    ("services/search/src/message_search_index.cc", 151),
-    ("services/search/src/message_search_index.cc", 152),
-    ("services/search/src/message_search_index.cc", 153),
-    ("services/search/src/message_search_index.cc", 154),
-    ("services/search/src/message_search_index.cc", 156),
-    ("services/search/src/message_search_index.cc", 157),
-    ("services/search/src/message_search_index.cc", 187),
-    ("services/search/src/message_search_index.cc", 188),
-    ("services/search/src/message_search_index.cc", 194),
+    ("services/search/src/message_search_index.cc", 119),
+    ("services/search/src/message_search_index.cc", 120),
+    ("services/search/src/message_search_index.cc", 121),
+    ("services/search/src/message_search_index.cc", 150),
+    ("services/search/src/message_search_index.cc", 158),
+    ("services/search/src/message_search_index.cc", 159),
+    ("services/search/src/message_search_index.cc", 160),
+    ("services/search/src/message_search_index.cc", 161),
+    ("services/search/src/message_search_index.cc", 163),
+    ("services/search/src/message_search_index.cc", 164),
     ("services/search/src/message_search_index.cc", 195),
-    ("services/search/src/message_search_index.cc", 197),
-    ("services/search/src/message_search_index.cc", 198),
-    ("services/search/src/message_search_index.cc", 208),
-    ("services/search/src/message_search_index.cc", 209),
-    ("services/search/src/message_search_index.cc", 284),
-    ("services/search/src/message_search_index.cc", 285),
-    ("services/search/src/message_search_index.cc", 287),
+    ("services/search/src/message_search_index.cc", 196),
+    ("services/search/src/message_search_index.cc", 202),
+    ("services/search/src/message_search_index.cc", 203),
+    ("services/search/src/message_search_index.cc", 205),
+    ("services/search/src/message_search_index.cc", 206),
+    ("services/search/src/message_search_index.cc", 216),
+    ("services/search/src/message_search_index.cc", 217),
+    ("services/search/src/message_search_index.cc", 297),
+    ("services/search/src/message_search_index.cc", 298),
+    ("services/search/src/message_search_index.cc", 300),
     # CleanupOfflineUsers' purge condition: the erase arm needs last_seen
     # older than 24h (the body is already GCOVR_EXCL_LINE'd); the adjacent
     # short-circuit arm is dropped with it because exclusions are per line.
@@ -323,7 +325,7 @@ KNOWN_UNCOVERABLE = {
     # POLLNVAL needs the fd closed underneath the live connection, which the
     # transport never does while waiting. SslHttpConnection::WaitReadable
     # (line 261) is the same shape with the same justification.
-    ("services/app/notification/src/http_push_transport.cc", 261),
+    ("services/app/notification/src/http_push_transport.cc", 262),
     # ConnectTcpWithDeadline timer lambda: the wait_ec-false arm only fires
     # when the timer expires before async_resolve/async_connect settles -
     # the same environment race already excluded on the entries above (the
@@ -334,10 +336,10 @@ KNOWN_UNCOVERABLE = {
     # chrono-comparison lines (322 / 587) carry the live block only on newer
     # gcc; the CI compiler leaves unwind-only attribution there (pin history:
     # 350/562 pre-resolve-phase, comment re-pinned with the region).
-    ("services/app/notification/src/http_push_transport.cc", 322),
-    ("services/app/notification/src/http_push_transport.cc", 587),
-    ("services/app/notification/src/http_push_transport.cc", 590),
+    ("services/app/notification/src/http_push_transport.cc", 323),
+    ("services/app/notification/src/http_push_transport.cc", 588),
     ("services/app/notification/src/http_push_transport.cc", 591),
+    ("services/app/notification/src/http_push_transport.cc", 592),
     # ReadReceiptManager ChannelKey npos arm: ChannelKey always builds
     # `std::to_string(type) + ":" + channel_id` (read_receipt_manager.h:65),
     # so find(':') never returns npos and the defense arm is dead code.
@@ -369,9 +371,9 @@ KNOWN_UNCOVERABLE = {
     # requeued_ insertion); reaching them requires bad_alloc during map ops.
     # (Lines re-pinned for the P1-5 per-device split: slot param + struct
     # member insertions shifted the statements; pad semantics unchanged.)
-    ("services/shared/chat/src/delivery_ack_manager.cc", 116),
-    ("services/shared/chat/src/delivery_ack_manager.cc", 182),
-    ("services/shared/chat/src/delivery_ack_manager.cc", 185),
+    ("services/shared/chat/src/delivery_ack_manager.cc", 118),
+    ("services/shared/chat/src/delivery_ack_manager.cc", 184),
+    ("services/shared/chat/src/delivery_ack_manager.cc", 187),
     # InstallSignalStop async_wait registration: untaken arms are asio
     # internal signal_set/error_code paths (and the shared_ptr capture's
     # throw edge); the handler itself is covered by the SIGINT probe.
@@ -428,12 +430,12 @@ KNOWN_UNCOVERABLE = {
     ("services/app/auth/src/mysql_session_store.cc", 399),
     ("services/app/auth/src/mysql_session_store.cc", 446),
     ("services/app/auth/src/mysql_session_store.cc", 554),
-    ("services/app/auth/src/mysql_user_store.cc", 237),
-    ("services/app/auth/src/mysql_user_store.cc", 281),
-    ("services/app/auth/src/mysql_user_store.cc", 325),
-    ("services/app/auth/src/mysql_user_store.cc", 431),
-    ("services/app/auth/src/mysql_user_store.cc", 459),
-    ("services/app/auth/src/mysql_user_store.cc", 488),
+    ("services/app/auth/src/mysql_user_store.cc", 240),
+    ("services/app/auth/src/mysql_user_store.cc", 284),
+    ("services/app/auth/src/mysql_user_store.cc", 328),
+    ("services/app/auth/src/mysql_user_store.cc", 434),
+    ("services/app/auth/src/mysql_user_store.cc", 462),
+    ("services/app/auth/src/mysql_user_store.cc", 491),
     # AuthService password_reset_tokens_ insert: untaken arms are EH pads
     # for unordered_map operator[] (bad_alloc only); semantic insert path
     # is covered by PasswordResetFlow.
@@ -465,40 +467,44 @@ KNOWN_UNCOVERABLE = {
     # plus the always-equal allocator half of inlined moves inside the
     # closure. Semantic arms (NotConnected guard, connected path) are covered
     # by AllConvenienceMethodsFailFastWhenNotConnected + the per-API matrix.
-    ("sdks/core/src/sdk_client.cc", 973),
-    ("sdks/core/src/sdk_client.cc", 1042),
-    ("sdks/core/src/sdk_client.cc", 1086),
-    ("sdks/core/src/sdk_client.cc", 1099),
-    ("sdks/core/src/sdk_client.cc", 1149),
-    ("sdks/core/src/sdk_client.cc", 1167),
-    ("sdks/core/src/sdk_client.cc", 1181),
-    ("sdks/core/src/sdk_client.cc", 1197),
-    ("sdks/core/src/sdk_client.cc", 1227),
-    ("sdks/core/src/sdk_client.cc", 1242),
-    ("sdks/core/src/sdk_client.cc", 1268),
-    ("sdks/core/src/sdk_client.cc", 1315),
-    ("sdks/core/src/sdk_client.cc", 1328),
-    ("sdks/core/src/sdk_client.cc", 1357),
-    ("sdks/core/src/sdk_client.cc", 1371),
-    ("sdks/core/src/sdk_client.cc", 1384),
+    ("sdks/core/src/sdk_client.cc", 1020),
+    ("sdks/core/src/sdk_client.cc", 1091),
+    ("sdks/core/src/sdk_client.cc", 1137),
+    ("sdks/core/src/sdk_client.cc", 1150),
+    ("sdks/core/src/sdk_client.cc", 1200),
+    ("sdks/core/src/sdk_client.cc", 1219),
+    ("sdks/core/src/sdk_client.cc", 1233),
+    ("sdks/core/src/sdk_client.cc", 1249),
+    ("sdks/core/src/sdk_client.cc", 1279),
+    ("sdks/core/src/sdk_client.cc", 1296),
+    ("sdks/core/src/sdk_client.cc", 1322),
+    ("sdks/core/src/sdk_client.cc", 1369),
+    ("sdks/core/src/sdk_client.cc", 1382),
+    ("sdks/core/src/sdk_client.cc", 1411),
+    ("sdks/core/src/sdk_client.cc", 1425),
+    ("sdks/core/src/sdk_client.cc", 1438),
     # RecallMessage (the recall alias) repeats the closure shape of
     # DeleteMessage above, plus the always-equal comparison half of the bool
     # setter on the shared request message. Both semantic paths (NotConnected
     # fail-fast and the typed round trip) are asserted by
     # AllConvenienceMethodsFailFastWhenNotConnected +
     # RecallSendsSoftDeleteForTheAuthor.
-    ("sdks/core/src/sdk_client.cc", 1211),
+    ("sdks/core/src/sdk_client.cc", 1263),
     # TypedRequest lambda: untaken arms are EH pads for Resp{}/
     # ParseFromString failure construction and the std::function invoke
     # landing pads; ec-ok, BadResponse and success arms are covered by
     # UnparseableResponseReportsBadResponse + the typed-request matrix.
-    ("sdks/core/src/sdk_client.cc", 957),
-    ("sdks/core/src/sdk_client.cc", 962),
+    # (Re-pinned to the statement lines the rationale describes: the old
+    # 957/962 numbers had drifted onto a neighbouring helper and a comment
+    # line and were inert; the 2026-11-28 i18n comment rewrap shifted the
+    # file +46 lines, so the pins now track the template/lambda lines.)
+    ("sdks/core/src/sdk_client.cc", 1010),
+    ("sdks/core/src/sdk_client.cc", 1014),
     # SendMessage private channel_id ternary string concat: untaken arms
     # are throw edges into the `a + "|" + b` landing pads (bad_alloc); both
     # orderings (user<=peer and peer<user) are covered by the SSO/heap
     # receiver probes.
-    ("sdks/core/src/sdk_client.cc", 990),
+    ("sdks/core/src/sdk_client.cc", 1039),
     # -- 2026-11-09 LAY-003/004 split migration: these lines in main.cc used to sit in coverage-exempt
     # entry files (basename main* was excluded); after the split into *_dispatch.cc they entered the
     # statistics. All are unreachable arms protected by lock-held invariants (the member-count check and
@@ -507,38 +513,38 @@ KNOWN_UNCOVERABLE = {
     # party HandleLeaveParty: members.count(user_id) > 0 was just checked at 874-880, and RemoveMemberLocked
     # under the same lock re-queries the same party and erases the same member, so it cannot fail — the
     # false arm is unreachable (party_service_test pins the lock-guarded arm).
-    ("services/party/src/party_dispatch.cc", 883),
-    ("services/party/src/party_dispatch.cc", 884),
     ("services/party/src/party_dispatch.cc", 885),
     ("services/party/src/party_dispatch.cc", 886),
+    ("services/party/src/party_dispatch.cc", 887),
+    ("services/party/src/party_dispatch.cc", 888),
     # party HandleKickPartyMember: members.count(target) > 0 was just checked at 946-950, and
     # RemoveMemberLocked in the same critical section cannot fail — the false arm is unreachable.
-    ("services/party/src/party_dispatch.cc", 951),
-    ("services/party/src/party_dispatch.cc", 952),
+    ("services/party/src/party_dispatch.cc", 953),
     ("services/party/src/party_dispatch.cc", 954),
-    ("services/party/src/party_dispatch.cc", 955),
+    ("services/party/src/party_dispatch.cc", 956),
+    ("services/party/src/party_dispatch.cc", 957),
     # party offline removal: after the user_to_party hit (checked at 1168-1171), RemoveMemberLocked failing
     # would require parties/members to diverge from user_to_party — both maps are always inserted and
     # erased in pairs inside the same critical section (RemoveMemberLocked erases in the same stretch),
     # so the invariant cannot break.
-    ("services/party/src/party_dispatch.cc", 1174),
+    ("services/party/src/party_dispatch.cc", 1176),
     # -- 2026-11-09 LAY-001 split migration: the basic dispatch table's game-relay switch is already
     # intercepted by the outer `if (outcome != kNoGamePrefix)`; the kNoGamePrefix case label + break is a
     # defensively unreachable arm (the source comment says the same).
-    ("services/shared/chat/src/basic_packet_handler.cc", 501),
-    ("services/shared/chat/src/basic_packet_handler.cc", 502),
+    ("services/shared/chat/src/basic_packet_handler.cc", 519),
+    ("services/shared/chat/src/basic_packet_handler.cc", 520),
     # -- 2026-11-09 LAY-002 split migration: the corresponding lines in main_enhanced.cc entered the
     # statistics. Success arm of the NPC rerouted-publish callback: SendEventPublish's callback only takes
     # the Info branch when the gateway truly answers EVENT_PUBLISH_RESP(OK) — unit tests only hold a peer
     # that was never Start()ed (the fail-fast failure arm is covered by NpcReceiverPublishesUtteranceEvent),
     # and the live-link semantics are proven separately by the --smoke-npc smoke run; a unit test cannot
     # deterministically drive the callback's OK arm without running the full gateway handshake.
-    ("services/shared/chat/src/enhanced_dispatch.cc", 401),
+    ("services/shared/chat/src/enhanced_dispatch.cc", 425),
     # Defensive arm for bad private-channel ids in MakeEnhancedRecallRuntime's member resolver: the recall
     # parse's channel_id always comes from the "left|right" cast by HybridMessageStore::PrivateChannelId on
     # the send path (both sides non-empty, separator always in the middle), so the npos / 0 / trailing-
     # separator shapes never exist in any real record.
-    ("services/shared/chat/src/enhanced_dispatch.cc", 537),
+    ("services/shared/chat/src/enhanced_dispatch.cc", 568),
 }
 
 # Whole functions tests can never execute: deleting-dtors of abstract
@@ -558,10 +564,10 @@ KNOWN_UNCOVERABLE_FUNCTIONS = {
     # UserStore is abstract (Initialize/Register/... are pure virtual).
     ("services/app/auth/src/user_store.h", 57),
     # MessageStore is abstract (Initialize/StoreMessage/... pure virtual);
-    # deleting-dtor starts at the `virtual ~MessageStore()` line (39), not
-    # the `public:` access specifier (38). (Re-pinned from 38 after the
+    # deleting-dtor starts at the `virtual ~MessageStore()` line (43), not
+    # the `public:` access specifier (42). (Re-pinned from 38 after the
     # header gained a line and gcov's function start-line moved.)
-    ("services/shared/chat/src/message_store.h", 39),
+    ("services/shared/chat/src/message_store.h", 43),
     # HttpConnection is abstract (WriteAll/WaitReadable/ReadSome pure
     # virtual); only the TcpHttpConnection Impl D0 can run.
     ("services/app/notification/src/http_push_transport.h", 20),
@@ -589,24 +595,24 @@ KNOWN_UNCOVERABLE_ARMS = {
     # condition directions documented per line. Every live edge is exercised
     # by the crash_handler_test suite (flag/env/default precedence, walk-up
     # hit/limit, pending-scan, no-op stub degradation).
-    ("libs/common/crash_handler.cc", 77): ((6, 7),
+    ("libs/common/crash_handler.cc", 80): ((6, 7),
         "GetEnv: throw-inspection arms of the inlined std::string "
         "constructions (allocation-failure continuation after the null "
         "check; the empty-value edge and the value edge are both taken). "
         "An always-throwing new_handler cannot be scoped to a single "
         "getenv-shaped helper; allocation-failure unwind, "
         "environment-unreachable."),
-    ("libs/common/crash_handler.cc", 92): ((0,),
+    ("libs/common/crash_handler.cc", 95): ((0,),
         "SelfExeDir readlink failure arm: /proc/self/exe always resolves "
         "for every real (and therefore test) process; the >4095-byte path "
         "truncation semantics of readlink(2) cannot produce n<=0 here."),
-    ("libs/common/crash_handler.cc", 98): ((1, 7, 8, 9),
+    ("libs/common/crash_handler.cc", 101): ((1, 7, 8, 9),
         "SelfExeDir return: has_filename is always true for a resolved "
         "/proc/self/exe (regular file), so the false direction of the "
         "ternary is unreachable; the remaining arms are the throw-"
         "inspection slots of the inlined path/string constructions "
         "(allocation-failure unwind, environment-unreachable)."),
-    ("libs/common/crash_handler.cc", 138): ((1, 7, 10, 11),
+    ("libs/common/crash_handler.cc", 142): ((1, 7, 10, 11),
         "Handler walk-up loop: the has_parent_path false direction never "
         "fires because the 4-level walk-up limit terminates root-bound "
         "searches first (deepest tested exe_dir is 5 levels), and the "
@@ -652,38 +658,38 @@ KNOWN_UNCOVERABLE_ARMS = {
         "LoginKickReason ternary string construction unwind edges"),
     ("libs/network/message_router.cc", 82): ((4, 6, 7),
         "dispatch asio::post closure construction unwind edges"),
-    ("libs/network/redis_client.cc", 68): ((2, 5),
+    ("libs/network/redis_client.cc", 70): ((2, 5),
         "Connect's make_unique<Connection> unwind edges (io_context + socket "
         "member construction; allocation-failure unwind, environment-unreachable)"),
-    ("libs/network/redis_client.cc", 187): ((6, 7),
+    ("libs/network/redis_client.cc", 189): ((6, 7),
         "EXPIRE command-argument construction unwind edges"),
-    ("libs/network/redis_client.cc", 193): ((6, 7),
+    ("libs/network/redis_client.cc", 195): ((6, 7),
         "LRANGE command-argument construction unwind edges"),
-    ("libs/network/redis_client.cc", 208): ((6, 7),
+    ("libs/network/redis_client.cc", 210): ((6, 7),
         "KEYS command-argument construction unwind edges"),
-    ("libs/network/redis_client.cc", 337): ((6, 7),
+    ("libs/network/redis_client.cc", 339): ((6, 7),
         "UNSUBSCRIBE command-argument construction unwind edges"),
     ("libs/network/session_registry.cc", 39): ((8, 9),
         "NormalizePlatformId ternary result construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1257): ((6, 8, 10, 11, 12, 13),
+    ("sdks/core/src/sdk_client.cc", 1311): ((6, 8, 10, 11, 12, 13),
         "FetchReactions post-closure construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1270): ((4, 6, 7),
+    ("sdks/core/src/sdk_client.cc", 1324): ((4, 6, 7),
         "FetchReadReceipts post-closure construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1283): ((6, 8, 10, 11, 12, 13),
+    ("sdks/core/src/sdk_client.cc", 1337): ((6, 8, 10, 11, 12, 13),
         "BulkDeleteMessages post-closure construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1300): ((6, 8, 10, 11, 12, 13),
+    ("sdks/core/src/sdk_client.cc", 1354): ((6, 8, 10, 11, 12, 13),
         "FetchMentionSuggestions post-closure construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1316): ((6, 8, 10, 11, 12, 13),
+    ("sdks/core/src/sdk_client.cc", 1370): ((6, 8, 10, 11, 12, 13),
         "CreateGroup post-closure construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1330): ((4, 6, 7),
+    ("sdks/core/src/sdk_client.cc", 1384): ((4, 6, 7),
         "JoinGroup post-closure construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1343): ((4, 6, 7),
+    ("sdks/core/src/sdk_client.cc", 1397): ((4, 6, 7),
         "LeaveGroup post-closure construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1372): ((6, 8, 10, 11, 12, 13),
+    ("sdks/core/src/sdk_client.cc", 1426): ((6, 8, 10, 11, 12, 13),
         "InviteToGroup post-closure construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1386): ((4, 6, 7),
+    ("sdks/core/src/sdk_client.cc", 1440): ((4, 6, 7),
         "KickMember post-closure construction unwind edges"),
-    ("sdks/core/src/sdk_client.cc", 1399): ((4, 6, 7),
+    ("sdks/core/src/sdk_client.cc", 1453): ((4, 6, 7),
         "FetchGroupInfo post-closure construction unwind edges"),
     # -- coverage batch 5 (hybrid_message_store.cc per-arm audit) -------------
     # All semantic input classes are exercised for each of the lines below
@@ -694,7 +700,7 @@ KNOWN_UNCOVERABLE_ARMS = {
     # exempted arms are the residual edges that stayed 0 under every input:
     # post-inline dead blocks / allocation-failure unwind paths that no
     # argument shape can reach.
-    ("services/shared/chat/src/hybrid_message_store.cc", 573): ((8, 9),
+    ("services/shared/chat/src/hybrid_message_store.cc", 594): ((8, 9),
         "GetDeliveryStatus: dead post-inline duplicate of the second "
         "ParseI64 entry block (46->47/46->48 with the never-returning call); "
         "every live edge of both parses is taken across empty, non-numeric, "
@@ -707,7 +713,7 @@ KNOWN_UNCOVERABLE_ARMS = {
         "upstream drift; 528->542 for the redis-probe retry +14-line "
         "upstream drift; 542->573 for the persist-retry +25-line upstream "
         "drift; block layout unchanged.)"),
-    ("services/shared/chat/src/hybrid_message_store.cc", 605): ((3,),
+    ("services/shared/chat/src/hybrid_message_store.cc", 626): ((3,),
         "GetPendingDeliveries expiry parse: structurally dead edge in the "
         "inlined ParseI64/substr block layout (12->14); empty, non-numeric, "
         "17-digit heap, overflow and INT64_MAX-exact expiry inputs all "
@@ -716,7 +722,7 @@ KNOWN_UNCOVERABLE_ARMS = {
         "ActorKind sender_kind +4-line upstream drift; 560->574 for the "
         "redis-probe retry +14-line upstream drift; 574->605 for the "
         "persist-retry +25-line upstream drift.)"),
-    ("services/shared/chat/src/hybrid_message_store.cc", 630): ((14, 15, 16, 17),
+    ("services/shared/chat/src/hybrid_message_store.cc", 651): ((14, 15, 16, 17),
         "PrivateChannelId string-concat fragments attributed to the "
         "push_back line: operator+ allocation-failure blocks (calls with "
         "returned=0, bad_alloc unwind); the live SSO and heap-concat edges "
@@ -755,7 +761,7 @@ KNOWN_UNCOVERABLE_ARMS = {
         "whose registered flag was already set true (HandleRegister inserts "
         "after flipping it, every Close removes), so the registered==false "
         "side of the scan predicate cannot fire"),
-    ("libs/network/chat_peer_hub.cc", 475): ((3,),
+    ("libs/network/chat_peer_hub.cc", 477): ((3,),
         "Close's displaced-else: displacement (the only code that re-points a "
         "peers_ entry) calls Close on the old conn BEFORE overwriting the "
         "entry, so a closing registered conn always still owns its table "
@@ -767,19 +773,19 @@ KNOWN_UNCOVERABLE_ARMS = {
         "url.substr(path_slash)` string write (same shape as line 67) and "
         "need an allocation failure inside the assignment (re-pinned "
         "63 -> 68 for upstream drift)"),
-    ("services/app/notification/src/http_push_transport.cc", 187): ((1, 3),
+    ("services/app/notification/src/http_push_transport.cc", 188): ((1, 3),
         "ParseResponseHead header-loop guard-fire arms: the caller only "
         "parses a head whose \\r\\n\\r\\n terminator it already located at "
         "head_end, so from any pos < head_end find(\"\\r\\n\", pos) lands at "
         "or before head_end - neither the npos arm nor the past-head_end arm "
         "can fire (re-pinned 167 -> 187 for upstream drift)"),
-    ("services/app/notification/src/http_push_transport.cc", 396): ((4, 6, 7),
+    ("services/app/notification/src/http_push_transport.cc", 397): ((4, 6, 7),
         "TcpHttpConnectionFactory::Connect construction line: the untaken "
         "arms are the EH-pad-internal arcs of the `new "
         "TcpHttpConnection(io, make_unique<socket>(...))` chain (bad_alloc "
         "unwind) plus one always-false inlined-block edge on that chain "
         "(re-pinned 352 -> 396 for the resolve-phase drift)"),
-    ("services/app/notification/src/http_push_transport.cc", 568): ((4, 6, 7),
+    ("services/app/notification/src/http_push_transport.cc", 569): ((4, 6, 7),
         "SslHttpConnectionFactory::Connect construction line: identical "
         "block topology to the Tcp variant on line 396 (re-pinned "
         "524 -> 568 for the resolve-phase drift)"),
@@ -799,7 +805,7 @@ KNOWN_UNCOVERABLE_ARMS = {
     ("services/app/notification/src/notification_service.cc", 409): ((1,),
         "CleanupInactiveDevices user-index miss: same co-maintained-map "
         "invariant as line 130"),
-    ("services/app/notification/src/http_push_transport.cc", 578): ((3,),
+    ("services/app/notification/src/http_push_transport.cc", 579): ((3,),
         "is_ip_literal lambda digit-range lower-bound arm (c < '0'): the "
         "lambda only runs after a successful TCP connect and an https "
         "scheme (the plain-scheme fallthrough returns first otherwise), and "
@@ -838,31 +844,31 @@ KNOWN_UNCOVERABLE_ARMS = {
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
     ("libs/network/chat_peer_link.cc", 307): ((2,),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
-    ("libs/network/redis_client.cc", 134): ((6, 7),
+    ("libs/network/redis_client.cc", 136): ((6, 7),
         "pool rewrite migration (pre-pool line 60); GET command-argument "
         "construction unwind edges"),
-    ("libs/network/redis_client.cc", 148): ((6, 7),
+    ("libs/network/redis_client.cc", 150): ((6, 7),
         "pool rewrite migration (pre-pool line 74); SET EX command-argument "
         "construction unwind edges"),
-    ("libs/network/redis_client.cc", 153): ((6, 7),
+    ("libs/network/redis_client.cc", 155): ((6, 7),
         "pool rewrite migration (pre-pool line 79); SET command-argument "
         "construction unwind edges"),
-    ("libs/network/redis_client.cc", 158): ((6, 7),
+    ("libs/network/redis_client.cc", 160): ((6, 7),
         "pool rewrite migration (pre-pool line 84); DEL command-argument "
         "construction unwind edges"),
-    ("libs/network/redis_client.cc", 167): ((6, 7),
+    ("libs/network/redis_client.cc", 169): ((6, 7),
         "pool rewrite migration (pre-pool line 93); PUBLISH command-argument "
         "construction unwind edges"),
-    ("libs/network/redis_client.cc", 172): ((6, 7),
+    ("libs/network/redis_client.cc", 174): ((6, 7),
         "pool rewrite migration (pre-pool line 98); RPUSH command-argument "
         "construction unwind edges"),
-    ("libs/network/redis_client.cc", 177): ((6, 7),
+    ("libs/network/redis_client.cc", 179): ((6, 7),
         "pool rewrite migration (pre-pool line 103); LREM command-argument "
         "construction unwind edges"),
-    ("libs/network/redis_client.cc", 182): ((6, 7),
+    ("libs/network/redis_client.cc", 184): ((6, 7),
         "pool rewrite migration (pre-pool line 108); LSET command-argument "
         "construction unwind edges"),
-    ("libs/network/redis_client.cc", 332): ((6, 7),
+    ("libs/network/redis_client.cc", 334): ((6, 7),
         "pool rewrite migration (pre-pool line 258); SUBSCRIBE command-argument "
         "construction unwind edges"),
     ("libs/network/server_gateway_peer.cc", 214): ((1,),
@@ -875,19 +881,19 @@ KNOWN_UNCOVERABLE_ARMS = {
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
     ("sdks/core/src/sdk.cc", 41): ((3,),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
-    ("sdks/core/src/sdk_client.cc", 236): ((2,),
+    ("sdks/core/src/sdk_client.cc", 251): ((2,),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
-    ("sdks/core/src/sdk_client.cc", 295): ((14, 15, 16, 17),
+    ("sdks/core/src/sdk_client.cc", 314): ((14, 15, 16, 17),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
-    ("sdks/core/src/sdk_client.cc", 445): ((8, 9),
+    ("sdks/core/src/sdk_client.cc", 470): ((8, 9),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
-    ("sdks/core/src/sdk_client.cc", 453): ((10, 11),
+    ("sdks/core/src/sdk_client.cc", 478): ((10, 11),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
-    ("sdks/core/src/sdk_client.cc", 493): ((0,),
+    ("sdks/core/src/sdk_client.cc", 520): ((0,),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
-    ("sdks/core/src/sdk_client.cc", 947): ((1,),
+    ("sdks/core/src/sdk_client.cc", 991): ((1,),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
-    ("sdks/core/src/sdk_client.cc", 991): ((3, 4, 6, 7),
+    ("sdks/core/src/sdk_client.cc", 1040): ((3, 4, 6, 7),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
     ("services/app/auth/src/auth_service.cc", 84): ((0, 1),
         "Register rate-limit-denied branch: struct-init/assignment EH-pad "
@@ -904,13 +910,13 @@ KNOWN_UNCOVERABLE_ARMS = {
         "upstream drift)"),
     ("services/app/auth/src/mysql_session_store.cc", 180): ((12, 13, 14, 15),
         "batch-8 migration from a stale whole-line pin; dead arm(s) in every gcda context of the audit run"),
-    ("services/app/notification/src/http_push_transport.cc", 242): ((3,),
+    ("services/app/notification/src/http_push_transport.cc", 243): ((3,),
         "WaitReadable revents-mask arm: poll is requested with POLLIN only, "
         "so rc>0 with revents carrying none of POLLIN|POLLHUP|POLLERR means "
         "POLLNVAL - the fd closed underneath the live connection, which the "
         "transport never does while waiting (batch-8 migration from a stale "
         "whole-line pin; re-pinned 218 -> 242 for upstream drift)"),
-    ("services/app/notification/src/http_push_transport.cc", 324): ((0,),
+    ("services/app/notification/src/http_push_transport.cc", 325): ((0,),
         "ConnectTcpWithDeadline timer condition's deadline-fired arm: the "
         "wait_ec-false direction never fires against the loopback servers "
         "the tests settle every phase with (same race as the whole-line "
