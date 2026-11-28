@@ -15,6 +15,8 @@ struct SessionsView: View {
     @State private var showDevices = false
     @State private var showFriends = false
     @State private var showPartyVoice = false
+    @State private var showNotifications = false
+    @State private var showProfile = false
     @State private var path: [String] = []
 
     var body: some View {
@@ -66,8 +68,30 @@ struct SessionsView: View {
                     }
                     .accessibilityLabel("设备面板")
                 }
+                // 通知中心(04 稿):🔔 入口 + 未读角标(全读后隐藏)。
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("登出") { model.logoutTapped() }
+                    Button { showNotifications = true } label: {
+                        Image(systemName: "bell")
+                            .overlay(alignment: .topTrailing) {
+                                if model.feedUnreadCount > 0 {
+                                    Text(model.feedUnreadCount > 9 ? "9+" : "\(model.feedUnreadCount)")
+                                        .font(Theme.fontChip)
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 1)
+                                        .background(Capsule().fill(Theme.accent))
+                                        .offset(x: 8, y: -6)
+                                }
+                            }
+                    }
+                    .accessibilityLabel("通知中心")
+                }
+                // 我的(05 稿):头像入口,登出迁入该页(带二次确认)。
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showProfile = true } label: {
+                        AvatarView(label: model.currentUserId, size: 28)
+                    }
+                    .accessibilityLabel("我的")
                 }
             }
             .sheet(isPresented: $showDevices) {
@@ -78,6 +102,12 @@ struct SessionsView: View {
             }
             .sheet(isPresented: $showPartyVoice) {
                 PartyVoiceView()
+            }
+            .sheet(isPresented: $showNotifications) {
+                NotificationsView()
+            }
+            .sheet(isPresented: $showProfile) {
+                ProfileView()
             }
             .navigationDestination(for: String.self) { key in
                 ChatView(channelKey: key)
@@ -120,6 +150,14 @@ struct SessionsView: View {
             guard let key, !key.isEmpty else { return }
             model.pendingChatKey = nil
             path = [key]
+        }
+        .onChange(of: model.notifTabRequest) { _, tab in
+            guard let tab else { return }
+            model.notifTabRequest = nil
+            switch tab {
+            case .friends: showFriends = true
+            case .party: showPartyVoice = true
+            }
         }
         .onChange(of: model.chatDismissToken) { _, _ in
             // 被踢/退群:聊天面在栈顶,本层弹空回列表。

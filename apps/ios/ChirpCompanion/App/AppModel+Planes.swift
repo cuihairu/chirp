@@ -47,6 +47,13 @@ extension AppModel {
         switch event {
         case .registered:
             toast = "设备已登记(推送目标:APNs token 或降级日志投递)"
+            // 04 通知 feed 系统行:注册成功事实(凭据未到位时为降级日志投递)。
+            addFeed(
+                NotifItem(
+                    kind: .system,
+                    title: "推送设备已登记",
+                    body: "APNs token 或降级日志投递",
+                    timeMs: Int64(Date().timeIntervalSince1970 * 1000)))
             loadRegisteredDevices()
             // game_presence 与推送共用设备面:面就绪即首拉开关与清单。
             loadGamePresence()
@@ -179,8 +186,21 @@ extension AppModel {
 
     /// 索引 → @Published 视图面。
     private func rebuildPartyMirrors() {
+        let invites = partyPlane?.party.invites() ?? []
+        // 邀请到达(04 通知 feed):按 inviteId 去重,只记新到的;被处理
+        // 出队后从 seen 移除,同一 id 服务端重发仍可再提醒。
+        for invite in invites where !feedSeenInvites.contains(invite.inviteId) {
+            feedSeenInvites.insert(invite.inviteId)
+            addFeed(
+                NotifItem(
+                    kind: .party,
+                    title: "组队邀请 · \(invite.fromUserId)",
+                    body: invite.partyId.isEmpty ? "邀请你加入队伍" : "邀请你加入队伍 \(invite.partyId)",
+                    timeMs: Int64(Date().timeIntervalSince1970 * 1000)))
+        }
+        feedSeenInvites = feedSeenInvites.filter { id in invites.contains { $0.inviteId == id } }
         partySnapshot = partyPlane?.party.party()
-        partyInvites = partyPlane?.party.invites() ?? []
+        partyInvites = invites
     }
 
     private func rebuildVoiceMirror() {

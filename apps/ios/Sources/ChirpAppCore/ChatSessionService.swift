@@ -32,6 +32,8 @@ public enum ChatServiceEvent {
     /// 一个会话已被移出(退群成功或自己被踢;数据面已清)。壳层据此关
     /// 打开中的聊天面并刷新列表。
     case sessionDropped(key: String, reason: SessionDropReason)
+    /// 好友申请到达(04 通知中心 feed;与 .friendsChanged 并行,后者只刷名册)。
+    case friendRequestArrived(fromUserId: String, fromUsername: String, message: String, timestampMs: Int64)
 }
 
 /// 会话被移出的原因(壳层文案分流)。
@@ -69,6 +71,9 @@ public final class ChatSessionService {
     private var stateBox: ConnState = .idle
     /// 自有订阅(管线监听/回执/重放钩子)的退订令牌,logout 反注册。
     private var unsubs: [() -> Void] = []
+
+    /// 词库过滤只读展示(05 我的):服务端下发的词条数;未下发=0。
+    public var wordFilterCount: Int { sync.wordCount }
 
     /// 壳层轮询用;事件流里的 connectionStateChanged 同步给它。
     public var connectionState: ConnState {
@@ -462,6 +467,11 @@ public final class ChatSessionService {
             else { return }
             friends.addPendingIn(
                 requestId: notify.requestID, fromUserId: notify.fromUserID)
+            self.emit(.friendRequestArrived(
+                fromUserId: notify.fromUserID,
+                fromUsername: notify.fromUsername,
+                message: notify.message,
+                timestampMs: notify.timestamp))
             self.emit(.friendsChanged)
         }
         let offAccepted = conn.onNotify(msgId: .friendAcceptedNotify) { [weak self] body in

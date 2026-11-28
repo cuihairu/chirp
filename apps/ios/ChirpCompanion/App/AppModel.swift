@@ -61,11 +61,22 @@ final class AppModel: ObservableObject {
     /// 历史分页(P4e):服务端还有更早一页 / 翻页请求在途。
     @Published private(set) var chatHasMore = false
     @Published private(set) var chatHistoryLoading = false
+    /// 通知中心 feed(04 稿):客户端实时汇总,本次登录起算,登出即清。
+    /// 协议面无服务端通知历史——视图如实注记,不伪装成已存收件箱。
+    @Published private(set) var notificationFeed: [NotifItem] = []
+    @Published private(set) var feedUnreadCount = 0
+    /// 当前正展示的聊天频道键:消息落在这里时不入 feed(灰抑制)。
+    private var visibleChannelKey: String?
+    /// 已入过 feed 的组队邀请 id(按 inviteId 去重,出队后清)。
+    private var feedSeenInvites: Set<String> = []
     /// 当前打开的会话(键寻址;DM 与群共用,web activeChannelKey 同位)。
     private(set) var activeChannel: SessionChannel?
     /// 跳转请求(键寻址):好友面板/新会话入口/建群成功置位,SessionsView
     /// 消费后清空(导航栈归它自己持有,本层只发请求)。
     @Published var pendingChatKey: String?
+    /// 通知中心深链:好友/组队面板请求(04 稿),SessionsView 消费后清空。
+    enum NotifTab: String { case friends, party }
+    @Published var notifTabRequest: NotifTab?
     /// 弹栈请求(被踢/退群关掉打开中的聊天面;chat 视图在导航栈里,本层
     /// 关不掉栈,SessionsView 消费后弹空)。单调递增,onChange 驱动。
     @Published private(set) var chatDismissToken = 0
@@ -175,6 +186,9 @@ final class AppModel: ObservableObject {
         groupPanelNotice = nil
         chatHasMore = false
         chatHistoryLoading = false
+        notificationFeed = []
+        feedUnreadCount = 0
+        visibleChannelKey = nil
         clearTypingState()
         connectionBanner = nil
     }
@@ -233,6 +247,8 @@ final class AppModel: ObservableObject {
                 chatMessages.append(message)
                 service?.markRead(key: channel.key)
                 refreshSessions()
+            } else {
+                feedFromMessage(message, channel: channel)
             }
         case .offlineQueued(let content):
             toast = "离线入队,重连后自动重放:\(content)"
@@ -245,6 +261,13 @@ final class AppModel: ObservableObject {
             // 到点清扫兜底(服务端 stop 通知丢失时 TTL 过期仍能灭灯)。
             scheduleTypingSweep()
             refreshTyping()
+        case .friendRequestArrived(let fromUserId, let fromUsername, let message, let timestampMs):
+            addFeed(
+                NotifItem(
+                    kind: .friend,
+                    title: "好友申请 · \(fromUsername.isEmpty ? fromUserId : fromUsername)",
+                    body: message.isEmpty ? "请求添加你为好友" : message,
+                    timeMs: timestampMs > 0 ? timestampMs : Int64(Date().timeIntervalSince1970 * 1000)))
         case .devicesChanged:
             onlineDevices = service?.devices.entries() ?? []
         case .friendsChanged, .presenceChanged:
@@ -285,6 +308,50 @@ final class AppModel: ObservableObject {
         pendingChatKey = SessionChannel.group(groupId).key
     }
 
+    // ---- 通知中心 feed(04 稿) -------------------------------------------------
+
+    /// 一键已读(通知中心「全部已读」):清未读计数,行保留(无服务端历史,
+    /// 行即本会话的记录,删了就真没了)。
+    func markFeedRead() {
+        feedUnreadCount = 0
+    }
+
+    func addFeed(_ item: NotifItem) {
+        notificationFeed.insert(item, at: 0)
+        if notificationFeed.count > Self.feedMax {
+            notificationFeed.removeLast(notificationFeed.count - Self.feedMax)
+        }
+        feedUnreadCount += 1
+    }
+
+    /// 消息 → feed 行(自身/当前打开频道不入,android visibleChannel 同门);
+    /// 会话索引没有该键(首次私聊)时标题回退对端 id。
+    private func feedFromMessage(
+        _ message: Chirp_Chat_ChatMessage, channel: SessionChannel?
+    ) {
+        guard !message.senderID.isEmpty,
+            message.senderID != currentUserId,
+            let channel
+        else { return }
+        guard channel.key != visibleChannelKey else { return }
+        let summary = sessionSummaries.first { $0.key == channel.key }
+        let title: String
+        switch channel {
+        case .group(let groupId):
+            title = summary.map(sessionTitle) ?? groupName(groupId)
+        case .dm(_, let peerId):
+            title = summary.map(sessionTitle) ?? peerId
+        }
+        let body = String(data: message.content, encoding: .utf8) ?? ""
+        addFeed(
+            NotifItem(
+                kind: .message,
+                title: title,
+                body: body.isEmpty ? "[无文本内容]" : body,
+                timeMs: message.timestamp,
+                channelKey: channel.key))
+    }
+
     /// 会话行删除(P6,列表行滑动删除):数据面摘行,快照同步落盘。只移列表
     /// 行不清历史(store/服务端都留着),新消息再冒头;群行不开放删除——
     /// 名单引导(ensureGroup)会在下次刷新重建,群的移除走退群/被踢。
@@ -309,6 +376,7 @@ final class AppModel: ObservableObject {
     func openChat(key: String) {
         guard let channel = SessionChannel(key: key, selfId: currentUserId) else { return }
         activeChannel = channel
+        visibleChannelKey = key
         chatHasMore = false
         chatHistoryLoading = false
         // store 面(本会话内存)最新在前 → 渲染旧→新;服务端历史异步合并。
@@ -322,6 +390,7 @@ final class AppModel: ObservableObject {
 
     func closeChat() {
         activeChannel = nil
+        visibleChannelKey = nil
         chatMessages = []
         reactionSummaries = [:]
         chatHasMore = false
@@ -553,6 +622,8 @@ final class AppModel: ObservableObject {
     }
 
     private static let deviceIdKey = "chirp.device_id"
+    /// 通知 feed 容量上限(android FEED_MAX 同值):满后丢最旧行。
+    private static let feedMax = 50
 }
 
 /// 好友行的视图模型(P4c):名册 id + 快照状态。快照缺失或 TTL 过期一律
@@ -597,5 +668,34 @@ enum PresenceTone {
     case busy
     case inGame
     case offline
+}
+
+/// 通知中心一行(04 稿,android NotifItem 同口径):协议面无服务端通知
+/// 历史,feed 是本客户端登录以来的实时流量记录——随会话消亡。
+struct NotifItem: Identifiable, Equatable {
+    enum Kind { case message, friend, party, system }
+    let id = UUID()
+    let kind: Kind
+    let title: String
+    let body: String
+    /// epoch 毫秒(与消息时间戳同源;好友/组队行取到达时刻)。
+    let timeMs: Int64
+    /// MESSAGE 行深链到聊天窗的键;其余为 nil。
+    let channelKey: String?
+
+    init(
+        kind: Kind, title: String, body: String, timeMs: Int64,
+        channelKey: String? = nil
+    ) {
+        self.kind = kind
+        self.title = title
+        self.body = body
+        self.timeMs = timeMs
+        self.channelKey = channelKey
+    }
+
+    static func == (lhs: NotifItem, rhs: NotifItem) -> Bool {
+        lhs.id == rhs.id
+    }
 }
 
