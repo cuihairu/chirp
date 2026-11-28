@@ -576,7 +576,7 @@ namespace Chirp.Chat {
     /// </summary>
     [pbr::OriginalName("TEXT")] Text = 0,
     /// <summary>
-    /// Emoticon
+    /// Emoji
     /// </summary>
     [pbr::OriginalName("EMOJI")] Emoji = 1,
     /// <summary>
@@ -600,7 +600,7 @@ namespace Chirp.Chat {
     /// </summary>
     [pbr::OriginalName("ACHIEVEMENT")] Achievement = 12,
     /// <summary>
-    /// NPC dialogue
+    /// NPC dialog
     /// </summary>
     [pbr::OriginalName("NPC_DIALOG")] NpcDialog = 13,
     /// <summary>
@@ -660,7 +660,7 @@ namespace Chirp.Chat {
   /// </summary>
   public enum Priority {
     /// <summary>
-    /// Normal chat
+    /// Ordinary chat
     /// </summary>
     [pbr::OriginalName("PRIORITY_LOW")] Low = 0,
     /// <summary>
@@ -668,7 +668,7 @@ namespace Chirp.Chat {
     /// </summary>
     [pbr::OriginalName("PRIORITY_NORMAL")] Normal = 1,
     /// <summary>
-    /// Important notice (system popup)
+    /// Important notification (system popup)
     /// </summary>
     [pbr::OriginalName("PRIORITY_HIGH")] High = 2,
     /// <summary>
@@ -678,15 +678,16 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Message sender type
-  /// Sender type. Value-domain contract: aligned with game_server_gateway.SenderKind (1=SYSTEM /
-  /// 2=NPC / 3=SERVICE, same values on both sides); the injection path (inject_consumer) passes it through per this contract;
-  /// 0=USER is used only by the player-send path (SendMessageRequest has no sender_kind field, so the client
-  /// cannot forge it structurally).
+  /// Sender kind
+  /// Sender kind. Value-domain contract: aligned with game_server_gateway.SenderKind
+  /// (1=SYSTEM / 2=NPC / 3=SERVICE, same values on both sides); the injection
+  /// path (inject_consumer) passes it through per this contract; 0=USER is used
+  /// only by the player send path (SendMessageRequest has no sender_kind field,
+  /// so clients cannot forge it structurally).
   /// </summary>
   public enum SenderKind {
     /// <summary>
-    /// Regular player
+    /// Ordinary player
     /// </summary>
     [pbr::OriginalName("SENDER_USER")] SenderUser = 0,
     /// <summary>
@@ -807,8 +808,9 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Name avoidance for the existing C++ core chirp::chat::WordFilterPolicy (an
-  /// enum class in word_filter.h): the delivery-channel proto enum uses the Delivery suffix, keeping the same value names.
+  /// Name avoidance for the existing C++ core chirp::chat::WordFilterPolicy
+  /// (enum class in word_filter.h): the distribution channel's proto enum uses
+  /// the Delivery suffix, with value names kept identical.
   /// </summary>
   public enum WordFilterDeliveryPolicy {
     [pbr::OriginalName("WORD_FILTER_POLICY_REPLACE")] WordFilterPolicyReplace = 0,
@@ -893,7 +895,7 @@ namespace Chirp.Chat {
     public const int ReceiverIdFieldNumber = 2;
     private string receiverId_ = "";
     /// <summary>
-    /// Recipient for a direct message
+    /// receiver for a DM
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -947,7 +949,7 @@ namespace Chirp.Chat {
     public const int ContentFieldNumber = 6;
     private pb::ByteString content_ = pb::ByteString.Empty;
     /// <summary>
-    /// Message content (parsed according to MsgType)
+    /// Message content (parsed per MsgType)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -989,7 +991,7 @@ namespace Chirp.Chat {
     public const int MetadataFieldNumber = 9;
     private pb::ByteString metadata_ = pb::ByteString.Empty;
     /// <summary>
-    /// Extended data (serialized item/skill/achievement)
+    /// Extended data (serialized item / skill / achievement)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1004,7 +1006,7 @@ namespace Chirp.Chat {
     public const int TtlSecondsFieldNumber = 10;
     private int ttlSeconds_;
     /// <summary>
-    /// Marquee/announcement display duration (seconds)
+    /// Marquee / announcement display duration (seconds)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1019,7 +1021,7 @@ namespace Chirp.Chat {
     public const int ReplyToMessageIdFieldNumber = 11;
     private string replyToMessageId_ = "";
     /// <summary>
-    /// Message reply reference (P1): ID of the message being replied to; empty = not a reply
+    /// Message quote (P1): ID of the quoted message, empty = not a quote
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1477,7 +1479,7 @@ namespace Chirp.Chat {
     public const int MessageIdFieldNumber = 2;
     private string messageId_ = "";
     /// <summary>
-    /// Server-assigned message ID
+    /// Message ID assigned by the server
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1779,7 +1781,7 @@ namespace Chirp.Chat {
     public const int ReceiverIdFieldNumber = 3;
     private string receiverId_ = "";
     /// <summary>
-    /// Recipient for a direct message
+    /// receiver for a DM
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1869,7 +1871,7 @@ namespace Chirp.Chat {
     public const int MetadataFieldNumber = 10;
     private pb::ByteString metadata_ = pb::ByteString.Empty;
     /// <summary>
-    /// Extended data (serialized item/skill/achievement)
+    /// Extended data (serialized item / skill / achievement)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1884,7 +1886,7 @@ namespace Chirp.Chat {
     public const int TtlSecondsFieldNumber = 11;
     private int ttlSeconds_;
     /// <summary>
-    /// Marquee/announcement display duration
+    /// Marquee / announcement display duration
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1899,7 +1901,7 @@ namespace Chirp.Chat {
     public const int SenderKindFieldNumber = 12;
     private global::Chirp.Chat.SenderKind senderKind_ = global::Chirp.Chat.SenderKind.SenderUser;
     /// <summary>
-    /// Sender type
+    /// Sender kind
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1914,7 +1916,7 @@ namespace Chirp.Chat {
     public const int ReplyToMessageIdFieldNumber = 13;
     private string replyToMessageId_ = "";
     /// <summary>
-    /// Message reply reference (P1): filled in after server-side validation, delivered with notifications/history
+    /// Message quote (P1): filled in after server validation, sent with the notification / history
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1929,7 +1931,7 @@ namespace Chirp.Chat {
     public const int IsRecalledFieldNumber = 14;
     private bool isRecalled_;
     /// <summary>
-    /// Recall tombstone: set when the sender recalls or a moderator soft-deletes the message; delivered with history (the client renders a "message recalled" notice).
+    /// Recall tombstone: set once the sender recalls or a moderator soft-deletes it, delivered with history (client renders "Message recalled")
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1944,11 +1946,13 @@ namespace Chirp.Chat {
     public const int DeliveryIdFieldNumber = 15;
     private string deliveryId_ = "";
     /// <summary>
-  /// Subject of a single delivery (Communication Core P1-5, AT_MOST_ONCE dedup bit).
-  /// Empty = first online delivery, where the delivery subject is message_id; offline catch-up copies are minted by the server
-  /// with an independent value; ack-timeout requeues keep the same value (retries of the same delivery share the id). Consumers
-  /// use message_id for UI idempotence and delivery_id for transport-level dedup; read receipts remain
-  /// message-level (message_id subject) and do not change with delivery count.
+    /// Subject of a single delivery (Communication Core P1-5, AT_MOST_ONCE dedup
+    /// bit). Empty = first online delivery, the subject is then message_id; the
+    /// offline redelivery copy carries a server-minted distinct value, and
+    /// re-enqueue on ack timeout keeps the original value (retransmissions of the
+    /// same delivery share the id). Consumers use message_id for UI idempotency
+    /// and delivery_id for transport-level dedup; read receipts stay at message
+    /// level (message_id subject) and do not vary with delivery count.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -2879,7 +2883,7 @@ namespace Chirp.Chat {
     public const int BeforeTimestampFieldNumber = 4;
     private long beforeTimestamp_;
     /// <summary>
-    /// Fetch messages before this timestamp
+    /// fetch messages before this time
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -2894,7 +2898,7 @@ namespace Chirp.Chat {
     public const int LimitFieldNumber = 5;
     private int limit_;
     /// <summary>
-    /// Maximum number of messages to fetch; default 50
+    /// max entries to fetch, default 50
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -3220,7 +3224,7 @@ namespace Chirp.Chat {
     public const int HasMoreFieldNumber = 3;
     private bool hasMore_;
     /// <summary>
-    /// Whether more history messages are available
+    /// whether more history remains
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -3585,9 +3589,11 @@ namespace Chirp.Chat {
     public const int TtlSecondsFieldNumber = 7;
     private long ttlSeconds_;
     /// <summary>
-    /// Temporary group (P1, 2026-10-15): lifetime in seconds; 0 = permanent group. Cap of 30 days
-    /// (2592000); out-of-range or negative values return INVALID_PARAM. Once expired, the group is treated as nonexistent: a member's
-    /// send in that group's channel returns AUTH_FAILED, and the group disappears from GET_USER_GROUPS.
+    /// Temporary channel (P1, 2026-10-15): validity period in seconds, 0 =
+    /// permanent group. Cap is 30 days (2592000); over-cap or negative returns
+    /// INVALID_PARAM. Once it expires the group is treated as nonexistent — a
+    /// member's send to that group's channel returns AUTH_FAILED and the group
+    /// disappears from GET_USER_GROUPS.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -4313,9 +4319,9 @@ namespace Chirp.Chat {
     public const int ExpiresAtFieldNumber = 10;
     private long expiresAt_;
     /// <summary>
-    /// Temporary group: expiration time (epoch milliseconds); 0 = permanent group. Delivered with GET_GROUP_INFO /
-    /// GET_USER_GROUPS / GROUP_CREATED_NOTIFY; the client shows a countdown based on it and
-    /// removes the group locally on expiry.
+    /// Temporary channel: expiry time (epoch ms); 0 = permanent group. Sent with
+    /// GET_GROUP_INFO / GET_USER_GROUPS / GROUP_CREATED_NOTIFY; the client shows
+    /// a countdown from it and locally removes the group once it expires.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -4807,9 +4813,10 @@ namespace Chirp.Chat {
     public const int AliasFieldNumber = 7;
     private string alias_ = "";
     /// <summary>
-    /// Group nickname (message_search batch 2026-10-08): a member's display alias within the group; empty =
-    /// not set, rendering falls back to username. GET_GROUP_MEMBERS_RESP delivers it with the member list;
-    /// changes are pushed via GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124).
+    /// Group alias (message_search batch 2026-10-08): a member's display alias
+    /// within the group; empty = unset, rendering falls back to username. Sent
+    /// with the member list in GET_GROUP_MEMBERS_RESP; changes are pushed via
+    /// GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -4824,10 +4831,10 @@ namespace Chirp.Chat {
     public const int MutedUntilTsFieldNumber = 8;
     private long mutedUntilTs_;
     /// <summary>
-    /// Group mute (game_chat_features P1, 2026-10-10): mute expiration time (epoch milliseconds);
-    /// 0 = not muted. GET_GROUP_MEMBERS_RESP delivers it with the member list; changes are
-    /// pushed via GROUP_MEMBER_MUTED_NOTIFY(2252). The server expires lazily: a read after the deadline treats the member as
-    /// not muted.
+    /// Group mute (game_chat_features P1, 2026-10-10): mute expiry time (epoch
+    /// ms); 0 = not muted. Sent with the member list in GET_GROUP_MEMBERS_RESP;
+    /// changes are pushed via GROUP_MEMBER_MUTED_NOTIFY(2252). The server expires
+    /// lazily: once the time passes, a read treats it as not muted.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5148,9 +5155,10 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Set group nickname (2122): operator sets target's display alias within group. Permissions:
-  /// target == operator (self-rename), or operator is a MODERATOR/ADMIN/OWNER of that group
-  /// (setting another member). alias is capped at 64 code points (server-validated; over the limit gives INVALID_PARAM);
+  /// Set group alias (2122): the operator sets the target's display alias within
+  /// the group. Permission: target == operator (self-rename), or the operator is
+  /// a MODERATOR / ADMIN / OWNER of that group (setting another member). alias is
+  /// capped at 64 code points (server-validated, over-cap returns INVALID_PARAM);
   /// an empty string clears the alias.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -5493,7 +5501,7 @@ namespace Chirp.Chat {
     private string groupId_ = "";
     /// <summary>
     /// USER_NOT_FOUND (target is not a group member) /
-    /// INVALID_PARAM (malformed body / alias too long)
+    /// INVALID_PARAM (malformed body / over-long alias)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5508,7 +5516,7 @@ namespace Chirp.Chat {
     public const int UserIdFieldNumber = 3;
     private string userId_ = "";
     /// <summary>
-    /// The member whose alias was changed
+    /// member whose alias changed
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5523,7 +5531,7 @@ namespace Chirp.Chat {
     public const int AliasFieldNumber = 4;
     private string alias_ = "";
     /// <summary>
-    /// Effective alias (echoed; empty string when cleared)
+    /// effective alias (echo, including the empty string when cleared)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5748,8 +5756,10 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 2124: pushed to all online group members after an alias change (including the operator, for multi-device sync). sequence 0,
-  /// client read-only, no ACK required. Two rendering consumers: member-list rows + group chat message sender names.
+  /// 2124: pushed to all online members of the group after an alias change
+  /// (including the operator themselves, for multi-device sync). sequence 0,
+  /// client read-only, no ACK required. Consumed in two render spots: the member
+  /// list row and the group-chat message sender name.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GroupMemberAliasUpdatedNotify : pb::IMessage<GroupMemberAliasUpdatedNotify>
@@ -5826,7 +5836,7 @@ namespace Chirp.Chat {
     public const int AliasFieldNumber = 3;
     private string alias_ = "";
     /// <summary>
-    /// New alias; empty = cleared
+    /// new alias; empty = cleared
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6027,12 +6037,14 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Manual group mute by an admin (2250): when operator is a MODERATOR/ADMIN/OWNER of the group, mute/
-  /// unmute target (a member of the group). duration_sec = 0 means unmute; cap of 30 days
-  /// (2,592,000 seconds; over the limit gives INVALID_PARAM). While muted, target's sends
-  /// in this group's channel (GUILD, channel_id=group id) are rejected (MUTED; the message is not written to any
-  /// storage); direct messages and other channels are unaffected. chirp has no global admin identity, so this mute is group-scoped;
-  /// global mute is a separate batch, pending a global admin identity.
+  /// Group admin manual mute (2250): when the operator is a MODERATOR / ADMIN /
+  /// OWNER of the group, mutes / unmutes the target (a member of that group).
+  /// duration_sec = 0 means unmute; the cap is 30 days (2,592,000 seconds,
+  /// over-cap returns INVALID_PARAM). While muted, the target's SEND_MESSAGE in
+  /// that group's channel (GUILD, channel_id = group id) is refused (MUTED, the
+  /// message touches no store); DMs / other channels are unaffected. chirp has no
+  /// global admin identity, hence the mute is group-scoped; a global mute waits
+  /// for a global admin identity in a later batch.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SetGroupMuteRequest : pb::IMessage<SetGroupMuteRequest>
@@ -6109,7 +6121,7 @@ namespace Chirp.Chat {
     public const int DurationSecFieldNumber = 3;
     private long durationSec_;
     /// <summary>
-    /// 0 = unmute; >0 = mute duration; cap of 30 days
+    /// 0 = unmute; >0 = mute duration; cap 30 days
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6361,7 +6373,7 @@ namespace Chirp.Chat {
     public const int CodeFieldNumber = 1;
     private global::Chirp.Common.ErrorCode code_ = global::Chirp.Common.ErrorCode.Ok;
     /// <summary>
-    /// OK / AUTH_FAILED (operator lacks MODERATOR+ permission
+    /// OK / AUTH_FAILED (operator lacks MODERATOR+
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6376,8 +6388,9 @@ namespace Chirp.Chat {
     public const int GroupIdFieldNumber = 2;
     private string groupId_ = "";
     /// <summary>
-    /// or is not logged in) / USER_NOT_FOUND (group does not exist or target
-    /// is not a member) / INVALID_PARAM (malformed body / over the limit)
+    /// or not logged in) / USER_NOT_FOUND (group does not
+    /// exist or target is not a member) / INVALID_PARAM
+    /// (malformed body / over cap)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6392,7 +6405,7 @@ namespace Chirp.Chat {
     public const int UserIdFieldNumber = 3;
     private string userId_ = "";
     /// <summary>
-    /// The member muted/unmuted
+    /// member muted / unmuted
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6407,7 +6420,7 @@ namespace Chirp.Chat {
     public const int MutedUntilTsFieldNumber = 4;
     private long mutedUntilTs_;
     /// <summary>
-    /// Effective mute deadline; 0 = not muted (echoed)
+    /// effective deadline; 0 = not muted (echo)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6632,8 +6645,10 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 2252: pushed to all online group members after a mute-state change (including the operator, for multi-device sync). sequence 0,
-  /// client read-only, no ACK required. Consumers: member-list row badge + the prompt state when a group chat send is rejected.
+  /// 2252: pushed to all online members of the group after a mute-state change
+  /// (including the operator themselves, for multi-device sync). sequence 0,
+  /// client read-only, no ACK required. Consumed by: the member list row badge
+  /// and the refusal notice when a group send is rejected.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GroupMemberMutedNotify : pb::IMessage<GroupMemberMutedNotify>
@@ -6700,7 +6715,7 @@ namespace Chirp.Chat {
     public const int UserIdFieldNumber = 2;
     private string userId_ = "";
     /// <summary>
-    /// The member muted/unmuted
+    /// member muted / unmuted
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6715,7 +6730,7 @@ namespace Chirp.Chat {
     public const int MutedUntilTsFieldNumber = 3;
     private long mutedUntilTs_;
     /// <summary>
-    /// New mute deadline; 0 = unmuted
+    /// new deadline; 0 = unmuted
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6730,7 +6745,7 @@ namespace Chirp.Chat {
     public const int OperatorIdFieldNumber = 4;
     private string operatorId_ = "";
     /// <summary>
-    /// Operator who performed the mute/unmute
+    /// operator who muted / unmuted
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6991,12 +7006,17 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Report (2253): a player reports a message. The server's in-memory ledger deduplicates by (message_id, reporter_id)
-  /// for idempotence—repeat reports of the same message by the same player do not increment the count; the response echoes the deduplicated total.
-  /// The reported message must be in this process's edit ledger (i.e., actually delivered by this instance); messages outside the ledger return
-  /// USER_NOT_FOUND: the same semantics as the "message outside the ledger" case for recall; this also blocks junk message_ids from inflating
-  /// the ledger's memory growth. The admin moderation queue is a separate batch, pending a global admin surface (same group-scoped mute ruling),
-  /// with the ledger retaining a time-ordered trail (up to 100 reasons per message) for that consumer.
+  /// Report (2253): a player reports one message. The server's in-memory ledger
+  /// de-duplicates by (message_id, reporter_id) idempotently — repeat reports of
+  /// the same message by the same player do not add to the count, and the response
+  /// echoes the de-duplicated total. The reported message must be in this
+  /// process's ledger (i.e. actually delivered by this instance); a message
+  /// outside the ledger returns USER_NOT_FOUND: the same semantics as the
+  /// "message outside ledger" rule for recalls, and it also blocks memory growth
+  /// from junk message_ids flooding the ledger. The moderation backend review
+  /// queue is a later batch pending global-admin scope (same ruling as
+  /// group-scoped mute); the ledger keeps a time-based trail (capped at 100
+  /// reasons per message) for it to consume.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class ReportMessageRequest : pb::IMessage<ReportMessageRequest>
@@ -7060,7 +7080,7 @@ namespace Chirp.Chat {
     public const int ReasonFieldNumber = 2;
     private string reason_ = "";
     /// <summary>
-    /// Optional; capped at 500 code points (server-validated; over the limit
+    /// optional; capped at 500 code points
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7302,8 +7322,8 @@ namespace Chirp.Chat {
     public const int MessageIdFieldNumber = 2;
     private string messageId_ = "";
     /// <summary>
-    /// (message not in this process's ledger) / INVALID_PARAM (malformed
-    /// body / empty message_id / reason too long)
+    /// (message not in this process's ledger) / INVALID_PARAM
+    /// (malformed body / empty message_id / over-long reason)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7318,7 +7338,7 @@ namespace Chirp.Chat {
     public const int ReportCountFieldNumber = 3;
     private int reportCount_;
     /// <summary>
-    /// Deduplicated cumulative report count (idempotently echoed for repeat reports)
+    /// de-duplicated report count (idempotent echo for repeat reports)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7519,13 +7539,17 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Anti-harassment direct-message restriction (2255-2258, game_chat_features P2): a receiver-side switch; when enabled,
-  /// direct messages from strangers (not friends and with no shared groups) to this user are rejected (DM_RESTRICTED;
-  /// the message is not persisted anywhere); friends, group mates, the user's own sessions, and NPC recipients are unaffected.
-  /// Off by default—no behavior change for existing deployments. The friend check reads the friend snapshot persisted by the social plane
-  /// (chirp:social:friends:&lt;receiver>, written by services/social, snapshot has no TTL);
-  /// without shared Redis, the friend half is undecidable and only the shared-group half applies (boundary note
-  /// in friend_graph.h). The switch state has the same in-memory IO-thread lifecycle as the blacklist (reverts to off on process restart).
+  /// Anti-harassment DM restriction (2255-2258, game_chat_features P2): a
+  /// receiver-side switch; when on, DMs from strangers (not a friend and no
+  /// shared group) to this user are refused (DM_RESTRICTED, the message touches
+  /// no store); friends, co-members, self-sessions and NPC receivers are
+  /// unaffected. Default off — existing deployments see zero behavior change.
+  /// Friend determination reads the social plane's persistent friend snapshot
+  /// (chirp:social:friends:&lt;receiver>, stored by services/social, no TTL on the
+  /// snapshot); without a shared Redis the friend side cannot be determined and
+  /// only the shared-group side takes effect (friend_graph.h boundary note). The
+  /// switch's lifecycle is the same in-memory lifecycle as the blacklist on the
+  /// io thread (process restart returns to default off).
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SetDmRestrictionRequest : pb::IMessage<SetDmRestrictionRequest>
@@ -8192,7 +8216,7 @@ namespace Chirp.Chat {
     public const int EnabledFieldNumber = 2;
     private bool enabled_;
     /// <summary>
-    /// Current switch state
+    /// current switch state
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -16145,9 +16169,11 @@ namespace Chirp.Chat {
     public const int DeliveryIdFieldNumber = 4;
     private string deliveryId_ = "";
     /// <summary>
-  /// Single-delivery subject (Communication Core P1-5): which delivery the client is acknowledging.
-  /// Empty = legacy-client/first-delivery case; the server matches the in-flight first delivery by message_id for compatibility;
-  /// when non-empty, an exact match is used (multiple deliveries of the same message_id do not interfere).
+    /// Single-delivery subject (Communication Core P1-5): which delivery the
+    /// client acknowledges. Empty = legacy client / first-delivery case, the
+    /// server matches an in-flight first delivery by message_id for
+    /// compatibility; when non-empty it is matched exactly (multiple deliveries
+    /// of the same message_id do not interfere).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -16488,7 +16514,8 @@ namespace Chirp.Chat {
     public const int DeliveryIdFieldNumber = 6;
     private string deliveryId_ = "";
     /// <summary>
-  /// Same as MessageAck.delivery_id: a negative acknowledgment carries the delivery subject, which the server uses to locate the failed delivery.
+    /// Same as MessageAck.delivery_id: the NACK carries the delivery subject so
+    /// the server can locate the failed delivery.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -18537,7 +18564,7 @@ namespace Chirp.Chat {
     public const int TrackingIdFieldNumber = 2;
     private string trackingId_ = "";
     /// <summary>
-  /// Delivery tracking subject (delivery tracking id, Communication Core P1-5 contract)
+    /// delivery tracking subject (delivery trace id, Communication Core P1-5 convention)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -35950,7 +35977,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Item link (when msg_type = ITEM_LINK, metadata serializes to this message)
+  /// Item link (when msg_type = ITEM_LINK, metadata is serialized as this message)
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class ItemMetadata : pb::IMessage<ItemMetadata>
@@ -36030,7 +36057,7 @@ namespace Chirp.Chat {
     public const int QualityFieldNumber = 3;
     private int quality_;
     /// <summary>
-    /// Quality tier (determines color: white/green/blue/purple/orange)
+    /// quality (decides color: white / green / blue / purple / orange)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -36057,7 +36084,7 @@ namespace Chirp.Chat {
     public const int CountFieldNumber = 5;
     private int count_;
     /// <summary>
-    /// Quantity
+    /// quantity
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -36074,7 +36101,7 @@ namespace Chirp.Chat {
         = new pbc::MapField<string, string>.Codec(pb::FieldCodec.ForString(10, ""), pb::FieldCodec.ForString(18, ""), 50);
     private readonly pbc::MapField<string, string> attrs_ = new pbc::MapField<string, string>();
     /// <summary>
-    /// Additional attributes (attack, defense, etc.)
+    /// extra attributes (attack power, defense, etc.)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -36786,7 +36813,7 @@ namespace Chirp.Chat {
     public const int RarityFieldNumber = 5;
     private int rarity_;
     /// <summary>
-    /// Rarity
+    /// rarity
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37117,7 +37144,7 @@ namespace Chirp.Chat {
     public const int AmountFieldNumber = 3;
     private long amount_;
     /// <summary>
-    /// Trade amount
+    /// trade amount
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37390,9 +37417,10 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Guild recruitment card (when msg_type = GUILD_RECRUIT; game_chat_features P1 "guild recruitment").
-  /// The companion surface has no guild-join action (one-click join awaits the guild application protocol), so it renders as a display-only card;
-  /// the in-game client renders the join action on the SDK side.
+  /// Guild recruitment card (when msg_type = GUILD_RECRUIT; game_chat_features P1
+  /// "guild recruitment"). The companion plane has no join action (one-click join
+  /// waits for a guild application protocol) and renders a display-only card; the
+  /// in-game client's own join rendering goes through the SDK side.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GuildRecruitMetadata : pb::IMessage<GuildRecruitMetadata>
@@ -37448,7 +37476,7 @@ namespace Chirp.Chat {
     public const int GuildIdFieldNumber = 1;
     private string guildId_ = "";
     /// <summary>
-    /// Unique guild id (validation: empty is rejected)
+    /// unique guild id (validation point: empty is rejected)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37475,7 +37503,7 @@ namespace Chirp.Chat {
     public const int LevelFieldNumber = 3;
     private int level_;
     /// <summary>
-    /// Guild level
+    /// guild level
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37490,7 +37518,7 @@ namespace Chirp.Chat {
     public const int MemberCountFieldNumber = 4;
     private int memberCount_;
     /// <summary>
-    /// Current member count
+    /// current headcount
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37505,7 +37533,7 @@ namespace Chirp.Chat {
     public const int MaxMembersFieldNumber = 5;
     private int maxMembers_;
     /// <summary>
-    /// Member cap (0 = not displayed)
+    /// headcount cap (0 = not displayed)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37520,7 +37548,7 @@ namespace Chirp.Chat {
     public const int DescriptionFieldNumber = 6;
     private string description_ = "";
     /// <summary>
-    /// Recruitment text (optional)
+    /// recruitment blurb (optional)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37793,9 +37821,10 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Party recruitment card (when msg_type = PARTY_RECRUIT; game_chat_features P1 "party recruitment").
-  /// The companion surface has no apply action (one-click apply awaits the party application protocol), so it renders as a display-only card;
-  /// the in-game client renders the apply action on the SDK side.
+  /// Party recruitment card (when msg_type = PARTY_RECRUIT; game_chat_features P1
+  /// "party recruitment"). The companion plane has no apply action (one-click
+  /// apply waits for a party application protocol) and renders a display-only
+  /// card; the in-game client's own apply rendering goes through the SDK side.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class PartyRecruitMetadata : pb::IMessage<PartyRecruitMetadata>
@@ -37850,7 +37879,7 @@ namespace Chirp.Chat {
     public const int PartyIdFieldNumber = 1;
     private string partyId_ = "";
     /// <summary>
-    /// Unique party id (validation: empty is rejected)
+    /// unique party id (validation point: empty is rejected)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37865,7 +37894,7 @@ namespace Chirp.Chat {
     public const int DungeonNameFieldNumber = 2;
     private string dungeonName_ = "";
     /// <summary>
-    /// Dungeon name
+    /// dungeon name
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37880,7 +37909,7 @@ namespace Chirp.Chat {
     public const int NeededFieldNumber = 3;
     private int needed_;
     /// <summary>
-    /// Required party size
+    /// headcount needed
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37895,7 +37924,7 @@ namespace Chirp.Chat {
     public const int CurrentFieldNumber = 4;
     private int current_;
     /// <summary>
-    /// Current party size (0 = not displayed)
+    /// already filled (0 = not displayed)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37910,7 +37939,7 @@ namespace Chirp.Chat {
     public const int LeaderNameFieldNumber = 5;
     private string leaderName_ = "";
     /// <summary>
-    /// Party leader name (optional)
+    /// leader name (optional)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38159,7 +38188,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// NPC dialogue (when msg_type = NPC_DIALOG)
+  /// NPC dialog (when msg_type = NPC_DIALOG)
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class NpcDialogMetadata : pb::IMessage<NpcDialogMetadata>
@@ -38237,7 +38266,7 @@ namespace Chirp.Chat {
     public const int DialogIdFieldNumber = 3;
     private string dialogId_ = "";
     /// <summary>
-    /// Dialogue tree node ID
+    /// dialog tree node ID
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38254,7 +38283,7 @@ namespace Chirp.Chat {
         = pb::FieldCodec.ForString(34);
     private readonly pbc::RepeatedField<string> options_ = new pbc::RepeatedField<string>();
     /// <summary>
-    /// Reply options available to the player
+    /// reply options the player can choose
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38466,11 +38495,14 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Coordinate link (when msg_type = COORD_LINK, metadata serializes to this message; game_chat_features
-  /// P1 "coordinate link"): the game client auto-paths to (x, y, z) on click. Coordinates are map-grid coordinates
-  /// (int32; meters per grid cell are game-defined); the companion surface (web/desktop) has no pathfinding engine and renders a coordinate card,
-  /// with copy-on-click. At the send gate, the server validates that metadata parses as CoordMetadata and map_id is non-empty,
-  /// rejecting dangling coordinates with INVALID_PARAM (same tier as reply_to validation).
+  /// Coordinate link (when msg_type = COORD_LINK, metadata is serialized as this
+  /// message; game_chat_features P1 "coordinate link"): the game client
+  /// auto-pathfinds to (x, y, z) on click. Coordinates are map-grid coordinates
+  /// (int32; meters per grid is the game's convention); the companion plane
+  /// (web / desktop) has no pathfinding engine and renders a coordinate card with
+  /// copy-on-click. At the send gate the server validates that metadata parses as
+  /// CoordMetadata and map_id is non-empty, rejecting dangling coordinates with
+  /// INVALID_PARAM (same tier as the reply_to check).
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class CoordMetadata : pb::IMessage<CoordMetadata>
@@ -38525,7 +38557,7 @@ namespace Chirp.Chat {
     public const int MapIdFieldNumber = 1;
     private string mapId_ = "";
     /// <summary>
-    /// Map/region ID
+    /// map / region ID
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38564,7 +38596,7 @@ namespace Chirp.Chat {
     public const int ZFieldNumber = 4;
     private int z_;
     /// <summary>
-    /// Elevation; default 0
+    /// height, default 0
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38579,7 +38611,7 @@ namespace Chirp.Chat {
     public const int LabelFieldNumber = 5;
     private string label_ = "";
     /// <summary>
-    /// Display label (such as a "BOSS spawn point"); rendered as the title
+    /// display label (e.g. "BOSS spawn point"); render title
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38830,10 +38862,13 @@ namespace Chirp.Chat {
   /// <summary>
   /// ---- Channel mute (player-level push filtering) ----
   ///
-  /// Players can turn off push notifications for specific channels (e.g., the world channel). Muting only blocks pushes: history remains
-  /// fetchable (muting is not erasure), and channel messages after the mute takes effect no longer enter the offline queue.
-  /// Mutable scope: WORLD / GUILD / TEAM—MARQUEE and SYSTEM_CHANNEL are server
-  /// broadcasts and cannot be turned off; "not wanting someone's direct messages" belongs to the blacklist feature, not here.
+  /// A player can turn off pushes for a specific channel (e.g. mute the world
+  /// channel). The mute only blocks pushes: history stays fetchable (muting is
+  /// not erasure), and channel messages arriving after the mute takes effect no
+  /// longer enter the offline queue. Mutable range: WORLD / GUILD / TEAM —
+  /// MARQUEE and SYSTEM_CHANNEL are server broadcasts and cannot be muted;
+  /// "I do not want this person's DMs" belongs to the blacklist feature, not
+  /// here.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SetChannelMuteRequest : pb::IMessage<SetChannelMuteRequest>
@@ -39133,7 +39168,7 @@ namespace Chirp.Chat {
     public const int ChannelTypeFieldNumber = 2;
     private global::Chirp.Chat.ChannelType channelType_ = global::Chirp.Chat.ChannelType.Private;
     /// <summary>
-    /// Echoed request value
+    /// echo of the request value
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -39148,7 +39183,7 @@ namespace Chirp.Chat {
     public const int MutedFieldNumber = 3;
     private bool muted_;
     /// <summary>
-    /// Echoed effective state
+    /// echo of the effective state
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -39808,7 +39843,7 @@ namespace Chirp.Chat {
         = pb::FieldCodec.ForMessage(18, global::Chirp.Chat.ChannelMuteState.Parser);
     private readonly pbc::RepeatedField<global::Chirp.Chat.ChannelMuteState> states_ = new pbc::RepeatedField<global::Chirp.Chat.ChannelMuteState>();
     /// <summary>
-  /// Always contains all three mutable channels (including unmuted ones), in a stable order (WORLD/GUILD/TEAM).
+    /// Always contains all three mutable channels (including unmuted ones), in a stable order (WORLD/GUILD/TEAM).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -39972,10 +40007,13 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// Blacklist (game_chat_features P0): after blocking someone, their world/guild/
-  /// team channel messages and direct messages to the blocker are no longer delivered—direct messages silently succeed for the sender (code=0, no exposure of
-  /// the blocked state), while channel messages are filtered member by member; messages already in the offline queue before the block are still delivered.
-  /// Independent of the social plane's BLOCK_USER (friend relationship); only affects message delivery.
+  /// Blacklist (game_chat_features P0): after blocking someone, their world /
+  /// guild / team channel messages and DMs to this user are no longer delivered —
+  /// DMs silently succeed for the sender (code=0, the block state is not exposed),
+  /// channel messages are filtered member by member; messages already in the
+  /// offline queue before the block are still redelivered as usual. Independent
+  /// of the social plane's BLOCK_USER (friend relationship); only affects
+  /// message delivery.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class BlockMessageSenderRequest : pb::IMessage<BlockMessageSenderRequest>
@@ -40237,7 +40275,7 @@ namespace Chirp.Chat {
     public const int TargetUserIdFieldNumber = 2;
     private string targetUserId_ = "";
     /// <summary>
-    /// Echoed request value
+    /// echo of the request value
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -40673,7 +40711,7 @@ namespace Chirp.Chat {
     public const int TargetUserIdFieldNumber = 2;
     private string targetUserId_ = "";
     /// <summary>
-    /// Echoed request value
+    /// echo of the request value
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41491,7 +41529,7 @@ namespace Chirp.Chat {
     public const int VersionFieldNumber = 1;
     private long version_;
     /// <summary>
-    /// Server's current version; 0 = lexicon not enabled on the server
+    /// server's current version; 0 = server has no lexicon enabled
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41506,7 +41544,7 @@ namespace Chirp.Chat {
     public const int EnabledFieldNumber = 2;
     private bool enabled_;
     /// <summary>
-    /// Whether server-side filtering is active (lexicon is non-empty)
+    /// whether server-side filtering is active (non-empty lexicon)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41533,7 +41571,7 @@ namespace Chirp.Chat {
     public const int ReplacementFieldNumber = 4;
     private string replacement_ = "";
     /// <summary>
-    /// Replacement text for the replace policy (server default "**")
+    /// replacement text for the replace policy (server default "**")
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41548,7 +41586,7 @@ namespace Chirp.Chat {
     public const int LexiconFieldNumber = 5;
     private string lexicon_ = "";
     /// <summary>
-    /// Normalized lexicon text; empty on a conditional GET hit (known_version == version).
+    /// Normalized lexicon text; empty when the conditional GET hits (known_version == version).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42092,7 +42130,7 @@ namespace Chirp.Chat {
     public const int LexiconFieldNumber = 1;
     private global::Chirp.Chat.WordFilterLexicon lexicon_;
     /// <summary>
-    /// Always carries the complete new lexicon
+    /// always carries the complete new lexicon
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42307,8 +42345,9 @@ namespace Chirp.Chat {
     public const int KeywordFieldNumber = 1;
     private string keyword_ = "";
     /// <summary>
-    /// Keyword, required; UTF-8. The server tokenizes CJK character-by-character and Latin by word, consistent on both sides,
-    /// then does FTS5 phrase matching (Chinese substring hits, Latin whole-word hits).
+    /// Keyword, required; UTF-8. The server tokenizes it consistently on both
+    /// sides ("one token per CJK character + per-word for Latin") and performs
+    /// FTS5 phrase matching (CJK substring hits, Latin whole-word hits).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42323,7 +42362,8 @@ namespace Chirp.Chat {
     public const int ChannelIdFieldNumber = 2;
     private string channelId_ = "";
     /// <summary>
-    /// Conversation scope; empty = all surfaces visible to the requester (the channel set consistent with the current GET_HISTORY baseline).
+    /// Session scope; empty = the requester's full visible surface (the channel
+    /// set matching the current GET_HISTORY baseline).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42352,8 +42392,9 @@ namespace Chirp.Chat {
     public const int BeforeTimestampFieldNumber = 4;
     private long beforeTimestamp_;
     /// <summary>
-    /// Composite cursor: returns older messages whose (timestamp, message_id) is strictly less than this key; on the first page
-    /// both are left at zero. Sorted by timestamp DESC, message_id DESC.
+    /// Compound cursor: return earlier messages whose (timestamp, message_id) is
+    /// strictly less than this key; leave both at zero for the first page.
+    /// Ordered timestamp DESC, message_id DESC.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42380,7 +42421,7 @@ namespace Chirp.Chat {
     public const int LimitFieldNumber = 6;
     private int limit_;
     /// <summary>
-    /// Per-page limit; 0/default = 20, clamped by the server to [1,50].
+    /// Per-page cap; 0/default = 20, server clamps to [1,50].
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42793,7 +42834,7 @@ namespace Chirp.Chat {
     public const int ContentFieldNumber = 8;
     private string content_ = "";
     /// <summary>
-    /// Original text; highlighting is done by the client, the server returns no snippet
+    /// original text; highlight is done by the client, the server returns no snippet
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -43182,7 +43223,7 @@ namespace Chirp.Chat {
     private readonly pbc::RepeatedField<global::Chirp.Chat.SearchMessageMatch> matches_ = new pbc::RepeatedField<global::Chirp.Chat.SearchMessageMatch>();
     /// <summary>
     /// (empty keyword) / INTERNAL_ERROR (index or
-    /// MySQL cross-check unavailable; fail closed without fallback)
+    /// MySQL check unavailable; fail closed, no fallback)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -43194,7 +43235,7 @@ namespace Chirp.Chat {
     public const int HasMoreFieldNumber = 3;
     private bool hasMore_;
     /// <summary>
-    /// (timestamp, message_id) of the last message on this page
+    /// use the last entry's (timestamp, message_id)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

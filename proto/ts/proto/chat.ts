@@ -240,12 +240,12 @@ export function priorityToJSON(object: Priority): string {
 }
 
 /**
- * Message sender kind
+ * Sender kind
  * Sender kind. Value-domain contract: aligned with game_server_gateway.SenderKind
- * (1=SYSTEM / 2=NPC / 3=SERVICE, same values on both sides); the injection path
- * (inject_consumer) passes it through per this contract; 0=USER is used only by
- * the player send path (SendMessageRequest has no sender_kind field, so clients
- * cannot forge it structurally).
+ * (1=SYSTEM / 2=NPC / 3=SERVICE, same values on both sides); the injection
+ * path (inject_consumer) passes it through per this contract; 0=USER is used
+ * only by the player send path (SendMessageRequest has no sender_kind field,
+ * so clients cannot forge it structurally).
  */
 export enum SenderKind {
   /** SENDER_USER - Ordinary player */
@@ -819,11 +819,12 @@ export interface SetGroupMuteRequest {
 }
 
 export interface SetGroupMuteResponse {
-  /** OK / AUTH_FAILED (operator lacks MODERATOR+ / */
+  /** OK / AUTH_FAILED (operator lacks MODERATOR+ */
   code: ErrorCode;
   /**
    * or not logged in) / USER_NOT_FOUND (group does not
-   * exist or target is not a member) / INVALID_PARAM (malformed body / over cap)
+   * exist or target is not a member) / INVALID_PARAM
+   * (malformed body / over cap)
    */
   groupId: string;
   /** member muted / unmuted */
@@ -864,7 +865,7 @@ export interface GroupMemberMutedNotify {
  */
 export interface ReportMessageRequest {
   messageId: string;
-  /** optional; capped at 500 code points (server-validated, over-cap */
+  /** optional; capped at 500 code points */
   reason: string;
 }
 
@@ -1119,7 +1120,10 @@ export interface MessageNack {
   errorCode: ErrorCode;
   errorMessage: string;
   failedAt: number;
-  /** Same as MessageAck.delivery_id: the NACK carries the delivery subject so the server can locate the failed delivery. */
+  /**
+   * Same as MessageAck.delivery_id: the NACK carries the delivery subject so
+   * the server can locate the failed delivery.
+   */
   deliveryId: string;
 }
 
@@ -1952,7 +1956,10 @@ export interface SearchMessageRequest {
    * FTS5 phrase matching (CJK substring hits, Latin whole-word hits).
    */
   keyword: string;
-  /** Session scope; empty = the requester's full visible surface (the channel set matching the current GET_HISTORY baseline). */
+  /**
+   * Session scope; empty = the requester's full visible surface (the channel
+   * set matching the current GET_HISTORY baseline).
+   */
   channelId: string;
   /** Content type filter (chat.MsgType values); empty = all types. */
   contentTypes: number[];

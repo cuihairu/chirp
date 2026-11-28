@@ -88,7 +88,6 @@ const (
 	// display alias within the group (self, or MODERATOR+ setting another
 	// member). Body: chat.proto's SetMemberAlias* /
 	// GroupMemberAliasUpdatedNotify.
-	// GroupMemberAliasUpdatedNotify。
 	MsgID_SET_MEMBER_ALIAS_REQ              MsgID = 2122
 	MsgID_SET_MEMBER_ALIAS_RESP             MsgID = 2123
 	MsgID_GROUP_MEMBER_ALIAS_UPDATED_NOTIFY MsgID = 2124
@@ -187,7 +186,6 @@ const (
 	// friend and no shared group) to this user are refused (DM_RESTRICTED);
 	// default off. Friends / co-members / self / NPC receivers are unaffected.
 	// Body: chat.proto's SetDmRestrictionRequest / SetDmRestrictionResponse /
-	// GetDmRestrictionRequest / GetDmRestrictionResponse.
 	// GetDmRestrictionRequest / GetDmRestrictionResponse。
 	MsgID_SET_DM_RESTRICTION_REQ  MsgID = 2255
 	MsgID_SET_DM_RESTRICTION_RESP MsgID = 2256

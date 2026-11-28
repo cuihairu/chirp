@@ -168,10 +168,11 @@ namespace Chirp.GameServerGateway {
   /// <summary>
   /// Identity of an injected message's sender. Server-plane senders are not user
   /// accounts; chat applies permission rules distinct from user accounts to them.
-  /// Sender type. Value-domain contract: aligned with chat.SenderKind (1=SYSTEM / 2=NPC /
-  /// 3=SERVICE, same values on both sides); injected messages are passed through unchanged per this
-  /// contract through chat storage, offline catch-up, and history reads; UNKNOWN=0 is illegal (inject_consumer rejects it).
-  /// chat also defines USER=0 for the player-send path.
+  /// Sender kind. Value-domain contract: aligned with chat.SenderKind (1=SYSTEM /
+  /// 2=NPC / 3=SERVICE, same values on both sides); injected messages pass it
+  /// through unchanged across chat storage, offline redelivery and history
+  /// read-back per this contract; UNKNOWN=0 is illegal (inject_consumer rejects
+  /// it). The chat side additionally has USER=0 for the player send path.
   /// </summary>
   public enum SenderKind {
     [pbr::OriginalName("SENDER_UNKNOWN")] SenderUnknown = 0,
@@ -1317,9 +1318,11 @@ namespace Chirp.GameServerGateway {
     public const int PriorityFieldNumber = 9;
     private int priority_;
     /// <summary>
-    /// Presentation-layer metadata (value-domain contract: aligned with chat.Priority—0 LOW / 1 NORMAL /
-    /// 2 HIGH / 3 URGENT). The chat side passes the value through unchanged (same contract as channel_type), storing it in
-    /// ChatMessage.priority. Default 0 = normal message, so legacy game clients see no change.
+    /// Display-surface metadata (value-domain contract: aligned with
+    /// chat.Priority — 0 LOW / 1 NORMAL / 2 HIGH / 3 URGENT). The chat side
+    /// passes it through by value (same convention as channel_type) into
+    /// ChatMessage.priority. Default 0 = ordinary message, invisible to old
+    /// game sides.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1334,8 +1337,9 @@ namespace Chirp.GameServerGateway {
     public const int TtlSecondsFieldNumber = 10;
     private int ttlSeconds_;
     /// <summary>
-    /// Marquee/announcement display duration (seconds), passed through to ChatMessage.ttl_seconds; together with
-    /// priority=URGENT it lights up the marquee (the two factors in systemSurfaceOf's decision).
+    /// Display duration of the marquee/announcement in seconds, passed straight
+    /// to ChatMessage.ttl_seconds; only set together with priority=URGENT does
+    /// the marquee light up (the two factors of the systemSurfaceOf test).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -9553,7 +9557,7 @@ namespace Chirp.GameServerGateway {
   /// Pub/sub payload (Redis channel chirp:game_presence:events, not a wire
   /// message): one game's presence flipped. Emitted only while the switch is
   /// enabled — a disabled player never publishes, which is the closed-state
-  /// contract (no state push, no in-game delivery).
+  /// contract (no presence pushes, no in-game delivery).
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GamePresenceEvent : pb::IMessage<GamePresenceEvent>

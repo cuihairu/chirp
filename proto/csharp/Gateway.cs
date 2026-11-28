@@ -234,9 +234,10 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("CHANGE_PASSWORD_REQ")] ChangePasswordReq = 1018,
     [pbr::OriginalName("CHANGE_PASSWORD_RESP")] ChangePasswordResp = 1019,
     /// <summary>
-  /// Multi-device presence (P0): when one device comes online, goes offline, or is taken over, the server pushes to the user's other online sessions a
-  /// list change event (body = auth.DevicesPresenceNotify, styled to match KICK_NOTIFY:
-  /// sequence 0, client read-only, no ACK required).
+    /// Multi-device presence (P0): the list-change event the server pushes to a
+    /// user's other online sessions when one device comes online, goes offline or
+    /// gets kicked (body = auth.DevicesPresenceNotify, styled after KICK_NOTIFY:
+    /// sequence 0, client read-only, no ACK required).
     /// </summary>
     [pbr::OriginalName("DEVICES_PRESENCE_NOTIFY")] DevicesPresenceNotify = 1020,
     /// <summary>
@@ -275,9 +276,10 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("GROUP_MEMBER_KICKED_NOTIFY")] GroupMemberKickedNotify = 2120,
     [pbr::OriginalName("GROUP_UPDATED_NOTIFY")] GroupUpdatedNotify = 2121,
     /// <summary>
-  /// Group nickname (message_search batch 2026-10-08): a member sets their own display alias within the group
-  /// (self, or a MODERATOR+ setting another member). body: see chat.proto's SetMemberAlias* /
-    /// GroupMemberAliasUpdatedNotify。
+    /// Group alias (message_search batch 2026-10-08): a member sets their own
+    /// display alias within the group (self, or MODERATOR+ setting another
+    /// member). Body: chat.proto's SetMemberAlias* /
+    /// GroupMemberAliasUpdatedNotify.
     /// </summary>
     [pbr::OriginalName("SET_MEMBER_ALIAS_REQ")] SetMemberAliasReq = 2122,
     [pbr::OriginalName("SET_MEMBER_ALIAS_RESP")] SetMemberAliasResp = 2123,
@@ -348,9 +350,10 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("GET_CHANNEL_MUTES_REQ")] GetChannelMutesReq = 2237,
     [pbr::OriginalName("GET_CHANNEL_MUTES_RESP")] GetChannelMutesResp = 2238,
     /// <summary>
-  /// Blacklist (game_chat_features P0): after blocking someone, their world/guild/team channel messages
-  /// and direct messages are no longer delivered. Independent of the social plane's BLOCK_USER (3011, friend-relationship semantics);
-  /// here it only affects message delivery.
+    /// Blacklist (game_chat_features P0): after blocking someone, their world /
+    /// guild / team channel messages and DMs are no longer delivered. Independent
+    /// of the social plane's BLOCK_USER (3011, friend-relationship semantics);
+    /// this only affects message delivery.
     /// </summary>
     [pbr::OriginalName("BLOCK_MESSAGE_SENDER_REQ")] BlockMessageSenderReq = 2239,
     [pbr::OriginalName("BLOCK_MESSAGE_SENDER_RESP")] BlockMessageSenderResp = 2240,
@@ -359,44 +362,52 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("GET_BLOCKED_SENDERS_REQ")] GetBlockedSendersReq = 2243,
     [pbr::OriginalName("GET_BLOCKED_SENDERS_RESP")] GetBlockedSendersResp = 2244,
     /// <summary>
-  /// Lexicon distribution (the sensitive-word filtering lexicon distribution channel, landed from the 2026-10 proposal):
-  /// the client pulls it after login (FETCH); on a server lexicon hot update, it is pushed to all authenticated sessions
-  /// (UPDATE_NOTIFY). body: see the WordFilter* messages in chat.proto. What is distributed
-  /// is the normalized text of the server's currently active lexicon (one word per line, lowercase, deduplicated and sorted); the
-  /// client's send-side precheck mirrors the server's verdict from it, no longer relying on a locally hand-synced lexicon file.
+    /// Lexicon distribution (the lexicon-distribution channel of the word
+    /// filter, landed from the 2026-10 proposal): the client actively fetches
+    /// after login (FETCH), and the server pushes to all authenticated sessions
+    /// on a hot lexicon update (UPDATE_NOTIFY). Body: chat.proto's WordFilter*
+    /// messages. What is distributed is the normalized text of the server's
+    /// currently effective lexicon (one entry per line, lower-cased, de-duplicated
+    /// and sorted), so the client's send-side precheck mirrors the server's
+    /// verdict instead of relying on a locally hand-synced lexicon file.
     /// </summary>
     [pbr::OriginalName("WORD_FILTER_FETCH_REQ")] WordFilterFetchReq = 2245,
     [pbr::OriginalName("WORD_FILTER_FETCH_RESP")] WordFilterFetchResp = 2246,
     [pbr::OriginalName("WORD_FILTER_UPDATE_NOTIFY")] WordFilterUpdateNotify = 2247,
     /// <summary>
-  /// Server-side message search (message_search batch 2026-10-08, search service promoted to production): both
-  /// SDK gateways forward to chirp_search over a per-client pipe (TCP 5007,
-  /// configured via --search_host; a search-bridge failure degrades gracefully without kicking the client, unlike the chat bridge).
-  /// body: see SearchMessageRequest / SearchMessageResponse in chat.proto.
+    /// Server-side message search (message_search batch 2026-10-08, the search
+    /// service going first-class): the two SDK gateways forward to chirp_search
+    /// over a per-client pipe (TCP 5007, wired via --search_host; a failed search
+    /// bridge degrades without kicking the client, unlike the chat bridge).
+    /// Body: chat.proto's SearchMessageRequest / SearchMessageResponse.
     /// </summary>
     [pbr::OriginalName("SEARCH_MESSAGE_REQ")] SearchMessageReq = 2248,
     [pbr::OriginalName("SEARCH_MESSAGE_RESP")] SearchMessageResp = 2249,
     /// <summary>
-  /// Manual group mute by an admin (game_chat_features P1, 2026-10-10): a MODERATOR+ mutes/
-  /// unmutes group members; muted members' messages in the group channel are rejected (MUTED). body: see chat.proto
-  /// SetGroupMuteRequest / SetGroupMuteResponse / GroupMemberMutedNotify.
+    /// Group admin manual mute (game_chat_features P1, 2026-10-10): MODERATOR+
+    /// mutes / unmutes a member of the group; a muted member's posts in that
+    /// group's channel are refused (MUTED). Body: chat.proto's
+    /// SetGroupMuteRequest / SetGroupMuteResponse / GroupMemberMutedNotify.
     /// </summary>
     [pbr::OriginalName("SET_GROUP_MUTE_REQ")] SetGroupMuteReq = 2250,
     [pbr::OriginalName("SET_GROUP_MUTE_RESP")] SetGroupMuteResp = 2251,
     [pbr::OriginalName("GROUP_MEMBER_MUTED_NOTIFY")] GroupMemberMutedNotify = 2252,
     /// <summary>
-  /// Report (game_chat_features P1, 2026-10-13): a player reports a message. The server's in-memory
-  /// ledger deduplicates by (message_id, reporter_id) for idempotence and returns the deduplicated cumulative report count for that message;
-  /// the admin moderation queue is a separate batch, pending a global admin surface (same group-scoped mute ruling). body: see
-  /// ReportMessageRequest / ReportMessageResponse in chat.proto.
+    /// Report (game_chat_features P1, 2026-10-13): a player reports one message.
+    /// The server memory ledger de-duplicates by (message_id, reporter_id) and
+    /// returns the post-de-duplication count for that message; the moderation
+    /// backend review queue is a separate decision pending global-admin scope
+    /// (same scope as the group-level mute ruling). Body: chat.proto's
+    /// ReportMessageRequest / ReportMessageResponse.
     /// </summary>
     [pbr::OriginalName("REPORT_MESSAGE_REQ")] ReportMessageReq = 2253,
     [pbr::OriginalName("REPORT_MESSAGE_RESP")] ReportMessageResp = 2254,
     /// <summary>
-  /// Anti-harassment direct-message restriction (game_chat_features P2, 2026-10-15): a receiver-side switch; when enabled,
-  /// direct messages from strangers (not friends on the social plane and with no shared group) to this user are rejected
-  /// (DM_RESTRICTED); off by default, friends/group mates/self/NPC recipients are unaffected. body: see
-  /// SetDmRestrictionRequest / SetDmRestrictionResponse /
+    /// Anti-harassment DM restriction (game_chat_features P2, 2026-10-15): a
+    /// receiver-side switch; when on, DMs from strangers (not a social-plane
+    /// friend and no shared group) to this user are refused (DM_RESTRICTED);
+    /// default off. Friends / co-members / self / NPC receivers are unaffected.
+    /// Body: chat.proto's SetDmRestrictionRequest / SetDmRestrictionResponse /
     /// GetDmRestrictionRequest / GetDmRestrictionResponse。
     /// </summary>
     [pbr::OriginalName("SET_DM_RESTRICTION_REQ")] SetDmRestrictionReq = 2255,
@@ -431,11 +442,14 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("FRIEND_ACCEPTED_NOTIFY")] FriendAcceptedNotify = 3023,
     [pbr::OriginalName("FRIEND_REMOVED_NOTIFY")] FriendRemovedNotify = 3024,
     /// <summary>
-  /// Friend-online notification preference and explicit online notification (P1, can be turned off). prefs are stored per user and default to all on;
-  /// FRIEND_ONLINE_NOTIFY is only sent on an effective OFFLINE→non-OFFLINE transition (per friend,
-  /// toggled via SET_NOTIFY_PREFS); body reuses social.proto's PresenceNotify
-  /// (same-shaped payload: who/what state/state text/timestamp), distinguished from roster updates by msgid
-  /// via PRESENCE_NOTIFY(3021)—the roster path is unaffected by the switch.
+    /// Friend-online notification preference and explicit online notification
+    /// (P1, can be turned off). prefs is stored per user, default fully on;
+    /// FRIEND_ONLINE_NOTIFY is only emitted on an effective OFFLINE→non-OFFLINE
+    /// transition (per friend through the SET_NOTIFY_PREFS switch), with the body
+    /// reusing social.proto's PresenceNotify (same-shaped payload: who / what
+    /// state / state text / timestamp), distinguished from the roster update's
+    /// PRESENCE_NOTIFY(3021) by msgid — the roster path is unaffected by the
+    /// switch.
     /// </summary>
     [pbr::OriginalName("SET_NOTIFY_PREFS_REQ")] SetNotifyPrefsReq = 3025,
     [pbr::OriginalName("SET_NOTIFY_PREFS_RESP")] SetNotifyPrefsResp = 3026,
@@ -467,7 +481,7 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("PARTICIPANT_STATE_CHANGED_NOTIFY")] ParticipantStateChangedNotify = 4020,
     [pbr::OriginalName("SPEAKING_NOTIFY")] SpeakingNotify = 4021,
     /// <summary>
-  /// Speaking queue / host moderation (VOICE-RT mic queue mode)
+    /// Speaking queue / host moderation (VOICE-RT mic-queue mode)
     /// </summary>
     [pbr::OriginalName("SET_MIC_MODE_REQ")] SetMicModeReq = 4022,
     [pbr::OriginalName("SET_MIC_MODE_RESP")] SetMicModeResp = 4023,
@@ -527,7 +541,7 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("GET_UNREAD_SUMMARY_REQ")] GetUnreadSummaryReq = 5029,
     [pbr::OriginalName("GET_UNREAD_SUMMARY_RESP")] GetUnreadSummaryResp = 5030,
     /// <summary>
-  /// Game presence (in-game online status): the per-player switch for the "in game X"
+    /// Game presence (game online state): the per-player switch for the "in game X"
     /// friend status and the friend-DM relay into the game plane. Bindings
     /// (5013-5020) are the in-game assertion; the switch defaults to true.
     /// app_gateway forwards these for self-served players (player_id pinned
@@ -541,7 +555,7 @@ namespace Chirp.Gateway {
     /// <summary>
     /// Chat peer registration: game_chat (spoke) registers with app_chat (hub)
     /// so channel messages bridge between the two planes natively - no external
-  /// bridge process. See docs/architecture.md (peer registration protocol).
+    /// bridge process. See docs/architecture.md (peer registration protocol).
     /// </summary>
     [pbr::OriginalName("PEER_REGISTER_REQ")] PeerRegisterReq = 5050,
     [pbr::OriginalName("PEER_REGISTER_RESP")] PeerRegisterResp = 5051,
@@ -735,10 +749,14 @@ namespace Chirp.Gateway {
     public const int RequestIdFieldNumber = 4;
     private long requestId_;
     /// <summary>
-  /// Distributed correlation id (Communication Core P1): for cross-plane/cross-service log tracing, independent of
-  /// the sequence that pairs requests within a connection. 0 = not supplied by the caller; the receiving/forwarding side uses the
-  /// "generated within connection" backstop (the sending SDK or service-side outbound automatically fills in a connection-local
-  /// monotonic value when none is explicitly specified); forwarding hops (gateway bridge, injection surface) pass it through unchanged.
+    /// Distributed correlation id (Communication Core P1): for cross-plane /
+    /// cross-service log tracing, independent of the sequence that pairs requests
+    /// within a connection. 0 = caller did not provide one; the receiving /
+    /// forwarding side falls back to "generated within the connection" (the
+    /// sender-side SDK and the service plane's outbound path fill in a
+    /// connection-local monotonic value when not set explicitly); forwarding hops
+    /// (gateway bridge, injection plane) pass it through unchanged, never
+    /// rewriting it.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

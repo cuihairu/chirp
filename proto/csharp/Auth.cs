@@ -214,7 +214,7 @@ namespace Chirp.Auth {
     private int level_;
     /// <summary>
     /// Client-declared game level (game_chat_features P1 world-channel level gate,
-    /// 2026-10-11 finalized form ①). Same trust class as the scaffolding identity
+    /// form ① decided 2026-10-11). Same trust class as the scaffolding identity
     /// itself: the chat plane has no level data source, so the declaring
     /// client is trusted at the same level as the login token it presented.
     /// Consumed only by the world-channel send gate (--world_channel_min_level,
@@ -708,8 +708,9 @@ namespace Chirp.Auth {
   }
 
   /// <summary>
-  /// Multi-device presence (P0): a snapshot of one device's online state. All entries in the initial list in the login response are
-  /// online; in change events, online=false means that device has gone offline (disconnected/taken over).
+  /// Multi-device presence (P0): the online snapshot of one device. Every entry in
+  /// the login response's initial list is online; in change events online=false
+  /// means that device went offline (disconnect / kicked).
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class DevicePresence : pb::IMessage<DevicePresence>
@@ -763,7 +764,7 @@ namespace Chirp.Auth {
     public const int PlatformFieldNumber = 1;
     private string platform_ = "";
     /// <summary>
-    /// "ios"/"android"/"web"/"pc"; empty = normalized to "default"
+    /// "ios"/"android"/"web"/"pc", empty = normalized to "default"
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1027,9 +1028,11 @@ namespace Chirp.Auth {
   }
 
   /// <summary>
-  /// List change event (styled to match KickNotify: server-initiated push, client read-only). One binding
-  /// change (login/disconnect/takeover) yields at least one entry; repeated retains batching. Pushed to the user's
-  /// other online sessions (the session that changed already received the initial list in its login response).
+  /// List-change event (styled after KickNotify: server pushes, client read-only).
+  /// One binding change (login / disconnect / kicked) yields at least one entry;
+  /// repeated keeps the ability to batch. Pushed to the user's other online
+  /// sessions (the session that changed already got the initial list in its login
+  /// response).
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class DevicesPresenceNotify : pb::IMessage<DevicesPresenceNotify>
@@ -1353,7 +1356,8 @@ namespace Chirp.Auth {
         = pb::FieldCodec.ForMessage(58, global::Chirp.Auth.DevicePresence.Parser);
     private readonly pbc::RepeatedField<global::Chirp.Auth.DevicePresence> onlineDevices_ = new pbc::RepeatedField<global::Chirp.Auth.DevicePresence>();
     /// <summary>
-    /// Multi-device presence (P0): the initial list of the user's other online devices at login time (excluding this session).
+    /// Multi-device presence (P0): the initial list of the user's other online
+    /// devices at login time (excluding this session).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

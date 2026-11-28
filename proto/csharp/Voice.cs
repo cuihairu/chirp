@@ -191,7 +191,7 @@ namespace Chirp.Voice {
   }
 
   /// <summary>
-  /// Host-controlled speaking queue (mic queue mode, VOICE-RT): rooms run MIC_FREE
+  /// Host-controlled speaking queue (mic-queue mode, VOICE-RT): rooms run MIC_FREE
   /// (the default, everyone may speak) or MIC_MANAGED (only the mic holder
   /// speaks; the host approves applications off a FIFO queue).
   /// </summary>
@@ -201,7 +201,7 @@ namespace Chirp.Voice {
   }
 
   /// <summary>
-  /// Media delivery tier (large-scale bypass tiering, VOICE-RT): the server classifies each
+  /// Media delivery tier (large-scale forwarding bypass tiers, VOICE-RT): the server classifies each
   /// room and the clients configure their engine accordingly - small rooms mix
   /// every stream, large rooms forward through the SFU bypass.
   /// </summary>
@@ -1513,7 +1513,7 @@ namespace Chirp.Voice {
     public const int MediaTierFieldNumber = 7;
     private global::Chirp.Voice.MediaTier mediaTier_ = global::Chirp.Voice.MediaTier.FullMix;
     /// <summary>
-  /// Delivery tier the server picked for this room (VOICE-RT bypass tiering);
+    /// Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
     /// rtcp_feedback_ms is the tier's receiver-report pacing the engine should
     /// use (smaller tier = more frequent feedback for tight mixing).
     /// </summary>
@@ -4271,7 +4271,7 @@ namespace Chirp.Voice {
     public const int MicModeFieldNumber = 7;
     private global::Chirp.Voice.MicMode micMode_ = global::Chirp.Voice.MicMode.MicFree;
     /// <summary>
-  /// Speaking queue snapshot for late joiners (VOICE-RT mic queue mode).
+    /// Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -8133,7 +8133,7 @@ namespace Chirp.Voice {
   }
 
   /// <summary>
-  /// The holder (or the host) releases the mic (steps down from the mic).
+  /// The holder (or the host) releases the mic (steps off the mic).
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class MicQueueReleaseRequest : pb::IMessage<MicQueueReleaseRequest>

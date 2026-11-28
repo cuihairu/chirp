@@ -37,10 +37,10 @@ export enum MsgID {
   CHANGE_PASSWORD_REQ = 1018,
   CHANGE_PASSWORD_RESP = 1019,
   /**
-   * DEVICES_PRESENCE_NOTIFY - Multi-device presence (P0): the list-change event
-   * the server pushes to a user's other online sessions when one device comes
-   * online, goes offline or gets kicked (body = auth.DevicesPresenceNotify,
-   * styled after KICK_NOTIFY: sequence 0, client read-only, no ACK required).
+   * DEVICES_PRESENCE_NOTIFY - Multi-device presence (P0): the list-change event the server pushes to a
+   * user's other online sessions when one device comes online, goes offline or
+   * gets kicked (body = auth.DevicesPresenceNotify, styled after KICK_NOTIFY:
+   * sequence 0, client read-only, no ACK required).
    */
   DEVICES_PRESENCE_NOTIFY = 1020,
   /**
@@ -77,9 +77,9 @@ export enum MsgID {
   GROUP_MEMBER_KICKED_NOTIFY = 2120,
   GROUP_UPDATED_NOTIFY = 2121,
   /**
-   * SET_MEMBER_ALIAS_REQ - Group alias (message_search batch 2026-10-08): a member
-   * sets their own display alias within the group (self, or MODERATOR+ setting
-   * another member). Body: chat.proto's SetMemberAlias* /
+   * SET_MEMBER_ALIAS_REQ - Group alias (message_search batch 2026-10-08): a member sets their own
+   * display alias within the group (self, or MODERATOR+ setting another
+   * member). Body: chat.proto's SetMemberAlias* /
    * GroupMemberAliasUpdatedNotify.
    */
   SET_MEMBER_ALIAS_REQ = 2122,
@@ -133,10 +133,10 @@ export enum MsgID {
   GET_CHANNEL_MUTES_REQ = 2237,
   GET_CHANNEL_MUTES_RESP = 2238,
   /**
-   * BLOCK_MESSAGE_SENDER_REQ - Blacklist (game_chat_features P0): after blocking
-   * someone, their world / guild / team channel messages and DMs are no longer
-   * delivered. Independent of the social plane's BLOCK_USER (3011,
-   * friend-relationship semantics); this only affects message delivery.
+   * BLOCK_MESSAGE_SENDER_REQ - Blacklist (game_chat_features P0): after blocking someone, their world /
+   * guild / team channel messages and DMs are no longer delivered. Independent
+   * of the social plane's BLOCK_USER (3011, friend-relationship semantics);
+   * this only affects message delivery.
    */
   BLOCK_MESSAGE_SENDER_REQ = 2239,
   BLOCK_MESSAGE_SENDER_RESP = 2240,
@@ -145,57 +145,53 @@ export enum MsgID {
   GET_BLOCKED_SENDERS_REQ = 2243,
   GET_BLOCKED_SENDERS_RESP = 2244,
   /**
-   * WORD_FILTER_FETCH_REQ - Lexicon distribution (the lexicon-distribution
-   * channel of the word filter, landed from the 2026-10 proposal): the client
-   * actively fetches after login (FETCH), and the server pushes to all
-   * authenticated sessions on a hot lexicon update (UPDATE_NOTIFY). Body:
-   * chat.proto's WordFilter* messages. What is distributed is the normalized
-   * text of the server's currently effective lexicon (one entry per line,
-   * lower-cased, de-duplicated and sorted), so the client's send-side precheck
-   * mirrors the server's verdict instead of relying on a locally hand-synced
-   * lexicon file.
+   * WORD_FILTER_FETCH_REQ - Lexicon distribution (the lexicon-distribution channel of the word
+   * filter, landed from the 2026-10 proposal): the client actively fetches
+   * after login (FETCH), and the server pushes to all authenticated sessions
+   * on a hot lexicon update (UPDATE_NOTIFY). Body: chat.proto's WordFilter*
+   * messages. What is distributed is the normalized text of the server's
+   * currently effective lexicon (one entry per line, lower-cased, de-duplicated
+   * and sorted), so the client's send-side precheck mirrors the server's
+   * verdict instead of relying on a locally hand-synced lexicon file.
    */
   WORD_FILTER_FETCH_REQ = 2245,
   WORD_FILTER_FETCH_RESP = 2246,
   WORD_FILTER_UPDATE_NOTIFY = 2247,
   /**
-   * SEARCH_MESSAGE_REQ - Server-side message search (message_search batch
-   * 2026-10-08, the search service going first-class): the two SDK gateways
-   * forward to chirp_search over a per-client pipe (TCP 5007, wired via
-   * --search_host; a failed search bridge degrades without kicking the client,
-   * unlike the chat bridge). Body: chat.proto's SearchMessageRequest /
-   * SearchMessageResponse.
+   * SEARCH_MESSAGE_REQ - Server-side message search (message_search batch 2026-10-08, the search
+   * service going first-class): the two SDK gateways forward to chirp_search
+   * over a per-client pipe (TCP 5007, wired via --search_host; a failed search
+   * bridge degrades without kicking the client, unlike the chat bridge).
+   * Body: chat.proto's SearchMessageRequest / SearchMessageResponse.
    */
   SEARCH_MESSAGE_REQ = 2248,
   SEARCH_MESSAGE_RESP = 2249,
   /**
-   * SET_GROUP_MUTE_REQ - Group admin manual mute (game_chat_features P1,
-   * 2026-10-10): MODERATOR+ mutes / unmutes a member of the group; a muted
-   * member's posts in that group's channel are refused (MUTED). Body:
-   * chat.proto's SetGroupMuteRequest / SetGroupMuteResponse /
-   * GroupMemberMutedNotify.
+   * SET_GROUP_MUTE_REQ - Group admin manual mute (game_chat_features P1, 2026-10-10): MODERATOR+
+   * mutes / unmutes a member of the group; a muted member's posts in that
+   * group's channel are refused (MUTED). Body: chat.proto's
+   * SetGroupMuteRequest / SetGroupMuteResponse / GroupMemberMutedNotify.
    */
   SET_GROUP_MUTE_REQ = 2250,
   SET_GROUP_MUTE_RESP = 2251,
   GROUP_MEMBER_MUTED_NOTIFY = 2252,
   /**
-   * REPORT_MESSAGE_REQ - Report (game_chat_features P1, 2026-10-13): a player
-   * reports one message. The server memory ledger de-duplicates by
-   * (message_id, reporter_id) and returns the post-de-duplication count for
-   * that message; the moderation backend review queue is a separate decision
-   * pending global-admin scope (same scope as the group-level mute ruling).
-   * Body: chat.proto's ReportMessageRequest / ReportMessageResponse.
+   * REPORT_MESSAGE_REQ - Report (game_chat_features P1, 2026-10-13): a player reports one message.
+   * The server memory ledger de-duplicates by (message_id, reporter_id) and
+   * returns the post-de-duplication count for that message; the moderation
+   * backend review queue is a separate decision pending global-admin scope
+   * (same scope as the group-level mute ruling). Body: chat.proto's
+   * ReportMessageRequest / ReportMessageResponse.
    */
   REPORT_MESSAGE_REQ = 2253,
   REPORT_MESSAGE_RESP = 2254,
   /**
-   * SET_DM_RESTRICTION_REQ - Anti-harassment DM restriction (game_chat_features
-   * P2, 2026-10-15): a receiver-side switch; when on, DMs from strangers (not
-   * a social-plane friend and no shared group) to this user are refused
-   * (DM_RESTRICTED); default off. Friends / co-members / self / NPC
-   * receivers are unaffected. Body: chat.proto's SetDmRestrictionRequest /
-   * SetDmRestrictionResponse / GetDmRestrictionRequest /
-   * GetDmRestrictionResponse.
+   * SET_DM_RESTRICTION_REQ - Anti-harassment DM restriction (game_chat_features P2, 2026-10-15): a
+   * receiver-side switch; when on, DMs from strangers (not a social-plane
+   * friend and no shared group) to this user are refused (DM_RESTRICTED);
+   * default off. Friends / co-members / self / NPC receivers are unaffected.
+   * Body: chat.proto's SetDmRestrictionRequest / SetDmRestrictionResponse /
+   * GetDmRestrictionRequest / GetDmRestrictionResponse。
    */
   SET_DM_RESTRICTION_REQ = 2255,
   SET_DM_RESTRICTION_RESP = 2256,
@@ -227,14 +223,14 @@ export enum MsgID {
   FRIEND_ACCEPTED_NOTIFY = 3023,
   FRIEND_REMOVED_NOTIFY = 3024,
   /**
-   * SET_NOTIFY_PREFS_REQ - Friend-online notification preference and explicit
-   * online notification (P1, can be turned off). prefs is stored per user,
-   * default fully on; FRIEND_ONLINE_NOTIFY is only emitted on an effective
-   * OFFLINE→non-OFFLINE transition (per friend through the SET_NOTIFY_PREFS
-   * switch), with the body reusing social.proto's PresenceNotify
-   * (same-shaped payload: who / what state / state text / timestamp),
-   * distinguished from the roster update's PRESENCE_NOTIFY(3021) by msgid —
-   * the roster path is unaffected by the switch.
+   * SET_NOTIFY_PREFS_REQ - Friend-online notification preference and explicit online notification
+   * (P1, can be turned off). prefs is stored per user, default fully on;
+   * FRIEND_ONLINE_NOTIFY is only emitted on an effective OFFLINE→non-OFFLINE
+   * transition (per friend through the SET_NOTIFY_PREFS switch), with the body
+   * reusing social.proto's PresenceNotify (same-shaped payload: who / what
+   * state / state text / timestamp), distinguished from the roster update's
+   * PRESENCE_NOTIFY(3021) by msgid — the roster path is unaffected by the
+   * switch.
    */
   SET_NOTIFY_PREFS_REQ = 3025,
   SET_NOTIFY_PREFS_RESP = 3026,

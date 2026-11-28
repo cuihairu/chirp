@@ -2036,7 +2036,7 @@ func (x *GroupMemberMutedNotify) GetTimestamp() int64 {
 type ReportMessageRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MessageId     string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"` // optional; capped at 500 code points (server-validated, over-cap INVALID_PARAM)
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"` // optional; capped at 500 code points
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9931,7 +9931,7 @@ type SearchMessageResponse struct {
 	// (empty keyword) / INTERNAL_ERROR (index or
 	// MySQL check unavailable; fail closed, no fallback)
 	Matches       []*SearchMessageMatch `protobuf:"bytes,2,rep,name=matches,proto3" json:"matches,omitempty"`
-	HasMore       bool                  `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"` // use the last entry's (timestamp, message_id) on this page as the next-page cursor
+	HasMore       bool                  `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"` // use the last entry's (timestamp, message_id)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
