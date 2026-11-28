@@ -35,30 +35,30 @@ export enum ErrorCode {
    */
   VERSION_MISMATCH = 9,
   /**
-   * WORD_FILTERED - Game-plane word filter (game_chat_features P1 专码): the message hit the
+   * WORD_FILTERED - Game-plane word filter (game_chat_features P1 dedicated code): the message hit the
    * lexicon and the configured policy is `reject` (basic/enhanced both).
    */
   WORD_FILTERED = 10,
   /**
-   * CONTENT_TOO_LONG - Game-plane per-channel content-length cap (game_chat_features P1 专码):
+   * CONTENT_TOO_LONG - Game-plane per-channel content-length cap (game_chat_features P1 dedicated code):
    * the message exceeded MaxContentChars for its channel type.
    */
   CONTENT_TOO_LONG = 11,
   /**
-   * MUTED - Game-plane group mute (game_chat_features P1 专码): the sender is muted
+   * MUTED - Game-plane group mute (game_chat_features P1 dedicated code): the sender is muted
    * in the target group by a MODERATOR+ (SET_GROUP_MUTE_REQ 2250). The send
    * is refused without touching any store; other channels are unaffected.
    */
   MUTED = 12,
   /**
-   * LEVEL_REQUIRED - Game-plane world-channel level gate (game_chat_features P1 专码): the
+   * LEVEL_REQUIRED - Game-plane world-channel level gate (game_chat_features P1 dedicated code): the
    * sender's declared level (LoginRequest.level) is below the configured
    * --world_channel_min_level. The send is refused before any budget or
    * store is touched; other channels are unaffected.
    */
   LEVEL_REQUIRED = 13,
   /**
-   * DM_RESTRICTED - Game-plane DM restriction (game_chat_features P2 专码): the receiver
+   * DM_RESTRICTED - Game-plane DM restriction (game_chat_features P2 dedicated code): the receiver
    * enabled the stranger-DM switch (SET_DM_RESTRICTION_REQ 2255) and the
    * sender is neither a social-plane friend nor a co-member of any group.
    * The send is refused without touching any store; other channels are

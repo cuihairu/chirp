@@ -15,10 +15,11 @@ export const protobufFileName = "proto/game_server_gateway.proto";
 /**
  * Identity of an injected message's sender. Server-plane senders are not user
  * accounts; chat applies permission rules distinct from user accounts to them.
- * 发送者类型。值域契约：与 chat.SenderKind 对齐（1=SYSTEM / 2=NPC /
- * 3=SERVICE 两侧同值），注入消息经 chat 存储、离线补投与历史读回时按此
- * 契约直传；UNKNOWN=0 非法（inject_consumer 拒收）。chat 侧另有 USER=0
- * 供玩家发送路径使用。
+ * Sender kind. Value-domain contract: aligned with chat.SenderKind (1=SYSTEM /
+ * 2=NPC / 3=SERVICE, same values on both sides); injected messages pass it
+ * through unchanged across chat storage, offline redelivery and history
+ * read-back per this contract; UNKNOWN=0 is illegal (inject_consumer rejects
+ * it). The chat side additionally has USER=0 for the player send path.
  */
 export enum SenderKind {
   SENDER_UNKNOWN = 0,
@@ -119,14 +120,17 @@ export interface MessageInjectRequest {
    */
   gameId: string;
   /**
-   * 展示面元数据（值域契约：与 chat.Priority 对齐——0 LOW / 1 NORMAL /
-   * 2 HIGH / 3 URGENT）。chat 侧按值直传（channel_type 同款口径），落入
-   * ChatMessage.priority。缺省 0 = 普通消息，旧游戏侧零感知。
+   * Display-surface metadata (value-domain contract: aligned with
+   * chat.Priority — 0 LOW / 1 NORMAL / 2 HIGH / 3 URGENT). The chat side
+   * passes it through by value (same convention as channel_type) into
+   * ChatMessage.priority. Default 0 = ordinary message, invisible to old
+   * game sides.
    */
   priority: number;
   /**
-   * 走马灯/公告的显示时长（秒），直传 ChatMessage.ttl_seconds；与
-   * priority=URGENT 同置才点亮走马灯（systemSurfaceOf 判定二要素）。
+   * Display duration of the marquee/announcement in seconds, passed straight
+   * to ChatMessage.ttl_seconds; only set together with priority=URGENT does
+   * the marquee light up (the two factors of the systemSurfaceOf test).
    */
   ttlSeconds: number;
 }
@@ -362,7 +366,7 @@ export interface StoredGamePresenceSetting {
  * Pub/sub payload (Redis channel chirp:game_presence:events, not a wire
  * message): one game's presence flipped. Emitted only while the switch is
  * enabled — a disabled player never publishes, which is the closed-state
- * contract (状态不推、游戏内不投).
+ * contract (no presence pushes, no in-game delivery).
  */
 export interface GamePresenceEvent {
   playerId: string;

@@ -113,7 +113,7 @@ export function participantStateToJSON(object: ParticipantState): string {
 }
 
 /**
- * Host-controlled speaking queue (麦序模式, VOICE-RT): rooms run MIC_FREE
+ * Host-controlled speaking queue (mic-queue mode, VOICE-RT): rooms run MIC_FREE
  * (the default, everyone may speak) or MIC_MANAGED (only the mic holder
  * speaks; the host approves applications off a FIFO queue).
  */
@@ -151,7 +151,7 @@ export function micModeToJSON(object: MicMode): string {
 }
 
 /**
- * Media delivery tier (大规模旁路分级, VOICE-RT): the server classifies each
+ * Media delivery tier (large-scale forwarding bypass tiers, VOICE-RT): the server classifies each
  * room and the clients configure their engine accordingly - small rooms mix
  * every stream, large rooms forward through the SFU bypass.
  */
@@ -241,7 +241,7 @@ export interface JoinRoomResponse {
   serverTime: number;
   iceServers: IceServer[];
   /**
-   * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+   * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
    * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
    * use (smaller tier = more frequent feedback for tight mixing).
    */
@@ -317,7 +317,7 @@ export interface GetRoomInfoResponse {
   roomType: RoomType;
   participants: ParticipantInfo[];
   maxParticipants: number;
-  /** Speaking queue snapshot for late joiners (VOICE-RT 麦序模式). */
+  /** Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode). */
   micMode: MicMode;
   micHolderUserId: string;
   micQueueUserIds: string[];
@@ -413,13 +413,13 @@ export interface MicQueueApproveRequest {
   targetUserId: string;
 }
 
-/** The holder (or the host) releases the mic (下麦). */
+/** The holder (or the host) releases the mic (steps off the mic). */
 export interface MicQueueReleaseRequest {
   userId: string;
   roomId: string;
 }
 
-/** Host hands the mic straight to a member (切麦), bypassing the queue. */
+/** Host hands the mic straight to a member (mic switch), bypassing the queue. */
 export interface MicQueueGrantRequest {
   /** the host */
   userId: string;

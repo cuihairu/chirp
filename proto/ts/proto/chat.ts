@@ -12,33 +12,33 @@ export const protobufPackage = "chirp.chat";
 
 export const protobufFileName = "proto/chat.proto";
 
-/** 聊天消息类型 */
+/** Chat message type */
 export enum MsgType {
-  /** TEXT - 文本消息 */
+  /** TEXT - Text message */
   TEXT = 0,
-  /** EMOJI - 表情 */
+  /** EMOJI - Emoji */
   EMOJI = 1,
-  /** VOICE - 语音片段 */
+  /** VOICE - Voice clip */
   VOICE = 2,
-  /** IMAGE - 图片 */
+  /** IMAGE - Image */
   IMAGE = 3,
-  /** ITEM_LINK - 物品链接 */
+  /** ITEM_LINK - Item link */
   ITEM_LINK = 10,
-  /** SKILL_LINK - 技能链接 */
+  /** SKILL_LINK - Skill link */
   SKILL_LINK = 11,
-  /** ACHIEVEMENT - 成就分享 */
+  /** ACHIEVEMENT - Achievement share */
   ACHIEVEMENT = 12,
-  /** NPC_DIALOG - NPC 对话 */
+  /** NPC_DIALOG - NPC dialog */
   NPC_DIALOG = 13,
-  /** TRADE_STATUS - 交易状态 */
+  /** TRADE_STATUS - Trade status */
   TRADE_STATUS = 14,
-  /** COORD_LINK - 坐标链接（metadata = CoordMetadata） */
+  /** COORD_LINK - Coordinate link (metadata = CoordMetadata) */
   COORD_LINK = 15,
-  /** GUILD_RECRUIT - 公会招募（metadata = GuildRecruitMetadata） */
+  /** GUILD_RECRUIT - Guild recruitment (metadata = GuildRecruitMetadata) */
   GUILD_RECRUIT = 16,
-  /** PARTY_RECRUIT - 组队招募（metadata = PartyRecruitMetadata） */
+  /** PARTY_RECRUIT - Party recruitment (metadata = PartyRecruitMetadata) */
   PARTY_RECRUIT = 17,
-  /** SYSTEM - 系统消息 */
+  /** SYSTEM - System message */
   SYSTEM = 99,
   UNRECOGNIZED = -1,
 }
@@ -125,19 +125,19 @@ export function msgTypeToJSON(object: MsgType): string {
   }
 }
 
-/** 聊天频道类型 */
+/** Chat channel type */
 export enum ChannelType {
-  /** PRIVATE - 私聊 (1v1) */
+  /** PRIVATE - Direct message (1v1) */
   PRIVATE = 0,
-  /** TEAM - 队伍频道 */
+  /** TEAM - Team channel */
   TEAM = 1,
-  /** GUILD - 公会频道 */
+  /** GUILD - Guild channel */
   GUILD = 2,
-  /** WORLD - 世界频道 */
+  /** WORLD - World channel */
   WORLD = 3,
-  /** SYSTEM_CHANNEL - 系统公告频道 */
+  /** SYSTEM_CHANNEL - System announcement channel */
   SYSTEM_CHANNEL = 4,
-  /** MARQUEE - 走马灯（滚动展示） */
+  /** MARQUEE - Marquee (scrolling display) */
   MARQUEE = 5,
   UNRECOGNIZED = -1,
 }
@@ -189,15 +189,15 @@ export function channelTypeToJSON(object: ChannelType): string {
   }
 }
 
-/** 消息优先级 */
+/** Message priority */
 export enum Priority {
-  /** PRIORITY_LOW - 普通聊天 */
+  /** PRIORITY_LOW - Ordinary chat */
   PRIORITY_LOW = 0,
-  /** PRIORITY_NORMAL - 默认 */
+  /** PRIORITY_NORMAL - Default */
   PRIORITY_NORMAL = 1,
-  /** PRIORITY_HIGH - 重要通知（系统弹窗） */
+  /** PRIORITY_HIGH - Important notification (system popup) */
   PRIORITY_HIGH = 2,
-  /** PRIORITY_URGENT - 走马灯/强制弹窗 */
+  /** PRIORITY_URGENT - Marquee / forced popup */
   PRIORITY_URGENT = 3,
   UNRECOGNIZED = -1,
 }
@@ -240,20 +240,21 @@ export function priorityToJSON(object: Priority): string {
 }
 
 /**
- * 消息发送者类型
- * 发送者类型。值域契约：与 game_server_gateway.SenderKind 对齐（1=SYSTEM /
- * 2=NPC / 3=SERVICE 两侧同值），注入路径（inject_consumer）按此契约直传；
- * 0=USER 仅玩家发送路径使用（SendMessageRequest 无 sender_kind 字段，客户端
- * 结构上不可伪造）。
+ * Message sender kind
+ * Sender kind. Value-domain contract: aligned with game_server_gateway.SenderKind
+ * (1=SYSTEM / 2=NPC / 3=SERVICE, same values on both sides); the injection path
+ * (inject_consumer) passes it through per this contract; 0=USER is used only by
+ * the player send path (SendMessageRequest has no sender_kind field, so clients
+ * cannot forge it structurally).
  */
 export enum SenderKind {
-  /** SENDER_USER - 普通玩家 */
+  /** SENDER_USER - Ordinary player */
   SENDER_USER = 0,
-  /** SENDER_SYSTEM - 系统 */
+  /** SENDER_SYSTEM - System */
   SENDER_SYSTEM = 1,
   /** SENDER_NPC - NPC */
   SENDER_NPC = 2,
-  /** SENDER_SERVICE - 后端服务 */
+  /** SENDER_SERVICE - Backend service */
   SENDER_SERVICE = 3,
   UNRECOGNIZED = -1,
 }
@@ -538,8 +539,9 @@ export function mentionTypeToJSON(object: MentionType): string {
 }
 
 /**
- * 命名避让 C++ 核心既有 chirp::chat::WordFilterPolicy（word_filter.h 的
- * enum class）——下发通道的 proto 枚举用 Delivery 后缀，取值名保持一致。
+ * Name avoidance for the existing C++ core chirp::chat::WordFilterPolicy
+ * (enum class in word_filter.h): the distribution channel's proto enum uses
+ * the Delivery suffix, with value names kept identical.
  */
 export enum WordFilterDeliveryPolicy {
   WORD_FILTER_POLICY_REPLACE = 0,
@@ -580,65 +582,67 @@ export function wordFilterDeliveryPolicyToJSON(object: WordFilterDeliveryPolicy)
   }
 }
 
-/** 发送消息请求 */
+/** Send message request */
 export interface SendMessageRequest {
   senderId: string;
-  /** 私聊时的接收者 */
+  /** receiver for a DM */
   receiverId: string;
   channelType: ChannelType;
-  /** 频道 ID (队伍 ID、公会 ID 等) */
+  /** Channel ID (team ID, guild ID, etc.) */
   channelId: string;
   msgType: MsgType;
-  /** 消息内容 (根据 MsgType 解析) */
+  /** Message content (parsed per MsgType) */
   content: Uint8Array;
   clientTimestamp: number;
-  /** 消息优先级 */
+  /** Message priority */
   priority: Priority;
-  /** 扩展数据（物品/技能/成就的序列化） */
+  /** Extended data (serialized item / skill / achievement) */
   metadata: Uint8Array;
-  /** 走马灯/公告的显示时长（秒） */
+  /** Marquee / announcement display duration (seconds) */
   ttlSeconds: number;
-  /** 消息引用（P1）：被回复消息的 ID，空 = 非引用 */
+  /** Message quote (P1): ID of the quoted message, empty = not a quote */
   replyToMessageId: string;
 }
 
-/** 发送消息响应 */
+/** Send message response */
 export interface SendMessageResponse {
   code: ErrorCode;
-  /** 服务器分配的消息 ID */
+  /** Message ID assigned by the server */
   messageId: string;
   serverTimestamp: number;
 }
 
-/** 聊天消息 */
+/** Chat message */
 export interface ChatMessage {
   messageId: string;
   senderId: string;
-  /** 私聊时的接收者 */
+  /** receiver for a DM */
   receiverId: string;
   channelType: ChannelType;
   channelId: string;
   msgType: MsgType;
   content: Uint8Array;
   timestamp: number;
-  /** 消息优先级 */
+  /** Message priority */
   priority: Priority;
-  /** 扩展数据（物品/技能/成就的序列化） */
+  /** Extended data (serialized item / skill / achievement) */
   metadata: Uint8Array;
-  /** 走马灯/公告的显示时长 */
+  /** Marquee / announcement display duration */
   ttlSeconds: number;
-  /** 发送者类型 */
+  /** Sender kind */
   senderKind: SenderKind;
-  /** 消息引用（P1）：服务端校验通过后回填，随通知/历史下发 */
+  /** Message quote (P1): filled in after server validation, sent with the notification / history */
   replyToMessageId: string;
-  /** 撤回墓碑：发送者撤回/版主软删后置位，随历史下发（客户端渲染"消息已撤回"） */
+  /** Recall tombstone: set once the sender recalls or a moderator soft-deletes it, delivered with history (client renders "Message recalled") */
   isRecalled: boolean;
   /**
-   * 单次投递的主语（Communication Core P1-5，AT_MOST_ONCE dedup 位）。
-   * 空 = 首次在线投递，投递主语即 message_id；离线补投副本由服务端铸造
-   * 独立值，ack 超时回队重投保留原值（同一次投递的重投同 id）。消费端
-   * 按 message_id 做 UI 幂等、按 delivery_id 做传输层去重；已读回执仍是
-   * 消息级（message_id 主语），不随投递次数变化。
+   * Subject of a single delivery (Communication Core P1-5, AT_MOST_ONCE dedup
+   * bit). Empty = first online delivery, the subject is then message_id; the
+   * offline redelivery copy carries a server-minted distinct value, and
+   * re-enqueue on ack timeout keeps the original value (retransmissions of the
+   * same delivery share the id). Consumers use message_id for UI idempotency
+   * and delivery_id for transport-level dedup; read receipts stay at message
+   * level (message_id subject) and do not vary with delivery count.
    */
   deliveryId: string;
 }
@@ -656,22 +660,22 @@ export interface NpcPlayerUtterance {
   timestamp: number;
 }
 
-/** 拉取历史消息请求 */
+/** Fetch history request */
 export interface GetHistoryRequest {
   userId: string;
   channelType: ChannelType;
   channelId: string;
-  /** 拉取此时间之前的消息 */
+  /** fetch messages before this time */
   beforeTimestamp: number;
-  /** 最多拉取多少条，默认 50 */
+  /** max entries to fetch, default 50 */
   limit: number;
 }
 
-/** 拉取历史消息响应 */
+/** Fetch history response */
 export interface GetHistoryResponse {
   code: ErrorCode;
   messages: ChatMessage[];
-  /** 是否还有更多历史消息 */
+  /** whether more history remains */
   hasMore: boolean;
   /**
    * gzip (RFC 1952) container of a GetHistoryResponse that carries only the
@@ -693,9 +697,11 @@ export interface CreateGroupRequest {
   maxMembers: number;
   initialMembers: string[];
   /**
-   * 临时频道（P1，2026-10-15）：有效期秒数，0 = 永久群。上限 30 天
-   * （2592000），超限或负数回 INVALID_PARAM。到点后群视同不存在——成员
-   * 的本群频道发送回 AUTH_FAILED，群从 GET_USER_GROUPS 消失。
+   * Temporary channel (P1, 2026-10-15): validity period in seconds, 0 =
+   * permanent group. Cap is 30 days (2592000); over-cap or negative returns
+   * INVALID_PARAM. Once it expires the group is treated as nonexistent — a
+   * member's send to that group's channel returns AUTH_FAILED and the group
+   * disappears from GET_USER_GROUPS.
    */
   ttlSeconds: number;
 }
@@ -718,9 +724,9 @@ export interface GroupInfo {
   createdAt: number;
   metadata: { [key: string]: string };
   /**
-   * 临时频道：过期时刻（epoch 毫秒）；0 = 永久群。随 GET_GROUP_INFO /
-   * GET_USER_GROUPS / GROUP_CREATED_NOTIFY 下发，客户端据此显示倒计时并在
-   * 到点后本地移除该群。
+   * Temporary channel: expiry time (epoch ms); 0 = permanent group. Sent with
+   * GET_GROUP_INFO / GET_USER_GROUPS / GROUP_CREATED_NOTIFY; the client shows
+   * a countdown from it and locally removes the group once it expires.
    */
   expiresAt: number;
 }
@@ -740,25 +746,27 @@ export interface GroupMember {
   /** Last read message timestamp */
   lastReadAt: number;
   /**
-   * 群昵称（message_search 批 2026-10-08）：成员在群内的显示别名；空 =
-   * 未设置，渲染回退 username。GET_GROUP_MEMBERS_RESP 随成员列表下发；
-   * 变更经 GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124) 推送。
+   * Group alias (message_search batch 2026-10-08): a member's display alias
+   * within the group; empty = unset, rendering falls back to username. Sent
+   * with the member list in GET_GROUP_MEMBERS_RESP; changes are pushed via
+   * GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124).
    */
   alias: string;
   /**
-   * 群禁言（game_chat_features P1，2026-10-10）：禁言截止时刻（epoch 毫秒）；
-   * 0 = 未禁言。GET_GROUP_MEMBERS_RESP 随成员列表下发；变更经
-   * GROUP_MEMBER_MUTED_NOTIFY(2252) 推送。服务端惰性过期：到点后读取即视为
-   * 未禁言。
+   * Group mute (game_chat_features P1, 2026-10-10): mute expiry time (epoch
+   * ms); 0 = not muted. Sent with the member list in GET_GROUP_MEMBERS_RESP;
+   * changes are pushed via GROUP_MEMBER_MUTED_NOTIFY(2252). The server expires
+   * lazily: once the time passes, a read treats it as not muted.
    */
   mutedUntilTs: number;
 }
 
 /**
- * 设置群昵称（2122）：operator 设置 target 在 group 内的显示别名。权限：
- * target == operator（本人改名），或 operator 是该群 MODERATOR/ADMIN/OWNER
- * （设他人）。alias 上限 64 码点（服务端校验，超限 INVALID_PARAM），
- * 空串 = 清除别名。
+ * Set group alias (2122): the operator sets the target's display alias within
+ * the group. Permission: target == operator (self-rename), or the operator is
+ * a MODERATOR / ADMIN / OWNER of that group (setting another member). alias is
+ * capped at 64 code points (server-validated, over-cap returns INVALID_PARAM);
+ * an empty string clears the alias.
  */
 export interface SetMemberAliasRequest {
   groupId: string;
@@ -767,117 +775,132 @@ export interface SetMemberAliasRequest {
 }
 
 export interface SetMemberAliasResponse {
-  /** OK / AUTH_FAILED（无权限或未登录）/ */
+  /** OK / AUTH_FAILED (no permission or not logged in) / */
   code: ErrorCode;
   /**
-   * USER_NOT_FOUND（目标不是群成员）/
-   * INVALID_PARAM（垃圾 body / 超长 alias）
+   * USER_NOT_FOUND (target is not a group member) /
+   * INVALID_PARAM (malformed body / over-long alias)
    */
   groupId: string;
-  /** 被改的成员 */
+  /** member whose alias changed */
   userId: string;
-  /** 生效后的别名（回显，含清除时的空串） */
+  /** effective alias (echo, including the empty string when cleared) */
   alias: string;
 }
 
 /**
- * 2124：别名变更后推给全群在线成员（含操作者自身，多端同步）。sequence 0、
- * 客户端只读、不要求 ACK。渲染两处消费：成员列表行 + 群聊消息发送者名。
+ * 2124: pushed to all online members of the group after an alias change
+ * (including the operator themselves, for multi-device sync). sequence 0,
+ * client read-only, no ACK required. Consumed in two render spots: the member
+ * list row and the group-chat message sender name.
  */
 export interface GroupMemberAliasUpdatedNotify {
   groupId: string;
   userId: string;
-  /** 新别名；空 = 已清除 */
+  /** new alias; empty = cleared */
   alias: string;
 }
 
 /**
- * 群管理员手动禁言（2250）：operator 是该群 MODERATOR/ADMIN/OWNER 时，禁言/
- * 解禁 target（本群成员）。duration_sec = 0 表示解禁；上限 30 天
- * （2,592,000 秒，超限 INVALID_PARAM）。禁言期间 target 在本群频道
- * （GUILD，channel_id=群 id）的 SEND_MESSAGE 被拒（MUTED，消息不落任何
- * 存储）；私聊/其他频道不受影响。chirp 无全局管理员身份，故为群域禁言；
- * 全局禁言待全局管理员身份出现时另批。
+ * Group admin manual mute (2250): when the operator is a MODERATOR / ADMIN /
+ * OWNER of the group, mutes / unmutes the target (a member of that group).
+ * duration_sec = 0 means unmute; the cap is 30 days (2,592,000 seconds,
+ * over-cap returns INVALID_PARAM). While muted, the target's SEND_MESSAGE in
+ * that group's channel (GUILD, channel_id = group id) is refused (MUTED, the
+ * message touches no store); DMs / other channels are unaffected. chirp has no
+ * global admin identity, hence the mute is group-scoped; a global mute waits
+ * for a global admin identity in a later batch.
  */
 export interface SetGroupMuteRequest {
   groupId: string;
   targetUserId: string;
-  /** 0 = 解禁；>0 = 禁言时长；上限 30 天 */
+  /** 0 = unmute; >0 = mute duration; cap 30 days */
   durationSec: number;
 }
 
 export interface SetGroupMuteResponse {
-  /** OK / AUTH_FAILED（操作者无 MODERATOR+ 权限 */
+  /** OK / AUTH_FAILED (operator lacks MODERATOR+ / */
   code: ErrorCode;
   /**
-   * 或未登录）/ USER_NOT_FOUND（群不存在或目标
-   * 不是成员）/ INVALID_PARAM（垃圾 body / 超上限）
+   * or not logged in) / USER_NOT_FOUND (group does not
+   * exist or target is not a member) / INVALID_PARAM (malformed body / over cap)
    */
   groupId: string;
-  /** 被禁言/解禁的成员 */
+  /** member muted / unmuted */
   userId: string;
-  /** 生效后的截止时刻；0 = 未禁言（回显） */
+  /** effective deadline; 0 = not muted (echo) */
   mutedUntilTs: number;
 }
 
 /**
- * 2252：禁言态变更后推给全群在线成员（含操作者自身，多端同步）。sequence 0、
- * 客户端只读、不要求 ACK。消费：成员列表行徽章 + 群聊发送被拒时的提示态。
+ * 2252: pushed to all online members of the group after a mute-state change
+ * (including the operator themselves, for multi-device sync). sequence 0,
+ * client read-only, no ACK required. Consumed by: the member list row badge
+ * and the refusal notice when a group send is rejected.
  */
 export interface GroupMemberMutedNotify {
   groupId: string;
-  /** 被禁言/解禁的成员 */
+  /** member muted / unmuted */
   userId: string;
-  /** 新的截止时刻；0 = 已解禁 */
+  /** new deadline; 0 = unmuted */
   mutedUntilTs: number;
-  /** 执行禁言/解禁的操作者 */
+  /** operator who muted / unmuted */
   operatorId: string;
   timestamp: number;
 }
 
 /**
- * 举报（2253）：玩家举报一条消息。服务端内存台账按 (message_id, reporter_id)
- * 去重幂等——同一玩家重复举报同一消息不重复计数，响应回显去重后的累计数。
- * 被举报消息必须在本进程编辑台账里（即本实例实际投递过的消息），台账外回
- * USER_NOT_FOUND：与撤回的「台账外消息」同一语义，也挡住垃圾 message_id 刷
- * 台账的内存增长。管理后台审核队列待全局管理员面另批（同群域禁言范围裁决），
- * 台账按时间留痕（每消息封顶 100 条理由）供其消费。
+ * Report (2253): a player reports one message. The server's in-memory ledger
+ * de-duplicates by (message_id, reporter_id) idempotently — repeat reports of
+ * the same message by the same player do not add to the count, and the response
+ * echoes the de-duplicated total. The reported message must be in this
+ * process's ledger (i.e. actually delivered by this instance); a message
+ * outside the ledger returns USER_NOT_FOUND: the same semantics as the
+ * "message outside ledger" rule for recalls, and it also blocks memory growth
+ * from junk message_ids flooding the ledger. The moderation backend review
+ * queue is a later batch pending global-admin scope (same ruling as
+ * group-scoped mute); the ledger keeps a time-based trail (capped at 100
+ * reasons per message) for it to consume.
  */
 export interface ReportMessageRequest {
   messageId: string;
-  /** 可选；上限 500 码点（服务端校验，超限 */
+  /** optional; capped at 500 code points (server-validated, over-cap */
   reason: string;
 }
 
 export interface ReportMessageResponse {
-  /** OK / AUTH_FAILED（未登录）/ USER_NOT_FOUND */
+  /** OK / AUTH_FAILED (not logged in) / USER_NOT_FOUND */
   code: ErrorCode;
   /**
-   * （消息不在本进程台账）/ INVALID_PARAM（垃圾
-   * body / 空 message_id / 理由超长）
+   * (message not in this process's ledger) / INVALID_PARAM
+   * (malformed body / empty message_id / over-long reason)
    */
   messageId: string;
-  /** 去重后的累计举报数（重复举报幂等回显） */
+  /** de-duplicated report count (idempotent echo for repeat reports) */
   reportCount: number;
 }
 
 /**
- * 防骚扰私聊限制（2255-2258，game_chat_features P2）：接收方开关，开启后
- * 陌生人（非好友且无任何共同群）发给本用户的私聊被拒（DM_RESTRICTED，
- * 消息不落任何存储）；好友、同群成员、本人会话与 NPC 接收方不受影响。
- * 缺省关——既有部署零行为变化。好友判定读 social 平面持久化的好友快照
- * （chirp:social:friends:<receiver>，services/social 落盘，快照无 TTL）；
- * 无共享 Redis 时好友半边不可判定，仅同群半边生效（friend_graph.h 边界
- * 注记）。开关态与黑名单同一 io 线程内存生命周期（进程重启回缺省关）。
+ * Anti-harassment DM restriction (2255-2258, game_chat_features P2): a
+ * receiver-side switch; when on, DMs from strangers (not a friend and no
+ * shared group) to this user are refused (DM_RESTRICTED, the message touches
+ * no store); friends, co-members, self-sessions and NPC receivers are
+ * unaffected. Default off — existing deployments see zero behavior change.
+ * Friend determination reads the social plane's persistent friend snapshot
+ * (chirp:social:friends:<receiver>, stored by services/social, no TTL on the
+ * snapshot); without a shared Redis the friend side cannot be determined and
+ * only the shared-group side takes effect (friend_graph.h boundary note). The
+ * switch's lifecycle is the same in-memory lifecycle as the blacklist on the
+ * io thread (process restart returns to default off).
  */
 export interface SetDmRestrictionRequest {
   enabled: boolean;
 }
 
 export interface SetDmRestrictionResponse {
-  /** OK / AUTH_FAILED（未登录）/ INVALID_PARAM */
+  /** OK / AUTH_FAILED (not logged in) / INVALID_PARAM */
   code: ErrorCode;
-  /** （垃圾 body） */
+  /** (malformed body) */
   enabled: boolean;
 }
 
@@ -885,9 +908,9 @@ export interface GetDmRestrictionRequest {
 }
 
 export interface GetDmRestrictionResponse {
-  /** OK / AUTH_FAILED（未登录） */
+  /** OK / AUTH_FAILED (not logged in) */
   code: ErrorCode;
-  /** 当前开关态 */
+  /** current switch state */
   enabled: boolean;
 }
 
@@ -1080,9 +1103,11 @@ export interface MessageAck {
   userId: string;
   receivedAt: number;
   /**
-   * 单次投递主语（Communication Core P1-5）：客户端确认的是哪一次投递。
-   * 空 = 旧客户端/首投场景，服务端按 message_id 兼容匹配首投的在途投递；
-   * 非空时精确匹配（同一 message_id 的多笔投递互不干扰）。
+   * Single-delivery subject (Communication Core P1-5): which delivery the
+   * client acknowledges. Empty = legacy client / first-delivery case, the
+   * server matches an in-flight first delivery by message_id for
+   * compatibility; when non-empty it is matched exactly (multiple deliveries
+   * of the same message_id do not interfere).
    */
   deliveryId: string;
 }
@@ -1094,7 +1119,7 @@ export interface MessageNack {
   errorCode: ErrorCode;
   errorMessage: string;
   failedAt: number;
-  /** 同 MessageAck.delivery_id：负确认携带投递主语，服务端据此定位失败投递。 */
+  /** Same as MessageAck.delivery_id: the NACK carries the delivery subject so the server can locate the failed delivery. */
   deliveryId: string;
 }
 
@@ -1197,7 +1222,7 @@ export interface TrackMessageRequest {
 /** Message delivery tracking response */
 export interface TrackMessageResponse {
   code: ErrorCode;
-  /** 投递跟踪主语（delivery 跟踪 id，Communication Core P1-5 口径） */
+  /** delivery tracking subject (delivery trace id, Communication Core P1-5 convention) */
   trackingId: string;
   serverTime: number;
 }
@@ -1698,16 +1723,16 @@ export interface FileMessage {
   attachments: FileAttachment[];
 }
 
-/** 物品链接（msg_type = ITEM_LINK 时，metadata 序列化为此消息） */
+/** Item link (when msg_type = ITEM_LINK, metadata is serialized as this message) */
 export interface ItemMetadata {
   itemId: string;
   itemName: string;
-  /** 品质（决定颜色：白/绿/蓝/紫/橙） */
+  /** quality (decides color: white / green / blue / purple / orange) */
   quality: number;
   iconUrl: string;
-  /** 数量 */
+  /** quantity */
   count: number;
-  /** 额外属性（攻击力、防御力等） */
+  /** extra attributes (attack power, defense, etc.) */
   attrs: { [key: string]: string };
 }
 
@@ -1716,7 +1741,7 @@ export interface ItemMetadata_AttrsEntry {
   value: string;
 }
 
-/** 技能链接（msg_type = SKILL_LINK 时） */
+/** Skill link (when msg_type = SKILL_LINK) */
 export interface SkillMetadata {
   skillId: string;
   skillName: string;
@@ -1725,99 +1750,107 @@ export interface SkillMetadata {
   description: string;
 }
 
-/** 成就分享（msg_type = ACHIEVEMENT 时） */
+/** Achievement share (when msg_type = ACHIEVEMENT) */
 export interface AchievementMetadata {
   achievementId: string;
   achievementName: string;
   description: string;
   iconUrl: string;
-  /** 稀有度 */
+  /** rarity */
   rarity: number;
 }
 
-/** 交易状态（msg_type = TRADE_STATUS 时） */
+/** Trade status (when msg_type = TRADE_STATUS) */
 export interface TradeMetadata {
   tradeId: string;
   /** CREATED / ACCEPTED / COMPLETED / CANCELLED */
   status: string;
-  /** 交易金额 */
+  /** trade amount */
   amount: number;
   itemName: string;
   itemCount: number;
 }
 
 /**
- * 公会招募卡片（msg_type = GUILD_RECRUIT 时；game_chat_features P1「公会招募」）。
- * 伴侣面无公会加入动作面（一键加入待公会申请协议），渲染为展示性卡片；
- * 游戏内客户端的加入自渲染走 SDK 侧。
+ * Guild recruitment card (when msg_type = GUILD_RECRUIT; game_chat_features P1
+ * "guild recruitment"). The companion plane has no join action (one-click join
+ * waits for a guild application protocol) and renders a display-only card; the
+ * in-game client's own join rendering goes through the SDK side.
  */
 export interface GuildRecruitMetadata {
-  /** 公会唯一 id（校验落点：空拒绝） */
+  /** unique guild id (validation point: empty is rejected) */
   guildId: string;
   guildName: string;
-  /** 公会等级 */
+  /** guild level */
   level: number;
-  /** 当前人数 */
+  /** current headcount */
   memberCount: number;
-  /** 人数上限（0 = 不展示） */
+  /** headcount cap (0 = not displayed) */
   maxMembers: number;
-  /** 招募语（可选） */
+  /** recruitment blurb (optional) */
   description: string;
 }
 
 /**
- * 组队招募卡片（msg_type = PARTY_RECRUIT 时；game_chat_features P1「组队招募」）。
- * 伴侣面无申请动作面（一键申请待队伍申请协议），渲染为展示性卡片；
- * 游戏内客户端的申请自渲染走 SDK 侧。
+ * Party recruitment card (when msg_type = PARTY_RECRUIT; game_chat_features P1
+ * "party recruitment"). The companion plane has no apply action (one-click
+ * apply waits for a party application protocol) and renders a display-only
+ * card; the in-game client's own apply rendering goes through the SDK side.
  */
 export interface PartyRecruitMetadata {
-  /** 队伍唯一 id（校验落点：空拒绝） */
+  /** unique party id (validation point: empty is rejected) */
   partyId: string;
-  /** 副本名 */
+  /** dungeon name */
   dungeonName: string;
-  /** 人数需求 */
+  /** headcount needed */
   needed: number;
-  /** 当前已组人数（0 = 不展示） */
+  /** already filled (0 = not displayed) */
   current: number;
-  /** 队长名（可选） */
+  /** leader name (optional) */
   leaderName: string;
 }
 
-/** NPC 对话（msg_type = NPC_DIALOG 时） */
+/** NPC dialog (when msg_type = NPC_DIALOG) */
 export interface NpcDialogMetadata {
   npcId: string;
   npcName: string;
-  /** 对话树节点 ID */
+  /** dialog tree node ID */
   dialogId: string;
-  /** 玩家可选的回复选项 */
+  /** reply options the player can choose */
   options: string[];
 }
 
 /**
- * 坐标链接（msg_type = COORD_LINK 时，metadata 序列化为此消息；game_chat_features
- * P1「坐标链接」）：游戏客户端点击后自动寻路到 (x, y, z)。坐标是地图格坐标
- * (int32，米/格由游戏约定)；伴侣面（web/desktop）无寻路引擎，渲染为坐标卡片、
- * 点击复制。服务端在发送门校验 metadata 能按 CoordMetadata 解析且 map_id 非空，
- * 拒悬空坐标回 INVALID_PARAM（与 reply_to 校验同一档）。
+ * Coordinate link (when msg_type = COORD_LINK, metadata is serialized as this
+ * message; game_chat_features P1 "coordinate link"): the game client
+ * auto-pathfinds to (x, y, z) on click. Coordinates are map-grid coordinates
+ * (int32; meters per grid is the game's convention); the companion plane
+ * (web / desktop) has no pathfinding engine and renders a coordinate card with
+ * copy-on-click. At the send gate the server validates that metadata parses as
+ * CoordMetadata and map_id is non-empty, rejecting dangling coordinates with
+ * INVALID_PARAM (same tier as the reply_to check).
  */
 export interface CoordMetadata {
-  /** 地图/区域 ID */
+  /** map / region ID */
   mapId: string;
   x: number;
   y: number;
-  /** 高度，缺省 0 */
+  /** height, default 0 */
   z: number;
-  /** 展示标签（如「BOSS 刷新点」）；渲染标题 */
+  /** display label (e.g. "BOSS spawn point"); render title */
   label: string;
 }
 
 /**
- * ---- 频道屏蔽（玩家级推送过滤） ----
+ * ---- Channel mute (player-level push filtering) ----
  *
- * 玩家可关闭特定频道的推送（如关闭世界频道）。屏蔽只挡推送：历史仍可
- * 拉取（屏蔽不是抹除），屏蔽生效后的频道消息也不再进入离线队列。
- * 可屏蔽范围：WORLD / GUILD / TEAM——MARQUEE 与 SYSTEM_CHANNEL 是服务
- * 广播不可关；「不想收到某人的私聊」归黑名单特性，不在此处。
+ * A player can turn off pushes for a specific channel (e.g. mute the world
+ * channel). The mute only blocks pushes: history stays fetchable (muting is
+ * not erasure), and channel messages arriving after the mute takes effect no
+ * longer enter the offline queue. Mutable range: WORLD / GUILD / TEAM —
+ * MARQUEE and SYSTEM_CHANNEL are server broadcasts and cannot be muted;
+ * "I do not want this person's DMs" belongs to the blacklist feature, not
+ * here.
  */
 export interface SetChannelMuteRequest {
   channelType: ChannelType;
@@ -1826,9 +1859,9 @@ export interface SetChannelMuteRequest {
 
 export interface SetChannelMuteResponse {
   code: ErrorCode;
-  /** 回显请求值 */
+  /** echo of the request value */
   channelType: ChannelType;
-  /** 回显生效后的状态 */
+  /** echo of the effective state */
   muted: boolean;
 }
 
@@ -1842,15 +1875,18 @@ export interface GetChannelMutesRequest {
 
 export interface GetChannelMutesResponse {
   code: ErrorCode;
-  /** 固定含全部三个可屏蔽频道（含未屏蔽的），顺序稳定（WORLD/GUILD/TEAM）。 */
+  /** Always contains all three mutable channels (including unmuted ones), in a stable order (WORLD/GUILD/TEAM). */
   states: ChannelMuteState[];
 }
 
 /**
- * 黑名单（game_chat_features P0）：拉黑某人后，对方发给自己的世界/公会/
- * 队伍频道消息与私聊都不再投递——私聊对发送方静默成功（code=0，不暴露
- * 拉黑态），频道消息按成员逐个过滤；拉黑前已入离线队列的消息照常补投。
- * 与社交面的 BLOCK_USER（好友关系）互相独立，只影响消息投递。
+ * Blacklist (game_chat_features P0): after blocking someone, their world /
+ * guild / team channel messages and DMs to this user are no longer delivered —
+ * DMs silently succeed for the sender (code=0, the block state is not exposed),
+ * channel messages are filtered member by member; messages already in the
+ * offline queue before the block are still redelivered as usual. Independent
+ * of the social plane's BLOCK_USER (friend relationship); only affects
+ * message delivery.
  */
 export interface BlockMessageSenderRequest {
   targetUserId: string;
@@ -1858,7 +1894,7 @@ export interface BlockMessageSenderRequest {
 
 export interface BlockMessageSenderResponse {
   code: ErrorCode;
-  /** 回显请求值 */
+  /** echo of the request value */
   targetUserId: string;
 }
 
@@ -1868,7 +1904,7 @@ export interface UnblockMessageSenderRequest {
 
 export interface UnblockMessageSenderResponse {
   code: ErrorCode;
-  /** 回显请求值 */
+  /** echo of the request value */
   targetUserId: string;
 }
 
@@ -1881,51 +1917,53 @@ export interface GetBlockedSendersResponse {
 }
 
 export interface WordFilterFetchRequest {
-  /** 客户端当前词库版本；0 = 客户端还没有词库。 */
+  /** Client's current lexicon version; 0 = the client has no lexicon yet. */
   knownVersion: number;
 }
 
-/** FETCH_RESP 与 UPDATE_NOTIFY 共用的词库载荷。 */
+/** Lexicon payload shared by FETCH_RESP and UPDATE_NOTIFY. */
 export interface WordFilterLexicon {
-  /** 服务端当前版本；0 = 服务端未启用词库 */
+  /** server's current version; 0 = server has no lexicon enabled */
   version: number;
-  /** 服务端过滤是否生效（词库非空） */
+  /** whether server-side filtering is active (non-empty lexicon) */
   enabled: boolean;
   policy: WordFilterDeliveryPolicy;
-  /** replace 策略的替换文本（服务端默认 "**"） */
+  /** replacement text for the replace policy (server default "**") */
   replacement: string;
-  /** 规范化词库文本；条件 GET 命中（known_version == version）时为空。 */
+  /** Normalized lexicon text; empty when the conditional GET hits (known_version == version). */
   lexicon: string;
 }
 
 export interface WordFilterFetchResponse {
-  /** OK / AUTH_FAILED（未登录） / INVALID_PARAM（垃圾 body） */
+  /** OK / AUTH_FAILED (not logged in) / INVALID_PARAM (malformed body) */
   code: ErrorCode;
   lexicon: WordFilterLexicon | undefined;
 }
 
 export interface WordFilterUpdateNotify {
-  /** 恒带全量新词库 */
+  /** always carries the complete new lexicon */
   lexicon: WordFilterLexicon | undefined;
 }
 
 export interface SearchMessageRequest {
   /**
-   * 关键词，必填；UTF-8，服务端按「CJK 单字成 token + 拉丁按词」两侧一致
-   * 地分词后做 FTS5 短语匹配（中文子串命中、拉丁按词命中）。
+   * Keyword, required; UTF-8. The server tokenizes it consistently on both
+   * sides ("one token per CJK character + per-word for Latin") and performs
+   * FTS5 phrase matching (CJK substring hits, Latin whole-word hits).
    */
   keyword: string;
-  /** 会话范围；空 = 请求者全可见面（与 GET_HISTORY 现行基线一致的频道集）。 */
+  /** Session scope; empty = the requester's full visible surface (the channel set matching the current GET_HISTORY baseline). */
   channelId: string;
-  /** 内容类型过滤（chat.MsgType 值）；空 = 全部类型。 */
+  /** Content type filter (chat.MsgType values); empty = all types. */
   contentTypes: number[];
   /**
-   * 复合游标：返回 (timestamp, message_id) 严格小于该键的更早消息，首页
-   * 两者都留零值。排序 timestamp DESC, message_id DESC。
+   * Compound cursor: return earlier messages whose (timestamp, message_id) is
+   * strictly less than this key; leave both at zero for the first page.
+   * Ordered timestamp DESC, message_id DESC.
    */
   beforeTimestamp: number;
   beforeMessageId: string;
-  /** 单页上限；0/缺省 = 20，服务端钳到 [1,50]。 */
+  /** Per-page cap; 0/default = 20, server clamps to [1,50]. */
   limit: number;
 }
 
@@ -1940,19 +1978,19 @@ export interface SearchMessageMatch {
   /** chat.MsgType */
   msgType: number;
   timestamp: number;
-  /** 原文；高亮由客户端做，服务端不回 snippet */
+  /** original text; highlight is done by the client, the server returns no snippet */
   content: string;
 }
 
 export interface SearchMessageResponse {
-  /** OK / AUTH_FAILED（未登录）/ INVALID_PARAM */
+  /** OK / AUTH_FAILED (not logged in) / INVALID_PARAM */
   code: ErrorCode;
   /**
-   * （空 keyword）/ INTERNAL_ERROR（索引或
-   * MySQL 核对不可用，失败关闭不降级）
+   * (empty keyword) / INTERNAL_ERROR (index or
+   * MySQL check unavailable; fail closed, no fallback)
    */
   matches: SearchMessageMatch[];
-  /** 以本页最后一条的 (timestamp, message_id) */
+  /** use the last entry's (timestamp, message_id) */
   hasMore: boolean;
 }
 
