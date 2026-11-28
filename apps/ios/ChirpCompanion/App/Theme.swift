@@ -206,13 +206,13 @@ struct ChirpButtonStyle: ButtonStyle {
         }
     }
 
-    private var background: Color {
+    private var background: AnyShapeStyle {
         switch kind {
         case .primary:
             // accent → accent-strong vertical, per the approved prototype.
-            LinearGradient(colors: [Theme.accent, Theme.accentStrong], startPoint: .top, endPoint: .bottom)
-        case .ghost: Theme.surface
-        case .danger: Theme.danger.opacity(0.12)
+            AnyShapeStyle(LinearGradient(colors: [Theme.accent, Theme.accentStrong], startPoint: .top, endPoint: .bottom))
+        case .ghost: AnyShapeStyle(Theme.surface)
+        case .danger: AnyShapeStyle(Theme.danger.opacity(0.12))
         }
     }
 
