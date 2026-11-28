@@ -67,8 +67,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var feedUnreadCount = 0
     /// 当前正展示的聊天频道键:消息落在这里时不入 feed(灰抑制)。
     private var visibleChannelKey: String?
-    /// 已入过 feed 的组队邀请 id(按 inviteId 去重,出队后清)。
-    private var feedSeenInvites: Set<String> = []
+    /// 已入过 feed 的组队邀请 id(按 inviteId 去重,出队后清);internal——
+    /// AppModel+Planes.swift 的重建镜像要读写它。
+    var feedSeenInvites: Set<String> = []
     /// 当前打开的会话(键寻址;DM 与群共用,web activeChannelKey 同位)。
     private(set) var activeChannel: SessionChannel?
     /// 跳转请求(键寻址):好友面板/新会话入口/建群成功置位,SessionsView
@@ -336,11 +337,11 @@ final class AppModel: ObservableObject {
         guard channel.key != visibleChannelKey else { return }
         let summary = sessionSummaries.first { $0.key == channel.key }
         let title: String
-        switch channel {
-        case .group(let groupId):
-            title = summary.map(sessionTitle) ?? groupName(groupId)
-        case .dm(_, let peerId):
-            title = summary.map(sessionTitle) ?? peerId
+        switch channel.kind {
+        case .group:
+            title = summary.map(sessionTitle) ?? groupName(channel.channelId)
+        case .dm:
+            title = summary.map(sessionTitle) ?? channel.peerId
         }
         let body = String(data: message.content, encoding: .utf8) ?? ""
         addFeed(
