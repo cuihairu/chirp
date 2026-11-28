@@ -311,7 +311,7 @@ struct FriendsView: View {
     }
 
     /// 语义点色(仅在线亮绿,其余按语义):token 色板映射。
-    private func dotColor(_ dot: PresenceDot) -> Color {
+    private func dotColor(_ dot: PresenceTone) -> Color {
         switch dot {
         case .online: return Theme.online
         case .away: return Theme.warn

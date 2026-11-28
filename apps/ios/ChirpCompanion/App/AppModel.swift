@@ -565,7 +565,7 @@ struct SocialFriendRow: Identifiable, Equatable {
     var id: String { userId }
 
     /// 小圆点颜色:只有真在线态亮绿,其余按语义色。
-    var dotColor: PresenceDot {
+    var dotColor: PresenceTone {
         switch status {
         case .online: return .online
         case .away: return .away
@@ -589,7 +589,9 @@ struct SocialFriendRow: Identifiable, Equatable {
     }
 }
 
-enum PresenceDot {
+/// 好友状态小圆点的语义色档(03 稿)。与 Theme 的 PresenceDot 视图分开,
+/// 避免同名撞车——视图无人实例化,语义枚举才是数据面既有符号。
+enum PresenceTone {
     case online
     case away
     case busy
