@@ -68,7 +68,8 @@ using chirp::social::direct::SocialState;
 }  // namespace
 
 int main(int argc, char** argv) {
-  // 崩溃采集:main 首条语句,早于一切 flag/日志初始化(见 CRASH_COLLECTION.md)。
+  // Crash collection: first statement in main, before any flag/log
+  // initialization (see CRASH_COLLECTION.md).
   chirp::common::crash::Initialize(argc, argv);
   using chirp::common::Logger;
 
@@ -98,10 +99,12 @@ int main(int argc, char** argv) {
   auto state = std::make_shared<SocialState>();
   LoadSocialState(redis, state);
 
-  // 游戏在线状态 (chat plane -> friends)：订阅 chat 派生的上下线事件，把
-  // IN_GAME / 回落状态推给好友。SUBSCRIBE 必须在连接建立后发（Start 之前
-  // socket 未开，是静默 no-op，见 RedisSubscriber 契约），所以挂 connect
-  // 回调。没配 Redis 时 overlay 永远为空，GET_PRESENCE 退化为基础状态。
+  // In-game presence (chat plane -> friends): subscribe to the online/offline
+  // events derived by chat and push IN_GAME / fallback state to friends.
+  // SUBSCRIBE must be sent after the connection is established (before Start
+  // the socket is not open, so it is a silent no-op; see the RedisSubscriber
+  // contract), hence the connect callback. With no Redis configured the
+  // overlay stays empty and GET_PRESENCE degrades to base presence.
   std::unique_ptr<chirp::network::RedisSubscriber> presence_subscriber;
   if (redis) {
     presence_subscriber = std::make_unique<chirp::network::RedisSubscriber>(redis_host, redis_port);

@@ -25,7 +25,7 @@ struct MessageStore {
 
   // channel_key -> messages
   std::unordered_map<std::string, std::vector<chirp::chat::ChatMessage>> history;
-  // receiver_id -> pending messages (redis 不可用时兜底)
+  // receiver_id -> pending messages (in-memory backstop when redis is unavailable)
   std::unordered_map<std::string, std::vector<chirp::chat::ChatMessage>> offline_messages;
 
   explicit MessageStore(std::shared_ptr<chirp::network::RedisClient> redis_client, int ttl)
@@ -46,9 +46,11 @@ struct MessageStore {
     return b + "|" + a;
   }
 
-  // 消息引用（game_chat_features P1）：回复目标必须能在同一会话的历史里找到，
-  // 否则引用在客户端渲染不出摘要。历史里始终有本进程写入的全部消息（Redis
-  // 只是镜像），所以内存扫描即完整判据。
+  // Message references (game_chat_features P1): the reply target must be
+  // found in the same conversation's history, otherwise the client cannot
+  // render a quote summary. History always holds every message written by
+  // this process (Redis is only a mirror), so scanning memory is a complete
+  // check.
   bool HasMessage(chirp::chat::ChannelType type, const std::string& channel_id,
                   const std::string& message_id) {
     const auto it = history.find(ChannelKey(type, channel_id));
@@ -71,21 +73,25 @@ struct MessageStore {
     auto& msgs = history[ChannelKey(msg.channel_type(), msg.channel_id())];
     msgs.push_back(msg);
 
-    // 只保留最近 100 条消息
+    // Keep only the newest 100 messages
     if (msgs.size() > kMaxHistory) {
       msgs.erase(msgs.begin());
     }
   }
 
-  // 离线队列 per-device 拆分(P1-5 余项第二块):桶 slot = 规范化 platform,
-  // 与 SessionRegistry 的 (user, platform) 槽位同单位。default 桶保持拆分前
-  // 的键形(零迁移):发送时接收方无任何在线端 → 目标端未知,副本落共享桶,
-  // 任何端的登录先到先得;命名设备桶只装「明确为某端而存在」的副本(登录
-  // 补投认领后未 ack 的回队重投)。Redis 侧不维护设备花名册(那是 Presence
-  // 邻接面,明确不做)。
+  // Per-device split of the offline queue (P1-5 remaining item, second
+  // block): the bucket slot is the normalized platform, in the same units
+  // as SessionRegistry's (user, platform) slots. The default bucket keeps
+  // its pre-split key shape (zero migration): when the receiver has no
+  // online endpoint at send time the target is unknown, so the copy goes
+  // into the shared bucket, first login from any endpoint claims it; a
+  // named device bucket only holds copies explicitly meant for that
+  // endpoint (requeued redelivery of unacked messages after login claims
+  // them). Redis keeps no device roster (that is the Presence adjacency
+  // surface, explicitly out of scope).
   std::string OfflineKey(const std::string& user_id, const std::string& slot) {
     if (slot == chirp::chat::kDefaultOfflineSlot) {
-      return "chat:offline:" + user_id;  // 遗留键形 = default 桶
+      return "chat:offline:" + user_id;  // legacy key shape = default bucket
     }
     return "chat:offline:" + user_id + ":" + slot;
   }
@@ -109,9 +115,12 @@ struct MessageStore {
     }
   }
 
-  // 补投臂:弹登录端自己的桶 ∪ default 共享桶(本槽优先)。「无主」副本
-  // (入队臂落 default)任何端登录都清,先到先得;其他设备桶里的回队重投
-  // 副本只有对应端登录才领,不被本端截走。
+  // Redelivery arm: pop the logging-in endpoint's own bucket union the
+  // default shared bucket (own slot first). "Unowned" copies (enqueued into
+  // default) are cleared by a login on any endpoint, first come first
+  // served; requeued redelivery copies in other device buckets are only
+  // claimed by a login on the matching endpoint and are not intercepted
+  // here.
   std::vector<chirp::chat::ChatMessage> PopOffline(const std::string& user_id,
                                                    const std::string& slot) {
     std::vector<chirp::chat::ChatMessage> out;
@@ -129,8 +138,9 @@ struct MessageStore {
   }
 
  private:
-  // 弹空一只桶:先 Redis(LRange + Del),空了再翻内存兜底。map 键与 Redis
-  // 键同串,两种桶一个口径。
+  // Drain one bucket: Redis first (LRange + Del), then fall back to memory
+  // if it is empty. The map key is the same string as the Redis key, so
+  // both kinds of bucket follow one contract.
   std::vector<chirp::chat::ChatMessage> DrainBucket(const std::string& user_id,
                                                     const std::string& slot) {
     std::vector<chirp::chat::ChatMessage> out;
@@ -165,7 +175,9 @@ struct MessageStore {
  public:
   // Delivery-ack requeue path: pushes the exact bytes that were tracked so a
   // late ack can remove the copy byte-for-byte (no parse/re-serialize).
-  // slot 来自 Track 记账:在线首投回 default 共享桶,补投回队回认领端桶。
+  // slot comes from the Track ledger: the first online delivery requeues
+  // into the default shared bucket, while a requeue after redelivery goes
+  // into the claiming endpoint's bucket.
   void AddOfflineBytes(const std::string& receiver_id, const std::string& slot,
                        const std::string& bytes) {
     if (receiver_id.empty()) {
@@ -189,7 +201,8 @@ struct MessageStore {
 
   // Late-ack cleanup: drop the offline copy the client confirmed after it had
   // already been requeued. The Redis entry matches byte-for-byte; the
-  // in-memory fallback matches by message_id. slot 精确定位回队时的桶。
+  // in-memory fallback matches by message_id. slot pinpoints the bucket
+  // used at requeue time.
   bool RemoveOffline(const std::string& receiver_id, const std::string& slot,
                      const std::string& bytes) {
     if (receiver_id.empty()) {
@@ -216,12 +229,16 @@ struct MessageStore {
     return removed;
   }
 
-  // 撤回/版主删除后回收离线队列里的副本(game_chat_features P0 消息撤回):
-  // 离线接收方没有 live 会话,收不到 MESSAGE_DELETED_NOTIFY,若副本仍在队列里
-  // 就会在下次登录时把原文补投出去,撤回等于白做。Redis 侧没有 message_id 索引,
-  // 只能扫队列按 message_id 匹配后 LRem(队列有每用户 200 条内存/TTL 上限,代价有界)。
-  // per-device 拆分后副本可能落在任意设备桶:扫 default 桶 + KEYS 前缀全设备桶
-  // + 内存兜底同前缀。message_id 全局唯一,跨桶误删不存在。
+  // Reclaim offline-queue copies after a recall/moderator deletion
+  // (game_chat_features P0 message recall): an offline receiver has no live
+  // session and cannot receive MESSAGE_DELETED_NOTIFY, so if a copy remains
+  // queued it would redeliver the original text on next login, making the
+  // recall pointless. Redis has no message_id index, so we scan the queue,
+  // match by message_id and LRem (queues are capped at 200 in-memory entries
+  // per user plus a TTL, so the cost is bounded). After the per-device split
+  // a copy may sit in any device bucket: scan the default bucket + all
+  // device buckets via the KEYS prefix + the same-prefix in-memory fallback.
+  // message_id is globally unique, so no cross-bucket accidental deletion.
   size_t PurgeOfflineByMessageId(const std::string& receiver_id,
                                  const std::string& message_id) {
     if (receiver_id.empty() || message_id.empty()) {
@@ -229,8 +246,9 @@ struct MessageStore {
     }
     size_t removed = 0;
 
-    // 内存兜底:default 桶键精确,设备桶键 = default 键 + ":" 前缀
-    // (前缀刻意带分隔符,不与相邻用户名相撞)。
+    // In-memory fallback: the default bucket key matches exactly; a device
+    // bucket key = default key + ":" prefix (the prefix deliberately carries
+    // the separator so it cannot collide with adjacent user names).
     const std::string default_key = OfflineKey(receiver_id, chirp::chat::kDefaultOfflineSlot);
     const std::string slot_prefix = default_key + ":";
     for (auto it = offline_messages.begin(); it != offline_messages.end();) {
@@ -267,10 +285,13 @@ struct MessageStore {
     return removed;
   }
 
-  // 撤回墓碑（game_chat_features P0）：撤回/版主软删后把历史存档里的这条
-  // 消息置为已撤回并抹除正文——墓碑的语义是原文不复存在，只置位的话
-  // GET_HISTORY 仍会把原文端出去。内存向量原位改写，Redis 镜像按 LSet 原位
-  // 回写（列表顺序不动）。收敛在 recall_tombstone.h，与 Hybrid 热层同一份逻辑。
+  // Recall tombstone (game_chat_features P0): after a recall/moderator soft
+  // delete, mark this message in the history archive as recalled and wipe
+  // its body -- a tombstone means the original text no longer exists; just
+  // setting a flag would let GET_HISTORY still serve the original text.
+  // The in-memory vector is rewritten in place; the Redis mirror is written
+  // back in place with LSet (list order unchanged). Consolidated in
+  // recall_tombstone.h, sharing the same logic as the Hybrid hot tier.
   bool MarkRecalled(chirp::chat::ChannelType type, const std::string& channel_id,
                     const std::string& message_id) {
     bool ok = true;

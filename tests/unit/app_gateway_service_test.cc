@@ -887,7 +887,7 @@ TEST_F(AppGatewayServiceTest, SubscriptionForwardedWithPinnedPlayerId) {
 }
 
 TEST_F(AppGatewayServiceTest, GamePresenceForwardedWithPinnedPlayerId) {
-  // The 游戏在线状态 pair rides the same self-service path as the WP-8
+  // The in-game presence pair rides the same self-service path as the WP-8
   // block: player_id is pinned to the authenticated user, so no dial can
   // flip or read another account's switch.
   FakeServerGatewayServer fake;

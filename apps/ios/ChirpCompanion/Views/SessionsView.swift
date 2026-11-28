@@ -1,11 +1,15 @@
 import ChirpAppCore
 import SwiftUI
 
-/// 会话列表(01 稿 token 化):SessionIndex 派生(最新在前,快照跨启动存活
-/// P6),点击进聊天(DM/群共用键寻址,P4e);DM 行滑动删除(List 结构保留,
-/// 卡片化着色)。双主操作(新的私聊/新建群组)弹输入对话框。导航走 path:
-/// 栈由本视图持有,好友面板/新会话入口/建群成功通过 model.pendingChatKey
-/// 请求跳转,被踢/退群由 chatDismissToken 弹栈。
+/// Conversation list (tokenized per draft 01): derived from SessionIndex
+/// (newest first, snapshot survives restarts per P6), tap to enter a chat
+/// (shared key addressing for DM/group, P4e); DM rows support swipe-to-delete
+/// (the List structure is kept, only the coloring is card-style). The two
+/// primary actions (new DM / new group) present input dialogs. Navigation
+/// uses a path: the stack is owned by this view, the friends panel / new-chat
+/// entry / successful group creation request a hop via
+/// model.pendingChatKey, and a kick / leaving a group pops the stack via
+/// chatDismissToken.
 struct SessionsView: View {
     @EnvironmentObject var model: AppModel
     @State private var newPeer = ""
@@ -68,7 +72,8 @@ struct SessionsView: View {
                     }
                     .accessibilityLabel("设备面板")
                 }
-                // 通知中心(04 稿):🔔 入口 + 未读角标(全读后隐藏)。
+                // Notification center (draft 04): bell entry + unread badge
+                // (hidden after marking all as read).
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showNotifications = true } label: {
                         Image(systemName: "bell")
@@ -86,7 +91,8 @@ struct SessionsView: View {
                     }
                     .accessibilityLabel("通知中心")
                 }
-                // 我的(05 稿):头像入口,登出迁入该页(带二次确认)。
+                // Me tab (draft 05): avatar entry; logout moved into that
+                // page (with double confirmation).
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showProfile = true } label: {
                         AvatarView(label: model.currentUserId, size: 28)
@@ -138,9 +144,11 @@ struct SessionsView: View {
             }
         }
         .onAppear {
-            // 挂载前已置位的跳转请求(登录成功与挂载同帧 / 推送点击落在
-            // 本视图尚未挂载的窗):onChange 只在挂载后变化时触发,这里
-            // 补消费一次(重复消费读到 nil 自然无害)。
+            // A navigation request set before mount (login success in the
+            // same frame as mounting / a push tap landing before this view is
+            // mounted): onChange only fires for changes after mount, so
+            // consume once here (a redundant consume just reads nil, which
+            // is harmless).
             if let key = model.pendingChatKey, !key.isEmpty {
                 model.pendingChatKey = nil
                 path = [key]
@@ -160,12 +168,14 @@ struct SessionsView: View {
             }
         }
         .onChange(of: model.chatDismissToken) { _, _ in
-            // 被踢/退群:聊天面在栈顶,本层弹空回列表。
+            // Kicked from / left a group: the chat surface is on top of the
+            // stack, so this layer pops everything back to the list.
             path.removeAll()
         }
     }
 
-    /// 双主操作(01 稿):primary 私聊 + ghost 建群。
+    /// Two primary actions (draft 01): primary for new DM + ghost for new
+    /// group.
     private var actions: some View {
         HStack(spacing: 10) {
             Button {
@@ -198,7 +208,8 @@ struct SessionsView: View {
         .padding(.vertical, 28)
     }
 
-    /// 分组卡段(01 稿):组标签 + 卡片化的行(分割线做 1px border-soft)。
+    /// Grouped card section (draft 01): section label + card-style rows
+    /// (dividers act as 1px border-soft).
     private func groupedSection(kind: SessionChannel.Kind, title: String) -> some View {
         Section {
             let rows = model.sessionSummaries.filter { $0.kind == kind }
@@ -211,8 +222,10 @@ struct SessionsView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowSeparator(.hidden)
                 .swipeActions(edge: .trailing) {
-                    // 只对 DM 行开放:群行删了会被名单引导(ensureGroup)在
-                    // 下次刷新重建,删除无效——群的移除走群面板的退群/被踢。
+                    // Only offered on DM rows: a deleted group row is
+                    // rebuilt by the roster bootstrap (ensureGroup) on the
+                    // next refresh, so the delete is a no-op — group removal
+                    // goes through the group panel's leave/kick path.
                     if session.kind == .dm {
                         Button(role: .destructive) {
                             model.deleteSessionTapped(key: session.key)
@@ -236,7 +249,8 @@ struct SessionsView: View {
         }
     }
 
-    /// 行时间(01 稿):今天显示 HH:mm,更早显示 MM-dd(与通知中心同口径)。
+    /// Row time (draft 01): HH:mm for today, MM-dd for earlier (same contract
+    /// as the notification center).
     private func rowTime(_ stamp: Int64) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(stamp) / 1000)
         let fmt = DateFormatter()

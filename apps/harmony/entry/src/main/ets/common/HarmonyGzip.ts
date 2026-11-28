@@ -1,39 +1,42 @@
 import { zlib } from '@ohos.zlib';
 import { setGzipDecompressor } from '@chirp/app-protocol/gzip';
 
-/** 与共享协议核 apps/shared/protocol/src/gzip.ts 同一解压上限。 */
+/** Same decompression cap as the shared protocol core in apps/shared/protocol/src/gzip.ts. */
 const MAX_DECOMPRESSED_BYTES = 16 * 1024 * 1024;
 
-/** 与共享协议核 GzipError 同语义：空输入/容器损坏/超限统一报错。 */
+/** Same semantics as the shared protocol core's GzipError: empty input / corrupt container / over the cap uniformly error. */
 class HarmonyGzipError extends Error {}
 
 /**
- * 鸿蒙平台 gzip 解压器（@ohos.zlib，API 12 Zip 低层流式接口）。
+ * Harmony platform gzip decompressor (@ohos.zlib, API 12 low-level streaming Zip interface).
  *
- * ArkTS 运行时没有 DecompressionStream（web Compression Streams 标准 API），
- * 共享协议核的默认解压器在此不可用；共享侧留了 setGzipDecompressor 注入缝，
- * 本模块在 AppServices 装配时把平台实现装进去，GET_HISTORY 拆封钩子照常走
- * 共享 msg_map，协议面零分叉。
+ * The ArkTS runtime has no DecompressionStream (the web Compression Streams standard API),
+ * so the shared protocol core's default decompressor cannot work here. The shared side left a
+ * setGzipDecompressor injection seam; this module installs the platform implementation during
+ * AppServices assembly, and the GET_HISTORY unwrap hook still goes through the shared msg_map —
+ * zero protocol fork.
  *
- * zlib 语义：inflateInit2 的 windowBits 在 15 以上加 16 表示只解 gzip 容器
- * （31 = 16 + 15）；解压输出尺寸未知，按 16 MiB 上限一次性分配目标缓冲，
- * inflate 一趟不回到 STREAM_END（缓冲不足 = 超上限，或容器损坏/截断）即报
- * 错——与服务端 16 MiB 压缩上限对称。历史清单远小于该上限，单缓冲一趟即
- * 完成，无需流式续读循环。
+ * zlib semantics: adding 16 to windowBits above 15 in inflateInit2 makes it decode only the
+ * gzip container (31 = 16 + 15); the decompressed output size is unknown, so a destination
+ * buffer is allocated once at the 16 MiB cap; if one inflate pass does not return STREAM_END
+ * (buffer too small = over the cap, or corrupt/truncated container) it errors — symmetric with
+ * the server's 16 MiB compression cap. History lists are far below that cap, so a single
+ * buffer and pass suffice, with no streaming continuation loop.
  *
- * 符号核对（2026-10-15）：本文件用到的 12 个符号已逐条对照 OpenHarmony
- * `interface_sdk-js/api/@ohos.zlib.d.ts`——`createZipSync(): Zip`、
- * `Zip.inflateInit2(strm: ZStream, windowBits: int)`、`Zip.inflate(strm, flush:
- * CompressFlushMode)`、`Zip.inflateEnd(strm: ZStream)`（四者均 @since 12
- * dynamic，与本工程 compatibleSdkVersion 5.0.0(12) 对齐）、`ReturnStatus.OK=0`
- * / `STREAM_END=1`、`CompressFlushMode.FINISH=4`、ZStream 的 nextIn/nextOut
- * (`ArrayBuffer`)、availableIn/availableOut(`int`)、totalOut(`long`) 全部存在。
- * 其中 `totalOut` 在 d.ts 里是 `long`（官方 API 文档表格作 `number`），直接喂给
- * `ArrayBuffer.slice(begin: number)` 有类型不匹配风险，故显式 `Number()` 归一
- * ——`long` 解析为 number 或 bigint 两种口径下都成立。
+ * Symbol check (2026-10-15): the 12 symbols used by this file were each checked against OpenHarmony's
+ * `interface_sdk-js/api/@ohos.zlib.d.ts` — `createZipSync(): Zip`,
+ * `Zip.inflateInit2(strm: ZStream, windowBits: int)`, `Zip.inflate(strm, flush:
+ * CompressFlushMode)`, `Zip.inflateEnd(strm: ZStream)` (all four @since 12
+ * dynamic, matching this project's compatibleSdkVersion 5.0.0(12)), `ReturnStatus.OK=0`
+ * / `STREAM_END=1`, `CompressFlushMode.FINISH=4`, and ZStream's nextIn/nextOut
+ * (`ArrayBuffer`), availableIn/availableOut(`int`), totalOut(`long`) all exist.
+ * `totalOut` is declared `long` in the d.ts (the official API doc table says `number`);
+ * feeding it directly to `ArrayBuffer.slice(begin: number)` risks a type mismatch, so
+ * explicit `Number()` normalization is used — valid whether `long` resolves to number or bigint.
  *
- * 边界：上述是**符号级静态核对**，仍非编译验证——环境内无 OHOS 工具链，
- * 工具链到位后的第一件事仍是编译本文件。
+ * Boundary: the above is a **static symbol-level check**, not compile verification — there is
+ * no OHOS toolchain in this environment; the first task once the toolchain is available is
+ * still to compile this file.
  */
 export async function harmonyGzipDecompress(bytes: Uint8Array): Promise<Uint8Array> {
   if (bytes.length === 0) {
@@ -56,15 +59,15 @@ export async function harmonyGzipDecompress(bytes: Uint8Array): Promise<Uint8Arr
     if (status !== zlib.ReturnStatus.STREAM_END) {
       throw new HarmonyGzipError('gzip: corrupt, truncated, or over the cap');
     }
-    // totalOut = 实际解压字节数（d.ts 声明为 long）；Number() 归一到 slice 要
-    // 求的 number 后拷出精确区间，及时释放 16 MiB 大缓冲。
+    // totalOut = actual decompressed byte count (declared long in the d.ts); Number() normalizes it
+    // to the number slice requires, then copies out the exact span so the 16 MiB buffer is released promptly.
     return new Uint8Array(dest.slice(0, Number(strm.totalOut ?? 0)));
   } finally {
     await zip.inflateEnd(strm);
   }
 }
 
-/** AppServices 装配时调用一次：把平台解压器装进共享协议核的注入缝。 */
+/** Called once during AppServices assembly: installs the platform decompressor into the shared protocol core's injection seam. */
 export function installHarmonyGzipDecompressor(): void {
   setGzipDecompressor(harmonyGzipDecompress);
 }

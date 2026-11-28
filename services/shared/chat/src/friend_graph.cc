@@ -7,9 +7,10 @@ namespace chat {
 
 namespace {
 
-// 与 services/social/src/main.cc 的 kFriendsPrefix 同源：好友快照 key 前缀
-// （值 = chirp::social::StoredFriendList）。跨服务只读消费的契约常量，两侧
-// 需同步修改。
+// Shares a source with kFriendsPrefix in services/social/src/main.cc: the
+// friend snapshot key prefix (value = chirp::social::StoredFriendList). A
+// contract constant for a cross-service read-only consumer; both sides must
+// change together.
 constexpr const char* kFriendsPrefix = "chirp:social:friends:";
 
 }  // namespace
@@ -24,8 +25,9 @@ bool FriendGraph::AreFriends(const std::string& receiver_id,
   }
   const auto raw = redis_->Get(std::string(kFriendsPrefix) + receiver_id);
   if (!raw) {
-    // 无共享 Redis 或接收方没有快照（social 内存态 / 从未有过好友）：
-    // 按「非好友」处理，交由同群半边兜底。
+    // No shared Redis, or the receiver has no snapshot (social is in-memory
+    // mode / the user never had friends): treat as "not friends" and let the
+    // shared-group half backstop the decision.
     return false;
   }
   chirp::social::StoredFriendList stored;

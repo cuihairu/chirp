@@ -19,7 +19,7 @@ export interface Conversation {
   title: string;
   /** Group owner (groups only) — gates the kick affordance in the UI. */
   ownerId?: string;
-  /** 临时频道（P1）：过期时刻 epoch 毫秒；缺省 = 永久群。到点后群从名册消失。 */
+  /** Temporary channel (P1): expiry instant in epoch milliseconds; default = permanent group. The group disappears from the roster at expiry. */
   expiresAt?: number;
   /** Tail of the conversation, kept in sync by message_store. */
   lastMessagePreview?: string;
@@ -49,7 +49,7 @@ export interface CoordView {
 export interface ItemView {
   itemId: string;
   itemName: string;
-  /** 品质 0 白/1 绿/2 蓝/3 紫/4 橙；枚举外未知值按白渲染（向前兼容）。 */
+  /** Quality 0 white / 1 green / 2 blue / 3 purple / 4 orange; out-of-enum unknown values render as white (forward compatible). */
   quality: number;
   iconUrl: string;
   count: number;
@@ -62,14 +62,14 @@ export interface AchievementView {
   achievementName: string;
   description: string;
   iconUrl: string;
-  /** 稀有度 0 普通/1 优秀/2 稀有/3 史诗/4 传说；枚举外未知值按普通渲染。 */
+  /** Rarity 0 common / 1 uncommon / 2 rare / 3 epic / 4 legendary; out-of-enum unknown values render as common. */
   rarity: number;
 }
 
 /** Trade status card (P1 TRADE_STATUS): id + status + amount + item summary. */
 export interface TradeView {
   tradeId: string;
-  /** 展示文本（proto 约定 CREATED/ACCEPTED/COMPLETED/CANCELLED；未知名值原样渲染）。 */
+  /** Display text (proto contract CREATED/ACCEPTED/COMPLETED/CANCELLED; unknown values render verbatim). */
   status: string;
   amount: number;
   itemName: string;
@@ -82,9 +82,9 @@ export interface GuildRecruitView {
   guildName: string;
   level: number;
   memberCount: number;
-  /** 人数上限；0 = 不展示。 */
+  /** Member capacity; 0 = not displayed. */
   maxMembers: number;
-  /** 招募语（可选）。 */
+  /** Recruitment copy (optional). */
   description: string;
 }
 
@@ -93,7 +93,7 @@ export interface PartyRecruitView {
   partyId: string;
   dungeonName: string;
   needed: number;
-  /** 当前已组人数；0 = 不展示。 */
+  /** Current party size; 0 = not displayed. */
   current: number;
   leaderName: string;
 }
@@ -102,7 +102,7 @@ export interface PartyRecruitView {
 export interface SkillView {
   skillId: string;
   skillName: string;
-  /** 技能等级；0 = 不展示。 */
+  /** Skill level; 0 = not displayed. */
   level: number;
   iconUrl: string;
   description: string;
@@ -147,8 +147,8 @@ export interface ChatMessageView {
   guildRecruit?: GuildRecruitView;
   /** Party recruit card (P1 PARTY_RECRUIT); absent = plain text bubble. */
   partyRecruit?: PartyRecruitView;
-  // P0 消息展示：wire 三字段透传（ChatMessage priority/ttl_seconds/sender_kind）。
-  // 缺省（proto3 零值）= 普通玩家、普通优先级、无走马灯时长。
+  // P0 message display: the three wire fields pass through (ChatMessage priority/ttl_seconds/sender_kind).
+  // Defaults (proto3 zero values) = regular player, normal priority, no marquee duration.
   priority?: Priority;
   ttlSeconds?: number;
   senderKind?: SenderKind;

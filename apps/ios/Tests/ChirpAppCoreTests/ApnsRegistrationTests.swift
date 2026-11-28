@@ -30,7 +30,7 @@ final class AwaitedPushTokenSourceTests: XCTestCase {
         try source.fetchToken { reported = $0 }
         scheduler.advance(10_000)
         XCTAssertNil(reported, "超时=空 token 降级")
-        source.offer("late")  // 迟到的系统回调:丢弃,不再二次回调
+        source.offer("late")  // Late system callback: discarded, no second callback
         XCTAssertNil(reported)
     }
 
@@ -68,7 +68,7 @@ final class DevicePlaneServiceTests: XCTestCase {
             emit: { [weak self] in self?.events.append($0) })
     }
 
-    /// 设备面 LOGIN 的成功应答。
+    /// Successful LOGIN response on the device plane.
     private func answerLogin(_ transport: FakeWsTransport) throws {
         let seq = try expectRequest(transport, .loginReq)
         var ok = Chirp_Auth_LoginResponse()
@@ -91,7 +91,7 @@ final class DevicePlaneServiceTests: XCTestCase {
         try answerRegister(t, code: .ok)
         XCTAssertEqual(try pending.get(timeoutSeconds: 2), .ok)
 
-        // GET_USER_DEVICES:请求只带 user_id(服务端按会话钉身份)。
+        // GET_USER_DEVICES: the request carries only user_id (the server pins identity from the session).
         let load = service.loadDevices()
         let seq = try expectRequest(t, .getUserDevicesReq)
         let request = try Chirp_AppNotification_GetUserDevicesRequest(
@@ -119,7 +119,7 @@ final class DevicePlaneServiceTests: XCTestCase {
     func testLoadDevicesFailsWhenPlaneDisconnected() throws {
         let t = FakeWsTransport()
         let service = makeService { _ in t }
-        // 未连接即调:直接 CLOSED 终态失败,不上线路。
+        // Called while disconnected: fails terminally with CLOSED, nothing hits the wire.
         do {
             _ = try service.loadDevices().get(timeoutSeconds: 2)
             XCTFail("断开时应失败")
@@ -133,13 +133,13 @@ final class DevicePlaneServiceTests: XCTestCase {
         let t = FakeWsTransport()
         let service = makeService { _ in t }
 
-        // 同步就绪的 token 源(offer 先行)。
+        // Synchronously ready token source (offers before the callback).
         let tokenSource = AwaitedPushTokenSource(timeoutMs: 10_000, scheduler: scheduler)
         tokenSource.offer("apns-token-1")
 
         let pending = service.register(tokenSource: tokenSource)
         try answerLogin(t)
-        // REGISTER_DEVICE:apns 槽位(非 fcm),平台/设备/版本字段齐。
+        // REGISTER_DEVICE: uses the apns slot (not fcm), with platform/device/version fields all set.
         let seq = try expectRequest(t, .registerDeviceReq)
         let request = try Chirp_AppNotification_RegisterDeviceRequest(
             serializedBytes: lastRequestBody(t))
@@ -161,7 +161,7 @@ final class DevicePlaneServiceTests: XCTestCase {
     func testNilTokenStillRegistersDegrade() throws {
         let t = FakeWsTransport()
         let service = makeService { _ in t }
-        // 无 token 源:空 apns_token 照注册(dart 降级对齐)。
+        // No token source: registers anyway with an empty apns_token (matching dart's degradation).
         let pending = service.register()
         try answerLogin(t)
         let seq = try expectRequest(t, .registerDeviceReq)
@@ -193,7 +193,7 @@ final class DevicePlaneServiceTests: XCTestCase {
         service.shutdown()
     }
 
-    // ---- 游戏在线状态面(P4d) ---------------------------------------------------
+    // ---- Game-presence plane (P4d) ----------------------------------------------
 
     private func registeredService(_ t: FakeWsTransport) throws -> DevicePlaneService {
         let service = makeService { _ in t }
@@ -247,7 +247,7 @@ final class DevicePlaneServiceTests: XCTestCase {
         var ok = Chirp_GameServerGateway_SetGamePresenceEnabledResponse()
         ok.code = .ok
         t.deliver(try wsResponse(.setGamePresenceEnabledResp, seq, ok))
-        // 本地回显后立即复核拉取(服务端为准)。
+        // Re-check by pulling immediately after the local echo (the server is authoritative).
         try answerGamePresence(t, enabled: true, gameIds: ["game-c"])
         XCTAssertEqual(try pending.get(timeoutSeconds: 2), .ok)
         XCTAssertEqual(service.gamePresence.state().enabled, true)

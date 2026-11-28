@@ -12,7 +12,7 @@
 
 namespace chirp::chat {
 
-// Per-player game-presence switch (游戏在线状态). The default is ENABLED:
+// Per-player game-presence switch (game online status). The default is ENABLED:
 // binding a game identity opts the player in (the product decision is
 // recorded in docs/server_plane.md), and only an explicit choice writes a
 // row. The registry stores just that override — everything else (which

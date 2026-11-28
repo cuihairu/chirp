@@ -21,10 +21,14 @@ struct StoredMessage {
   std::string content;
   int64_t timestamp{0};
   int64_t created_at{0};
-  std::string reply_to_message_id;  // 消息引用（P1）：空 = 非引用
-  bool is_recalled{false};          // 撤回墓碑（P0）：发送者撤回/版主软删后置位
-  int sender_kind{0};               // 发送者类型（chat::SenderKind 数值）：随档案行往返
-  std::string metadata;             // 链接元数据字节（P1 COORD_LINK = CoordMetadata）：随档案行往返
+  std::string reply_to_message_id;  // Message reply (P1): empty = not a reply
+  bool is_recalled{false};          // Recall tombstone (P0): set on sender
+                                    // recall/moderator soft delete
+  int sender_kind{0};               // Sender kind (chat::SenderKind numeric
+                                    // value): round-trips with the archive row
+  std::string metadata;             // Link metadata bytes (P1 COORD_LINK =
+                                    // CoordMetadata): round-trip with the
+                                    // archive row
 };
 
 // Read receipt data
@@ -52,24 +56,32 @@ public:
                                                 int64_t before_timestamp,
                                                 int32_t limit) = 0;
 
-  // 消息引用（P1）：消息是否存在于该会话（按 message_id + channel_id 判定，
-  // 不区分 channel_type——私聊键已含双方身份，天然隔离）
+  // Message reply (P1): whether the message exists in this session (judged
+  // by message_id + channel_id, without distinguishing channel_type — the
+  // private-channel key already carries both parties' identities, so it is
+  // naturally isolated)
   virtual bool MessageExists(const std::string& channel_id,
                              const std::string& message_id) = 0;
 
-  // 撤回墓碑（P0）：把该会话内这条消息标记为已撤回**并抹除正文**——历史读回
-  // （GetHistory）由此带出 is_recalled 且 content 为空，客户端渲染"消息已撤回"。
-  // 只置位不抹除等于原文仍在存档里可查，墓碑必须在存储侧生效，不能只靠客户端
-  // 不渲染。离线队列的副本由撤回批次的 OfflineMessagePurger 单独回收，互不重叠。
+  // Recall tombstone (P0): mark this message in the session as recalled AND
+  // erase the body — GetHistory readbacks then carry is_recalled with an
+  // empty content, which the client renders as a recalled message. Setting
+  // the flag without erasing leaves the original text searchable in the
+  // archive; the tombstone must take effect in storage, not rely on the
+  // client merely not rendering it. Offline-queue copies are reclaimed
+  // separately by the recall batch's OfflineMessagePurger — no overlap.
   virtual bool MarkMessageRecalled(const std::string& channel_id,
                                    const std::string& message_id) = 0;
 
-  // 消息过期（P2）：删除私聊（channel_type = 0）timestamp < private_cutoff_ms
-  // 及其余频道 timestamp < other_cutoff_ms 的行，返回删除行数。epoch 毫秒恒正，
-  // cutoff <= 0 的子句天然匹配不到行（= 该类不清理；保留窗旗标缺省 0 = 关）。
-  // 缺省 0 行 = 后端未实现（调用方按尽力而为处理，清理失败不拉倒服务）。
+  // Message expiry (P2): delete rows with private (channel_type = 0)
+  // timestamp < private_cutoff_ms and all other channels' timestamp <
+  // other_cutoff_ms, returning the number of rows deleted. Epoch-ms values
+  // are always positive, so a cutoff <= 0 clause naturally matches no rows
+  // (that class is not cleaned; the retention-window flag default 0 = off).
+  // A default return of 0 = backend not implemented (callers treat it as
+  // best effort; a failed cleanup does not take the service down).
   virtual uint64_t ExpireBefore(int64_t private_cutoff_ms, int64_t other_cutoff_ms) {
-    (void)private_cutoff_ms;  // NOLINT(readability-named-parameter) — 缺省无实现
+    (void)private_cutoff_ms;  // NOLINT(readability-named-parameter) — default has no implementation
     (void)other_cutoff_ms;
     return 0;
   }

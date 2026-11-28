@@ -64,8 +64,9 @@ std::string GenerateMessageId() {
   return generator.Next("msg");
 }
 
-// 离线补投副本的投递主语(ChatMessage.delivery_id):进程内单调,与
-// message_id 同型不同前缀——一次发送多次投递各自有 id(P1-5)。
+// The delivery subject of an offline-refill copy (ChatMessage.delivery_id):
+// monotonic within the process, same shape as message_id but a different
+// prefix — one send with multiple deliveries each gets its own id (P1-5).
 std::string GenerateDeliveryId() {
   static IdGenerator generator(IdGenerator::RandomSeed());
   return generator.Next("dlv");

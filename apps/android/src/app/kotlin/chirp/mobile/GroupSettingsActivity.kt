@@ -104,7 +104,7 @@ class GroupSettingsActivity : AppCompatActivity() {
             myAlias = me.alias
             binding.myAlias.text = me.alias.ifEmpty { getString(R.string.group_settings_alias_hint) }
         }
-        // Owner-only surface stays owner-only (design 10 shows 群主视角).
+        // Owner-only surface stays owner-only (design 10 shows the owner perspective).
         binding.disbandBtn.visibility =
             if (myRole == Chat.GroupMemberRole.OWNER) View.VISIBLE else View.GONE
     }

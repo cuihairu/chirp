@@ -6,7 +6,7 @@
 
 namespace chirp::chat {
 
-// Anti-flood mute window (game_chat_features P0 重复消息检测): the third
+// Anti-flood mute window (game_chat_features P0 duplicate detection): the third
 // consecutive identical send mutes the user for five minutes.
 inline constexpr int kRepeatTriggerCount = 3;
 inline constexpr int64_t kRepeatMuteMs = 5 * 60 * 1000;

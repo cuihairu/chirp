@@ -205,7 +205,7 @@ public class ChirpClientGlueTests
         Assert.True(client.Kicked);
     }
 
-    // ---- search(2248/2249) + 群昵称(2122-2124) 对拍(与 C++ core/TS 同形) ----
+    // ---- search(2248/2249) + group nickname(2122-2124) cross-check (same shape as C++ core/TS) ----
 
     [Fact]
     public async Task SearchMessagesAsync_RoundTrip_FullOptionSurface()
@@ -312,7 +312,7 @@ public class ChirpClientGlueTests
         Assert.Equal("u2", resp.UserId);
         Assert.Equal(1700000000000, resp.MutedUntilTs);
 
-        // 解禁（durationSec=0）原样透传。
+        // Unmute (durationSec=0) passes through unchanged.
         var unmute = client.SetGroupMuteAsync("g1", "u2", 0);
         var unmuteReq = Chirp.Chat.SetGroupMuteRequest.Parser.ParseFrom(
             transport.LastSentPacket().Body);
@@ -360,7 +360,7 @@ public class ChirpClientGlueTests
         Assert.Equal("m1", resp.MessageId);
         Assert.Equal(2, resp.ReportCount);
 
-        // 理由缺省留空(可选项)。
+        // Reason defaults to empty (optional field).
         var quiet = client.ReportMessageAsync("m2");
         var quietReq = Chirp.Chat.ReportMessageRequest.Parser.ParseFrom(
             transport.LastSentPacket().Body);
@@ -405,7 +405,7 @@ public class ChirpClientGlueTests
         Assert.Equal(Chirp.Common.ErrorCode.Ok, resp.Code);
         Assert.True(resp.Enabled);
 
-        // get:空请求体,响应携带当前开关态(陌生人判定语义由服务端单测覆盖)。
+        // get: empty request body, response carries the current switch state (stranger-decision semantics are covered by server-side unit tests).
         var reading = client.GetDmRestrictionAsync();
         var getRequest = transport.LastSentPacket();
         Assert.Equal(MsgID.GetDmRestrictionReq, getRequest.MsgId);
@@ -430,12 +430,12 @@ public class ChirpClientGlueTests
     {
         var transport = new GlueTransport();
         var client = NewClient(_ => transport);
-        // 连接态检查先于参数校验（与 C++ core/TS 同序）。
+        // The connection-state check precedes argument validation (same order as C++ core/TS).
         await Assert.ThrowsAsync<RequestError>(() => client.SearchMessagesAsync("needle"));
 
         await client.ConnectAsync();
         await Assert.ThrowsAsync<ArgumentException>(() => client.SearchMessagesAsync(""));
-        Assert.Empty(transport.Sent); // 空 keyword 不发包
+        Assert.Empty(transport.Sent); // empty keyword sends no packet
     }
 
     [Fact]
@@ -464,7 +464,7 @@ public class ChirpClientGlueTests
         await FakeTransport.SettleAsync();
         Assert.Equal(("g1", "u2", "nick"), (groupId, userId, alias));
 
-        // 不可解码体：静默丢弃，监听器不炸。
+        // Undecodable body: silently dropped, listeners do not blow up.
         transport.ServerPacket(new Packet
         {
             MsgId = MsgID.GroupMemberAliasUpdatedNotify,
@@ -502,7 +502,7 @@ public class ChirpClientGlueTests
         await FakeTransport.SettleAsync();
         Assert.Equal(("g1", "u2", 1700000000000L, "mod1"), (groupId, userId, mutedUntilTs, operatorId));
 
-        // 不可解码体：静默丢弃，监听器不炸。
+        // Undecodable body: silently dropped, listeners do not blow up.
         transport.ServerPacket(new Packet
         {
             MsgId = MsgID.GroupMemberMutedNotify,

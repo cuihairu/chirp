@@ -4,7 +4,7 @@
 #include <string>
 
 // gzip (RFC 1952 container) round-trip for the history-readback compression
-// capability (game_chat_features P2 消息压缩, 2026-10-15): the chat server
+// capability (game_chat_features P2 message compression, 2026-10-15): the chat server
 // compresses GetHistoryResponse message lists for sessions that declared
 // LoginRequest.supports_gzip, and the core SDK decompresses them. The gzip
 // container is chosen over the raw zlib wrapper so every language runtime

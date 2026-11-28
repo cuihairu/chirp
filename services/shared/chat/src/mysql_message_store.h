@@ -106,15 +106,18 @@ public:
                                         int64_t before_timestamp,
                                         int32_t limit) override;
 
-  // 消息引用（P1）：按 channel_id + message_id 判定消息是否仍在库
+  // Message reply (P1): whether the message is still in the database,
+  // judged by channel_id + message_id
   bool MessageExists(const std::string& channel_id,
                      const std::string& message_id) override;
 
-  // 撤回墓碑（P0）：messages.is_recalled 置位，历史读回带出标记
+  // Recall tombstone (P0): sets messages.is_recalled; the flag is surfaced
+  // on history readback
   bool MarkMessageRecalled(const std::string& channel_id,
                            const std::string& message_id) override;
 
-  // 消息过期（P2）：一条 DELETE 两个 cutoff（私聊与其余频道各自窗）
+  // Message expiry (P2): one DELETE with both cutoffs (separate windows for
+  // private chats and the other channels)
   uint64_t ExpireBefore(int64_t private_cutoff_ms, int64_t other_cutoff_ms) override;
 
   // Get offline messages for a user

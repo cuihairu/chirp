@@ -15,8 +15,8 @@ import { zh } from '../i18n/zh';
 const timeLabel = (timestamp: number): string =>
   new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-// 品质/稀有度色阶抽到 ./rich_colors（与桌面端 UI 审计 P2 同步收口，两处
-// 同文模块）；稀有度文案留在本文件。
+// Quality/rarity color tiers live in ./rich_colors (synced and closed out with
+// the desktop UI audit P2; both use the same module); rarity labels stay here.
 const RARITY_FACES: Record<number, string> = {
   0: '普通',
   1: '优秀',
@@ -27,10 +27,11 @@ const RARITY_FACES: Record<number, string> = {
 
 const rarityFaceOf = (rarity: number): string => RARITY_FACES[rarity] ?? RARITY_FACES[0];
 
-// P0 消息展示：气泡底色按 sender_kind 区分——系统黄、NPC 绿、服务橙（交易）；
-// 玩家走纸色。自己的消息不受类别影响，恒走 primary 主色（客户端结构上只能
-// 以玩家身份发送，故按 mine 收口而非按类别）。tag 落在 data-sender-kind 上
-// 供测试断言解析结果。
+// P0 message display: bubble background by sender_kind — system yellow, NPC green,
+// service orange (trades); players use the paper color. Own messages ignore the
+// category and always use the primary color (the client can only send as a player
+// structurally, so this is keyed off mine rather than the category). The tag
+// lands on data-sender-kind for test assertions.
 // Partial: a wire value outside the known enum (UNRECOGNIZED) falls back to
 // the player face rather than rendering an undefined bubble color.
 const KIND_FACE: Partial<Record<SenderKind, { tag: string; bgcolor: string }>> = {
@@ -56,7 +57,7 @@ export interface QuotedSummary {
 export interface MessageBubbleProps {
   message: ChatMessageView;
   selfId: string;
-  /** Last message id the peer read; own messages at/below it show 已读. */
+  /** Last message id the peer read; own messages at/below it show as read. */
   peerReadMessageId?: string;
   /** Group sender attribution (alias, else raw id); private chats pass none. */
   senderName?: string;
@@ -151,8 +152,10 @@ export default function MessageBubble({
       >
         {message.deleted
           ? zh.chat.deleted
-          : // P1 富文本：**粗体**/*斜体* 先切样式串，表情码再在每个串内展开
-            // （串级样式天然覆盖其中的表情，与 sender_kind 分色互不干扰）。
+          : // P1 rich text: split into styled runs for **bold**/*italic* first,
+            // then expand emoji codes within each run (run-level styling
+            // naturally covers emoji inside, and doesn't interfere with
+            // sender_kind coloring).
             parseRichText(message.content).map((run, r) => (
               <Typography
                 key={`run-${r}`}

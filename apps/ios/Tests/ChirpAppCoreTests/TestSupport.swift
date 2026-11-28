@@ -5,12 +5,12 @@ import Foundation
 import SwiftProtobuf
 import XCTest
 
-/// P2 服务级测试的驱动件(手法对齐 ChirpProtocolTests:FakeWsTransport +
-/// 帧编解码 + 按序号回响应)。连接回调线程与测试线程同为调用线程(同步
-/// open + 手工 deliver),无需调度控制;心跳/重连定时器不触发即不参与。
+/// Driver utilities for P2 service-level tests (technique aligned with ChirpProtocolTests: FakeWsTransport +
+/// frame encoding/decoding + sequence-keyed responses). Connection callbacks run on the calling thread, the same as the test thread (synchronous
+/// open + manual deliver), so no scheduling control is needed; heartbeat/reconnect timers are inert unless fired.
 
-/// 记录型假传输:open 即成功;测试从 `sent` 读请求帧、用 `deliver` 注入
-/// 服务端帧(与 ChirpProtocolTests.FakeWsTransport 同款,本目标独立成套)。
+/// Recording fake transport: open succeeds immediately; the test reads request frames from `sent` and injects server frames via `deliver`
+/// (same design as ChirpProtocolTests.FakeWsTransport, but this target has its own set).
 final class FakeWsTransport: WsTransport {
     private(set) var sent: [[UInt8]] = []
     private(set) var closeCount = 0
@@ -36,21 +36,21 @@ final class FakeWsTransport: WsTransport {
 
     func close() {
         closeCount += 1
-        // 与 dart IoWebSocket 同语义:close 恰一次通告下行。
+        // Same semantics as dart's IoWebSocket: close notifies the downlink exactly once.
         closedHandler?()
     }
 
-    /// 注入一条服务端 WebSocket 二进制帧(已含长度前缀)。
+    /// Inject one server WebSocket binary frame (length prefix already included).
     func deliver(_ frame: [UInt8]) {
         binaryHandler?(frame)
     }
 
-    /// 模拟链路断开(不经 close():直接通告,不走本地挥手)。
+    /// Simulate a link drop (without close(): notify directly, no local handshake).
     func dropLink() {
         closedHandler?()
     }
 
-    /// 最后一条出站帧的内层载荷(u32 长度前缀剥掉)。
+    /// Inner payload of the last outbound frame (u32 length prefix stripped).
     func lastSentPayload() -> [UInt8] {
         let frame = sent.last!
         let length =
@@ -59,7 +59,7 @@ final class FakeWsTransport: WsTransport {
     }
 }
 
-/// 服务端帧构造:RESP + 指定序号。
+/// Build a server frame: RESP + the given sequence.
 func wsResponse(
     _ msgId: Chirp_Gateway_MsgID, _ sequence: Int64, _ body: SwiftProtobuf.Message
 ) throws -> [UInt8] {
@@ -70,7 +70,7 @@ func wsResponse(
     return try encodeFrame(payload: [UInt8](packet.serializedData()))
 }
 
-/// NOTIFY 形态(seq=0,与广播一致)。
+/// NOTIFY shape (seq=0, as with broadcasts).
 func wsNotify(_ msgId: Chirp_Gateway_MsgID, _ body: SwiftProtobuf.Message) throws -> [UInt8] {
     try wsResponse(msgId, 0, body)
 }
@@ -79,12 +79,12 @@ func sentPacket(_ of: FakeWsTransport) throws -> Chirp_Gateway_Packet {
     try Chirp_Gateway_Packet(serializedBytes: Data(of.lastSentPayload()))
 }
 
-/// 最后一条出站请求的 body(剥掉 Packet 外壳才是业务载荷)。
+/// Body of the last outbound request (strip the Packet envelope to get the business payload).
 func lastRequestBody(_ of: FakeWsTransport) throws -> Data {
     try sentPacket(of).body
 }
 
-/// 按序消费出站请求并断言其 MsgID,返回序号(供回包)。
+/// Consume the outbound request in order, assert its MsgID, and return its sequence (for the reply).
 func expectRequest(
     _ transport: FakeWsTransport, _ msgId: Chirp_Gateway_MsgID,
     file: StaticString = #filePath, line: UInt = #line
@@ -109,7 +109,7 @@ func dmText(_ sender: String, _ receiver: String, id: String, text: String, ts: 
     return message
 }
 
-/// 群消息构造(频道=群 id,类型 GUILD;对端是群不是发信人)。
+/// Build a group message (channel = group id, type GUILD; the peer is the group, not the sender).
 func groupText(_ sender: String, groupId: String, id: String, text: String, ts: Int64)
     -> Chirp_Chat_ChatMessage
 {
@@ -124,7 +124,7 @@ func groupText(_ sender: String, groupId: String, id: String, text: String, ts: 
     return message
 }
 
-/// GET_USER_GROUPS 应答里的群条目。
+/// A group entry in a GET_USER_GROUPS response.
 func groupInfo(_ groupId: String, name: String, owner: String, members: Int32 = 2)
     -> Chirp_Chat_GroupInfo
 {
@@ -136,9 +136,9 @@ func groupInfo(_ groupId: String, name: String, owner: String, members: Int32 = 
     return info
 }
 
-/// 虚拟时钟(与 ChirpProtocolTests.ManualScheduler 同语义,本目标独立成套):
-/// advance 按到期序在调用线程跑任务;窗口内新排队且仍落窗内的任务也触发。
-/// 非线程安全(仅测试)。
+/// Virtual clock (same semantics as ChirpProtocolTests.ManualScheduler, but this target has its own set):
+/// advance runs due tasks in the calling thread in expiry order; tasks newly queued within the window and still due in it also fire.
+/// Not thread-safe (test-only).
 final class ManualScheduler: Scheduler {
     private final class Task {
         let dueMs: Int64
@@ -211,13 +211,13 @@ final class ManualScheduler: Scheduler {
     }
 }
 
-/// 恒 0 抖动(重连退避首跳 = base,确定性)。
+/// Always zero jitter (first reconnect backoff hop = base, deterministic).
 final class FakeRandom: RandomSource {
     func nextLong(until bound: Int64) -> Int64 { 0 }
 }
 
-/// 内存快照面(P6):SessionIndex 持久化缝的测试双——load 回当前字节、
-/// save 记末次写入与次数(空操作不写靠计数断言);data 可直接投喂线格式。
+/// In-memory snapshot surface (P6): test double for the SessionIndex persistence seam — load returns the current bytes,
+/// save records the last write and a count (no-op writes are asserted via the count); data can be fed wire-format bytes directly.
 final class MemorySnapshotIO {
     var data: Data?
     private(set) var saves = 0

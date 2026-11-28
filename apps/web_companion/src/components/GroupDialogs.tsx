@@ -20,7 +20,7 @@ import type { GroupMember } from '@chirp/proto/chat';
 import { zh } from '../i18n/zh';
 import { useNow } from '../state/useNow';
 
-/** MODERATOR 及以上(含 ADMIN/OWNER)可执行群禁言;与 GroupManager 台账同口径。 */
+/** MODERATOR and above (including ADMIN/OWNER) can mute the group; same contract as the GroupManager ledger. */
 function isModeratorPlus(role: GroupMemberRole | undefined): boolean {
   return role === GroupMemberRole.MODERATOR || role === GroupMemberRole.ADMIN
     || role === GroupMemberRole.OWNER;
@@ -60,15 +60,18 @@ export default function GroupSettingsDialog({
   }, [api, groupId]);
 
   useEffect(() => {
-    // 打开面板拉一次名册;setState 走 promise 续延(effect 体内同步
-    // setState 会被 react-hooks/set-state-in-effect 拦下)。
+    // Pull the roster once when the panel opens; setState goes through a
+    // promise continuation (synchronous setState inside the effect body is
+    // blocked by react-hooks/set-state-in-effect).
     if (open) void api.loadGroupMembers(groupId).then(setMembers);
   }, [open, api, groupId]);
 
-  // 禁言徽章的到期判定用墙上时钟;时钟走状态(渲染期禁 Date.now())。
+  // Mute badge expiry uses wall clock; the clock goes through state (Date.now()
+  // is forbidden during render).
   const now = useNow(15_000);
 
-  // 禁言入口按名册角色放行:名册未载入时回退 ownerId 判定(群主恒可)。
+  // Mute entry is gated by roster role; before the roster loads, fall back to
+  // the ownerId check (owner always allowed).
   const selfRole = members.find((m) => m.userId === selfId)?.role;
   const canMute = members.length > 0 ? isModeratorPlus(selfRole) : isOwner;
 
@@ -92,7 +95,7 @@ export default function GroupSettingsDialog({
     await reload();
   };
 
-  /** target 未禁言时弹时长输入(分钟);已禁言则解禁(seconds=0)。 */
+  /** If target isn't muted, prompt for a duration (minutes); if already muted, unmute (seconds=0). */
   const setMute = async (target: string, currentlyMutedUntil: number): Promise<void> => {
     let seconds = 0;
     if (currentlyMutedUntil === 0) {
@@ -110,8 +113,9 @@ export default function GroupSettingsDialog({
     await reload();
   };
 
-  /** 群昵称(2122/2123):本人设自己;MODERATOR+ 设他人(权限口径与禁言一致)。
-   *  预填当前值,空串提交 = 清除。 */
+  /** Group nickname (2122/2123): self sets own; MODERATOR+ sets others (same
+   *  permission contract as mute). Prefilled with the current value; submitting
+   *  an empty string = clear. */
   const setAlias = async (target: string): Promise<void> => {
     const current = members.find((m) => m.userId === target)?.alias ?? '';
     const input = window.prompt(zh.chat.aliasPrompt(target), current);

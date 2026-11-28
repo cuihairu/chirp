@@ -18,7 +18,7 @@
 namespace chirp::network {
 
 // The spoke side of the chat peer registration protocol (docs/architecture.md
-// 对等注册协议): a game-plane chirp_chat dials the hub (the app-plane
+// peer registration protocol): a game-plane chirp_chat dials the hub (the app-plane
 // chirp_chat), sends PEER_REGISTER_REQ once per connection, and on success
 // relays channel messages up (CHANNEL_MESSAGE_NOTIFY) and consumes injected
 // player replies (PEER_INJECT_MESSAGE_NOTIFY). The hub assigns the heartbeat
@@ -114,7 +114,7 @@ class ChatPeerLink : public std::enable_shared_from_this<ChatPeerLink> {
   bool stopping_ = false;  // strand-only (the destructor is post-strand)
   int64_t heartbeat_seq_ = 0;
   int64_t uplink_seq_ = 0;
-  // spoke -> hub 出站包的 request_id 生成器(缺省=连接内生成,strand-only)
+  // request_id generator for spoke -> hub outbound packets (default = generated within the connection, strand-only)
   int64_t next_request_id_ = 1;
   int heartbeat_interval_seconds_ = 30;  // reassigned by the hub on register
 };

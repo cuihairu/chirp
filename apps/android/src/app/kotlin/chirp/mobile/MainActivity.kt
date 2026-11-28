@@ -36,18 +36,22 @@ import java.util.concurrent.TimeUnit
  * [MemoryMessageStore] archive and an [OfflineSendQueue] that replays sends
  * attempted while the link was down on the next reconnect.
  *
- * 假设（非交互自行决定，与 M3 相同）：主机固定 ws://10.0.2.2:7001 —— Android
- * 模拟器里 10.0.2.2 是宿主机 loopback 的别名，与 dart 端 dev 默认一致；真机
- * 联调时再引入可配置主机。词库来源以下发为准（[WordFilterSync]，词库下发
- * 协议 2245-2247，登录成功后 fetch + UPDATE_NOTIFY 热更）；
- * filesDir/word_filter.txt（服务端格式：每行一词、# 注释）降级为回退。
+ * Assumptions (decided autonomously for this non-interactive shell, same as
+ * M3): the host is fixed to ws://10.0.2.2:7001 — inside the Android emulator
+ * 10.0.2.2 is the alias for the host machine's loopback, matching the dart
+ * side's dev default; a configurable host can come later when testing on real
+ * devices. The lexicon source is the delivered one as authoritative
+ * ([WordFilterSync], word-filter delivery protocol 2245-2247, fetch after
+ * successful login plus UPDATE_NOTIFY hot reload);
+ * filesDir/word_filter.txt (server format: one word per line, # comments) is
+ * demoted to a fallback.
  */
 class MainActivity : AppCompatActivity() {
 
     private val main = Handler(Looper.getMainLooper())
     private val okClient = OkHttpClient.Builder()
-        .pingInterval(0, TimeUnit.MILLISECONDS) // 心跳在协议层，别让 okhttp 抢发 ping 帧
-        .readTimeout(0, TimeUnit.MILLISECONDS) // WebSocket 长连不受读超时约束
+        .pingInterval(0, TimeUnit.MILLISECONDS) // heartbeat belongs to the protocol layer; don't let okhttp fire its own ping frames
+        .readTimeout(0, TimeUnit.MILLISECONDS) // the WebSocket long-lived connection is not bound by the read timeout
         .build()
 
     private var conn: ChatConnection? = null
@@ -57,20 +61,25 @@ class MainActivity : AppCompatActivity() {
     private var pushRegistrar: DeviceRegistrar? = null
 
     /**
-     * FCM token 刷新臂：push 腿 onNewToken → [PushTokenHub] 扇出到这里，
-     * 登录期间用新 token 在既有连接上重注册（服务端 RegisterDevice 按
-     * device_id create-or-update，同键覆盖即换 token）。回主线程串行化，
-     * 避免与登录换连接竞争 registrar；未登录时无监听，下次登录本就会注册
-     * 最新 token。
+     * FCM token refresh arm: the push leg's onNewToken fans out here via
+     * [PushTokenHub]; while logged in it re-registers on the existing
+     * connection with the fresh token (the server's RegisterDevice does a
+     * create-or-update keyed on device_id, so overwriting the same key swaps
+     * the token). It is serialized back onto the main thread to avoid racing
+     * the registrar against a login-driven connection swap; when logged out
+     * there is no listener, and the next login registers the latest token
+     * anyway.
      */
     private val pushTokenRefresh = PushTokenHub.Listener { token ->
         main.post { reRegisterForPush(token) }
     }
 
     /**
-     * 发送侧词库预检：下发源（词库下发协议，登录成功后 fetch + UPDATE_NOTIFY
-     * 热更）为准，filesDir/word_filter.txt（服务端格式）降级为回退——无文件
-     * 或未登录时放行，服务端仍强制自己的过滤。
+     * Send-side lexicon precheck: the delivered source (word-filter delivery
+     * protocol, fetch after successful login plus UPDATE_NOTIFY hot reload) is
+     * authoritative; filesDir/word_filter.txt (server format) is demoted to a
+     * fallback — with no file or while logged out, messages pass through here,
+     * and the server still enforces its own filtering.
      */
     private fun freshWordFilterSync(conn: ChatConnection): WordFilterSync =
         WordFilterSync(conn).also { sync ->
@@ -93,7 +102,7 @@ class MainActivity : AppCompatActivity() {
     private val chatLog = StringBuilder()
     private var selfId: String? = null
 
-    /** dart 端 auth.dart 同款：随机 UUID 首次生成后持久化，随登录上报。 */
+    /** Same as auth.dart on the dart side: a random UUID is persisted on first generation and reported at login. */
     private fun deviceId(): String {
         val prefs = getPreferences(MODE_PRIVATE)
         prefs.getString(KEY_DEVICE_ID, null)?.let { return it }
@@ -116,8 +125,9 @@ class MainActivity : AppCompatActivity() {
         loginBtn.setOnClickListener { login() }
         sendBtn.setOnClickListener { send() }
 
-        // 推送接收侧（P5）：通知 channel 幂等建立 + API 33+ 运行时权限 +
-        // 冷启动带深链（通知点击在进程被杀后走 onCreate）。
+        // Push receive side (P5): idempotent notification channel setup +
+        // API 33+ runtime permission + cold start with a deep link
+        // (notification taps after the process was killed go through onCreate).
         ChirpNotifications.ensureChannel(this)
         ChirpNotifications.requestPermission(this)
         handleRouteIntent(intent)
@@ -125,7 +135,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // singleTask：应用活着时点通知走这里（不重建实例）。
+        // singleTask: taps while the app is alive arrive here (no instance recreation).
         handleRouteIntent(intent)
     }
 
@@ -136,11 +146,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        // 前台裁决只认「正在看」：退后台即清，横幅交还系统照常呈现。
+        // The foreground verdict only counts "currently viewed": clear on going
+        // to the background and hand banner presentation back to the system.
         ActiveChannel.key = null
     }
 
-    /** 当前打开的会话键：本壳只有私聊面，peer 非空即视为在看该 DM。 */
+    /** The session key of the currently open session: this shell has only the private-chat surface, so a non-empty peer counts as viewing that DM. */
     private fun activeChannelKey(): String? {
         val self = selfId ?: return null
         val peer = peerInput.text.toString().trim()
@@ -149,9 +160,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 通知点击深链：键已过 [chirp.mobile.protocol.PushRouteParser] 结构门，
-     * 这里只做导航。本壳只有私聊面——DM 键把 peer 回填进输入框（下次发送
-     * 即进该会话）；群键无会话面，只落日志不猜导航。
+     * Notification-tap deep link: the key has already passed the
+     * [chirp.mobile.protocol.PushRouteParser] structural gate, so this only
+     * navigates. This shell has only the private-chat surface — a DM key
+     * backfills the peer into the input (the next send enters that session);
+     * a group key has no session surface, so it is only logged, not guessed
+     * for navigation.
      */
     private fun handleRouteIntent(intent: Intent?) {
         val key = intent?.getStringExtra(ChirpNotifications.EXTRA_ROUTE_KEY) ?: return
@@ -192,11 +206,11 @@ class MainActivity : AppCompatActivity() {
         loginBtn.isEnabled = false
         setStatus("connecting…")
 
-        // 每次登录都换新连接（旧连接若在，直接丢弃断开）。
+        // Every login gets a fresh connection (if an old one exists, discard and disconnect it).
         pipeline?.stop()
         conn?.disconnect()
 
-        // transportFactory 不是末位参数，trailing lambda 会绑到 scheduler 上，须具名。
+        // transportFactory is not the last parameter, so a trailing lambda would bind to scheduler; it must be named.
         val fresh = ChatConnection(
             url = DEV_HOST,
             transportFactory = { url -> OkHttpTransport(url, okClient) },
@@ -213,7 +227,7 @@ class MainActivity : AppCompatActivity() {
         wordFilterSync = sync
         freshPipeline.interceptor = sync
         freshPipeline.addListener(shellListener())
-        // 断线重连成功后重放离线发送。
+        // Replay offline sends after a successful reconnect.
         val queue = OfflineSendQueue(
             send = { options, content -> freshPipeline.send(options, content) },
         )
@@ -242,8 +256,9 @@ class MainActivity : AppCompatActivity() {
                             sendBtn.isEnabled = true
                             loginBtn.isEnabled = true
                             registerForPush(fresh, userId)
-                            // 词库下发：登录成功即拉一次；失败静默，回退词库继续生效，
-                            // 后续热更走 UPDATE_NOTIFY。
+                            // Lexicon delivery: fetch once right after a successful login;
+                            // failures are silent and the fallback lexicon stays in effect,
+                            // later hot reloads arrive via UPDATE_NOTIFY.
                             wordFilterSync?.fetch()
                         }
                     }
@@ -252,11 +267,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * M3.5：登录成功后注册推送目标（设备面 app_gateway 5201）。token 由构建
-     * 开关决定真假（-PchirpPush=true 走 Firebase，默认构建恒 null），注册本
-     * 身始终执行——dart device_api 降级对齐：空 token 也登记，推送退化为服
-     * 务端日志投递。登录成功同时挂上 [pushTokenRefresh] 监听：FCM token 在
-     * 会话期间刷新即用新 token 重注册（见 [reRegisterForPush]）。
+     * M3.5: register the push target after a successful login (device plane,
+     * app_gateway 5201). Whether the token is real depends on a build switch
+     * (-PchirpPush=true goes through Firebase; the default build always gets
+     * null), but registration itself always runs — aligned with the dart
+     * device_api degradation: an empty token is still registered, and push
+     * delivery degrades to server-side log delivery. On login success the
+     * [pushTokenRefresh] listener is also attached: if the FCM token refreshes
+     * during the session it re-registers with the new token (see
+     * [reRegisterForPush]).
      */
     private fun registerForPush(conn: ChatConnection, userId: String) {
         val registrar = DeviceRegistrar(
@@ -269,7 +288,8 @@ class MainActivity : AppCompatActivity() {
             deviceName = { "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}" },
         )
         pushRegistrar = registrar
-        // 重登录换 registrar：先摘旧监听再挂，避免双份扇出。
+        // A re-login swaps the registrar: remove the old listener before adding
+        // the new one, to avoid a doubled fan-out.
         PushTokenHub.removeListener(pushTokenRefresh)
         PushTokenHub.addListener(pushTokenRefresh)
         registrar.register(userId, PlatformPushTokenSource(this))
@@ -284,7 +304,7 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
-    /** token 刷新重注册：只在登录中生效（[pushRegistrar] 仅登录后非空）。 */
+    /** Token-refresh re-registration: only effective while logged in ([pushRegistrar] is non-null only after login). */
     private fun reRegisterForPush(token: String) {
         val registrar = pushRegistrar ?: return
         val user = selfId ?: return
@@ -324,7 +344,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** CHAT_MESSAGE_NOTIFY 渲染 ack（supportsMessageAck=true 的强制回执）。 */
+    /** Render an ack for CHAT_MESSAGE_NOTIFY (the mandatory receipt when supportsMessageAck=true). */
     private fun wireMessageAcks(conn: ChatConnection) {
         conn.onNotify(Gateway.MsgID.CHAT_MESSAGE_NOTIFY) { body ->
             val msg = try {
@@ -332,9 +352,11 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 return@onNotify
             }
-            // Ack 先于渲染：服务器 10s 收不到 ack 会把投递回滚进离线队列。
-            // deliveryId 是单次投递主语（补投副本各成一笔，服务端精确匹配；
-            // 空 = 首投，服务端按 messageId 兼容）。
+            // The ack comes before rendering: if the server receives no ack
+            // within 10s it rolls the delivery back into the offline queue.
+            // deliveryId is the subject of a single delivery (each retry copy
+            // is its own entry, matched exactly by the server; empty means the
+            // first delivery, which the server handles compatibly by messageId).
             runCatching {
                 conn.send(
                     Gateway.MsgID.MESSAGE_ACK,
@@ -370,11 +392,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
         sent.whenComplete({ resp, err ->
-            // CompletableFuture 链上的异常不走 ExecutionException 包装，err 就是原始异常。
+            // Exceptions on a CompletableFuture chain are not wrapped in
+            // ExecutionException; err is the original exception.
             val clientId = "${userId}:${content.hashCode()}"
             when {
                 err is RequestError && err.kind == RequestError.Kind.CLOSED -> {
-                    // 断线：进离线队列，重连后由 onReconnected 重放。
+                    // Link down: enqueue for offline, replayed by onReconnected after reconnecting.
                     offlineQueue?.enqueue(clientId, options, content)
                     main.post { appendLine("[queued offline] $content") }
                 }
@@ -417,7 +440,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
-        /** 模拟器宿主 loopback 别名：7001 = chat gateway dev 端口。 */
+        /** Emulator host-loopback alias: 7001 = chat gateway dev port. */
         const val DEV_HOST = "ws://10.0.2.2:7001"
         const val KEY_DEVICE_ID = "device_id"
         const val LEXICON_FILE = "word_filter.txt"

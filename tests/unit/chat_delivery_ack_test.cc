@@ -22,8 +22,9 @@ class FakeSession : public network::Session {
   std::string RemoteAddress() const override { return "127.0.0.1"; }
 };
 
-// 回队/迟到 ack 事件:(user, slot, payload) 三元组——slot 是这笔投递记账上
-// 的离线桶，回队与清理都按它精确落桶(P1-5 per-device 拆分)。
+// Requeue/late-ack events: (user, slot, payload) triples -- slot is the
+// offline bucket recorded for that delivery; both requeue and cleanup land
+// precisely in that bucket (P1-5 per-device split).
 struct Event {
   std::string user;
   std::string slot;
@@ -160,8 +161,9 @@ TEST(DeliveryAckTest, RetrackingSameMessageRefreshesInsteadOfDuplicating) {
 }
 
 TEST(DeliveryAckTest, AckMatchesByDeliverySubject) {
-  // P1-5 余项：同一 message_id 的两笔投递（首投 + 补投副本）在途并存时，
-  // ack 的 delivery_id 精确命中对应投递，互不干扰。
+  // P1-5 remainder: with two in-flight deliveries for the same message_id
+  // (initial send + replay copy), the ack's delivery_id targets exactly one
+  // delivery without cross-talk.
   asio::io_context io;
   Recorded recorded;
   DeliveryAckManager manager(io, FastConfig(),
@@ -177,12 +179,13 @@ TEST(DeliveryAckTest, AckMatchesByDeliverySubject) {
   manager.Track("m1", "dlv_refill", "user_2", kDefaultOfflineSlot, "refill-copy");
   EXPECT_EQ(manager.pending_count(), 2u);
 
-  // 另一笔投递的主语：不命中。
+  // Subject of the other delivery: no match.
   EXPECT_FALSE(manager.Acknowledge("m1", "dlv_other"));
-  // 精确命中补投副本。
+  // Exact hit on the replay copy.
   EXPECT_TRUE(manager.Acknowledge("m1", "dlv_refill"));
   EXPECT_EQ(manager.pending_count(), 1u);
-  // 旧客户端语义：空 delivery_id 退化按 message_id 匹配首投。
+  // Legacy client semantics: an empty delivery_id falls back to matching
+  // the initial send by message_id.
   EXPECT_TRUE(manager.Acknowledge("m1", ""));
   EXPECT_EQ(manager.pending_count(), 0u);
 
@@ -191,8 +194,10 @@ TEST(DeliveryAckTest, AckMatchesByDeliverySubject) {
 }
 
 TEST(DeliveryAckTest, RequeuedCopyIsAckedByDeliverySubject) {
-  // 补投副本超时回队后，携带同一 delivery_id 的迟到 ack 精确清离线副本；
-  // 空 delivery_id 的旧客户端不会误清（首投没被 requeue）。
+  // After the replay copy times out and is requeued, a late ack carrying
+  // the same delivery_id clears exactly that offline copy; a legacy client
+  // with an empty delivery_id does not clear it by mistake (the initial
+  // send was not requeued).
   asio::io_context io;
   Recorded recorded;
   DeliveryAckManager manager(io, FastConfig(),
@@ -219,8 +224,9 @@ TEST(DeliveryAckTest, RequeuedCopyIsAckedByDeliverySubject) {
 }
 
 TEST(DeliveryAckTest, RetrackingSameDeliveryIdRefreshesOnly) {
-  // 重投同 id（ack 超时回队再补投，payload 里的 delivery_id 不变）→ 刷新
-  // 而不是重复挂起——同一次投递的重投同 id，pending 恒为 1。
+  // Resend with the same id (ack timeout requeue then replay, delivery_id
+  // in the payload unchanged) -> refresh rather than duplicate the pending
+  // entry -- a resend of one delivery keeps its id, so pending stays 1.
   asio::io_context io;
   Recorded recorded;
   DeliveryAckManager manager(io, FastConfig(),
@@ -243,8 +249,10 @@ TEST(DeliveryAckTest, RetrackingSameDeliveryIdRefreshesOnly) {
 }
 
 TEST(DeliveryAckTest, TimeoutRequeuesToTrackedSlot) {
-  // P1-5 per-device 拆分：补投认领端记自己的 slot，超时回队落该端的设备桶，
-  // 不回 default 共享桶——重投只找认领端，不被其他端的登录截走。
+  // P1-5 per-device split: the claiming endpoint records its own slot, and
+  // a timeout requeue lands in that endpoint's device bucket, not the shared
+  // default bucket -- a resend only looks for the claiming endpoint and
+  // cannot be intercepted by another endpoint's login.
   asio::io_context io;
   Recorded recorded;
   DeliveryAckManager manager(io, FastConfig(),
@@ -266,7 +274,8 @@ TEST(DeliveryAckTest, TimeoutRequeuesToTrackedSlot) {
 }
 
 TEST(DeliveryAckTest, LateAckCleansTrackedSlot) {
-  // 迟到 ack 清理按记账 slot 精确落桶（与回队同桶），不扫别的设备桶。
+  // Late-ack cleanup lands precisely in the recorded slot bucket (the same
+  // one used by requeue); it does not scan other device buckets.
   asio::io_context io;
   Recorded recorded;
   DeliveryAckManager manager(io, FastConfig(),

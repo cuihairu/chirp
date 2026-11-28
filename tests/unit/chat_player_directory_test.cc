@@ -483,12 +483,12 @@ std::set<std::string> SubscriberIds(const std::vector<sg::StoredChannelSubscript
 }
 
 // ---------------------------------------------------------------------------
-// GamePresence (游戏在线状态开关: default-enabled + explicit-choice store)
+// GamePresence (game online-status switch: default-enabled + explicit-choice store)
 // ---------------------------------------------------------------------------
 
 TEST(GamePresenceTest, UnknownPlayerReadsAsEnabled) {
   chat::GamePresence presence{chat::GamePresence::RedisFactory()};
-  // 绑定即默认开启:从未写过的账号读出来就是 true。
+  // Binding means enabled by default: an account never written reads back as true.
   EXPECT_TRUE(presence.Enabled("nobody"));
   EXPECT_TRUE(presence.Enabled("player-1"));
 }
@@ -547,7 +547,7 @@ TEST(GamePresenceTest, LoadDefaultsPlayersWhoseRowCannotBeRead) {
     return client;
   });
   reader.Load();
-  // Keys 列出了行但逐行 Get 失败:该行按默认开启处理,不落 overrides。
+  // Keys listed a row but the per-row Get failed: that row is treated as enabled by default and not added to overrides.
   EXPECT_TRUE(reader.Enabled("player-1"));
 }
 
@@ -558,7 +558,7 @@ TEST(GamePresenceTest, LoadReplaysExplicitOptIn) {
     return std::make_unique<FakeRedisClient>(store);
   });
   reader.Load();
-  // 显式开启的选择也要重放:与缺省 true 语义一致,但来源是已落库的选择。
+  // An explicit opt-in must also be replayed: same semantics as the default true, but sourced from a persisted choice.
   EXPECT_TRUE(reader.Enabled("player-1"));
 }
 
@@ -577,7 +577,7 @@ TEST(GamePresenceTest, RedisFailureDegradesToMemoryOnly) {
 }
 
 // ---------------------------------------------------------------------------
-// PlayerDirectory game presence: derived roster + pub/sub events (状态不推)
+// PlayerDirectory game presence: derived roster + pub/sub events (no status push)
 // ---------------------------------------------------------------------------
 
 namespace presence_test {
@@ -1666,7 +1666,7 @@ TEST_F(DispatchTest, IgnoresPacketsOutsideTheBlock) {
   EXPECT_TRUE(session->sent.empty());
 
   // Id one past GET_GAME_PRESENCE_RESP (the block's upper bound since the
-  // 游戏在线状态 RPCs landed at 5031-5034): the `id >= BIND && id <=
+  // game online-status RPCs landed at 5031-5034): the `id >= BIND && id <=
   // GET_GAME_PRESENCE_RESP` compound takes the second-compare false arm
   // instead of short-circuiting on the first.
   EXPECT_FALSE(chirp::chat::DispatchPlayerDirectoryPacket(
@@ -2167,7 +2167,7 @@ TEST_F(DispatchTest, DeniesEveryRemainingUntrustedRequest) {
     EXPECT_EQ(r[0].code(), AUTH_FAILED);
   }
 
-  // The 游戏在线状态 pair rides the same trust gate: an untrusted dial may
+  // The game online-status pair rides the same trust gate: an untrusted dial may
   // not flip another player's switch nor read their roster.
   sg::SetGamePresenceEnabledRequest set_switch;
   set_switch.set_player_id("player-1");
@@ -2202,7 +2202,7 @@ TEST(PlayerDirectoryPresenceTest, BindPublishesOnlineEventAndWritesRoster) {
   ASSERT_EQ(directory.HandleBindPlayerIdentity(MakeBindRequest("b1", "player-1", "game-a", "u-1"))
                 .code(),
             OK);
-  // 绑定即上线:一条 online 事件 + roster 键。
+  // Bind implies online: one online event + a roster key.
   EXPECT_EQ(h.Events(), (std::vector<std::pair<std::string, bool>>{{"game-a", true}}));
   EXPECT_EQ(h.Roster("player-1"), "game-a");
 
@@ -2261,7 +2261,7 @@ TEST(PlayerDirectoryPresenceTest, LastUnbindDeletesTheRoster) {
   unbind.set_game_user_id("u-1");
   ASSERT_EQ(directory.HandleUnbindPlayerIdentity(unbind).code(), OK);
 
-  // 退出游戏(断言失效)→ 状态自然下线:offline 事件 + roster 键删除。
+  // Leaving the game (the assertion invalidates) → the status naturally goes offline: offline event + roster key deleted.
   EXPECT_EQ(h.Events(), (std::vector<std::pair<std::string, bool>>{
                             {"game-a", true}, {"game-a", false}}));
   EXPECT_EQ(h.Roster("player-1"), "<absent>");
@@ -2282,7 +2282,7 @@ TEST(PlayerDirectoryPresenceTest, DisablingDropsRosterAndPublishesOfflines) {
                 .code(),
             OK);
 
-  // 关闭态:两个游戏各一条 offline,roster 键删除,GET 报 disabled 且无条目。
+  // Disabled state: one offline per game, roster key deleted, GET reports disabled with no entries.
   EXPECT_EQ(h.LastEvent(), (std::pair<std::string, bool>{"game-b", false}));
   EXPECT_EQ(h.Roster("player-1"), "<absent>");
   const auto get = directory.HandleGetGamePresence(presence_test::MakeGetRequest("player-1"));
@@ -2305,7 +2305,7 @@ TEST(PlayerDirectoryPresenceTest, ReEnablingRebuildsFromBindings) {
   ASSERT_EQ(directory.HandleSetGamePresenceEnabled(presence_test::MakeSetRequest("player-1", true))
                 .code(),
             OK);
-  // 绑定没动,开关重新打开 → 重新上线(重新推 online)。
+  // The binding is untouched, the switch is turned back on → online again (online is re-published).
   EXPECT_EQ(h.LastEvent(), (std::pair<std::string, bool>{"game-a", true}));
   EXPECT_GT(h.publishes->size(), before);
   EXPECT_EQ(h.Roster("player-1"), "game-a");
@@ -2432,7 +2432,7 @@ TEST(PlayerDirectoryPresenceTest, PublishFailureStillAdvancesTheMirrorAndRecover
 }
 
 // ---------------------------------------------------------------------------
-// PlayerDirectory::RelayFriendMessage (好友私聊投递进游戏)
+// PlayerDirectory::RelayFriendMessage (friend private chats delivered into the game)
 // ---------------------------------------------------------------------------
 
 struct RelayHarness {
@@ -2494,8 +2494,9 @@ TEST(PlayerDirectoryFriendRelayTest, DeliversOneCopyPerBoundGameInOrder) {
 }
 
 TEST(PlayerDirectoryFriendRelayTest, DisabledRecipientReceivesNothing) {
-  // 关闭态回归:开关关掉后,游戏内不再收到好友私聊(常规端照常投递由 chat
-  // 主路径负责,这里只断言 relay 归零且一次 inject 都没发生)。
+  // Disabled-state regression: with the switch off, in-game receives no friend
+  // private chats (delivery to regular endpoints is handled by the chat main
+  // path; here we only assert the relay is zero and no inject happened).
   chat::PlayerDirectory directory{chat::PlayerDirectory::Options()};
   ASSERT_EQ(directory.HandleBindPlayerIdentity(MakeBindRequest("b1", "player-1", "game-a", "u-1"))
                 .code(),

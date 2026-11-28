@@ -568,129 +568,129 @@ namespace Chirp.Chat {
   }
   #region Enums
   /// <summary>
-  /// 聊天消息类型
+  /// Chat message type
   /// </summary>
   public enum MsgType {
     /// <summary>
-    /// 文本消息
+    /// Text message
     /// </summary>
     [pbr::OriginalName("TEXT")] Text = 0,
     /// <summary>
-    /// 表情
+    /// Emoticon
     /// </summary>
     [pbr::OriginalName("EMOJI")] Emoji = 1,
     /// <summary>
-    /// 语音片段
+    /// Voice clip
     /// </summary>
     [pbr::OriginalName("VOICE")] Voice = 2,
     /// <summary>
-    /// 图片
+    /// Image
     /// </summary>
     [pbr::OriginalName("IMAGE")] Image = 3,
     /// <summary>
-    /// 物品链接
+    /// Item link
     /// </summary>
     [pbr::OriginalName("ITEM_LINK")] ItemLink = 10,
     /// <summary>
-    /// 技能链接
+    /// Skill link
     /// </summary>
     [pbr::OriginalName("SKILL_LINK")] SkillLink = 11,
     /// <summary>
-    /// 成就分享
+    /// Achievement share
     /// </summary>
     [pbr::OriginalName("ACHIEVEMENT")] Achievement = 12,
     /// <summary>
-    /// NPC 对话
+    /// NPC dialogue
     /// </summary>
     [pbr::OriginalName("NPC_DIALOG")] NpcDialog = 13,
     /// <summary>
-    /// 交易状态
+    /// Trade status
     /// </summary>
     [pbr::OriginalName("TRADE_STATUS")] TradeStatus = 14,
     /// <summary>
-    /// 坐标链接（metadata = CoordMetadata）
+    /// Coordinate link (metadata = CoordMetadata)
     /// </summary>
     [pbr::OriginalName("COORD_LINK")] CoordLink = 15,
     /// <summary>
-    /// 公会招募（metadata = GuildRecruitMetadata）
+    /// Guild recruitment (metadata = GuildRecruitMetadata)
     /// </summary>
     [pbr::OriginalName("GUILD_RECRUIT")] GuildRecruit = 16,
     /// <summary>
-    /// 组队招募（metadata = PartyRecruitMetadata）
+    /// Party recruitment (metadata = PartyRecruitMetadata)
     /// </summary>
     [pbr::OriginalName("PARTY_RECRUIT")] PartyRecruit = 17,
     /// <summary>
-    /// 系统消息
+    /// System message
     /// </summary>
     [pbr::OriginalName("SYSTEM")] System = 99,
   }
 
   /// <summary>
-  /// 聊天频道类型
+  /// Chat channel type
   /// </summary>
   public enum ChannelType {
     /// <summary>
-    /// 私聊 (1v1)
+    /// Direct message (1v1)
     /// </summary>
     [pbr::OriginalName("PRIVATE")] Private = 0,
     /// <summary>
-    /// 队伍频道
+    /// Team channel
     /// </summary>
     [pbr::OriginalName("TEAM")] Team = 1,
     /// <summary>
-    /// 公会频道
+    /// Guild channel
     /// </summary>
     [pbr::OriginalName("GUILD")] Guild = 2,
     /// <summary>
-    /// 世界频道
+    /// World channel
     /// </summary>
     [pbr::OriginalName("WORLD")] World = 3,
     /// <summary>
-    /// 系统公告频道
+    /// System announcement channel
     /// </summary>
     [pbr::OriginalName("SYSTEM_CHANNEL")] SystemChannel = 4,
     /// <summary>
-    /// 走马灯（滚动展示）
+    /// Marquee (scrolling display)
     /// </summary>
     [pbr::OriginalName("MARQUEE")] Marquee = 5,
   }
 
   /// <summary>
-  /// 消息优先级
+  /// Message priority
   /// </summary>
   public enum Priority {
     /// <summary>
-    /// 普通聊天
+    /// Normal chat
     /// </summary>
     [pbr::OriginalName("PRIORITY_LOW")] Low = 0,
     /// <summary>
-    /// 默认
+    /// Default
     /// </summary>
     [pbr::OriginalName("PRIORITY_NORMAL")] Normal = 1,
     /// <summary>
-    /// 重要通知（系统弹窗）
+    /// Important notice (system popup)
     /// </summary>
     [pbr::OriginalName("PRIORITY_HIGH")] High = 2,
     /// <summary>
-    /// 走马灯/强制弹窗
+    /// Marquee / forced popup
     /// </summary>
     [pbr::OriginalName("PRIORITY_URGENT")] Urgent = 3,
   }
 
   /// <summary>
-  /// 消息发送者类型
-  /// 发送者类型。值域契约：与 game_server_gateway.SenderKind 对齐（1=SYSTEM /
-  /// 2=NPC / 3=SERVICE 两侧同值），注入路径（inject_consumer）按此契约直传；
-  /// 0=USER 仅玩家发送路径使用（SendMessageRequest 无 sender_kind 字段，客户端
-  /// 结构上不可伪造）。
+  /// Message sender type
+  /// Sender type. Value-domain contract: aligned with game_server_gateway.SenderKind (1=SYSTEM /
+  /// 2=NPC / 3=SERVICE, same values on both sides); the injection path (inject_consumer) passes it through per this contract;
+  /// 0=USER is used only by the player-send path (SendMessageRequest has no sender_kind field, so the client
+  /// cannot forge it structurally).
   /// </summary>
   public enum SenderKind {
     /// <summary>
-    /// 普通玩家
+    /// Regular player
     /// </summary>
     [pbr::OriginalName("SENDER_USER")] SenderUser = 0,
     /// <summary>
-    /// 系统
+    /// System
     /// </summary>
     [pbr::OriginalName("SENDER_SYSTEM")] SenderSystem = 1,
     /// <summary>
@@ -698,7 +698,7 @@ namespace Chirp.Chat {
     /// </summary>
     [pbr::OriginalName("SENDER_NPC")] SenderNpc = 2,
     /// <summary>
-    /// 后端服务
+    /// Backend service
     /// </summary>
     [pbr::OriginalName("SENDER_SERVICE")] SenderService = 3,
   }
@@ -807,8 +807,8 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 命名避让 C++ 核心既有 chirp::chat::WordFilterPolicy（word_filter.h 的
-  /// enum class）——下发通道的 proto 枚举用 Delivery 后缀，取值名保持一致。
+  /// Name avoidance for the existing C++ core chirp::chat::WordFilterPolicy (an
+  /// enum class in word_filter.h): the delivery-channel proto enum uses the Delivery suffix, keeping the same value names.
   /// </summary>
   public enum WordFilterDeliveryPolicy {
     [pbr::OriginalName("WORD_FILTER_POLICY_REPLACE")] WordFilterPolicyReplace = 0,
@@ -820,7 +820,7 @@ namespace Chirp.Chat {
 
   #region Messages
   /// <summary>
-  /// 发送消息请求
+  /// Send message request
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SendMessageRequest : pb::IMessage<SendMessageRequest>
@@ -893,7 +893,7 @@ namespace Chirp.Chat {
     public const int ReceiverIdFieldNumber = 2;
     private string receiverId_ = "";
     /// <summary>
-    /// 私聊时的接收者
+    /// Recipient for a direct message
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -920,7 +920,7 @@ namespace Chirp.Chat {
     public const int ChannelIdFieldNumber = 4;
     private string channelId_ = "";
     /// <summary>
-    /// 频道 ID (队伍 ID、公会 ID 等)
+    /// Channel ID (team ID, guild ID, etc.)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -947,7 +947,7 @@ namespace Chirp.Chat {
     public const int ContentFieldNumber = 6;
     private pb::ByteString content_ = pb::ByteString.Empty;
     /// <summary>
-    /// 消息内容 (根据 MsgType 解析)
+    /// Message content (parsed according to MsgType)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -974,7 +974,7 @@ namespace Chirp.Chat {
     public const int PriorityFieldNumber = 8;
     private global::Chirp.Chat.Priority priority_ = global::Chirp.Chat.Priority.Low;
     /// <summary>
-    /// 消息优先级
+    /// Message priority
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -989,7 +989,7 @@ namespace Chirp.Chat {
     public const int MetadataFieldNumber = 9;
     private pb::ByteString metadata_ = pb::ByteString.Empty;
     /// <summary>
-    /// 扩展数据（物品/技能/成就的序列化）
+    /// Extended data (serialized item/skill/achievement)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1004,7 +1004,7 @@ namespace Chirp.Chat {
     public const int TtlSecondsFieldNumber = 10;
     private int ttlSeconds_;
     /// <summary>
-    /// 走马灯/公告的显示时长（秒）
+    /// Marquee/announcement display duration (seconds)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1019,7 +1019,7 @@ namespace Chirp.Chat {
     public const int ReplyToMessageIdFieldNumber = 11;
     private string replyToMessageId_ = "";
     /// <summary>
-    /// 消息引用（P1）：被回复消息的 ID，空 = 非引用
+    /// Message reply reference (P1): ID of the message being replied to; empty = not a reply
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1412,7 +1412,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 发送消息响应
+  /// Send message response
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SendMessageResponse : pb::IMessage<SendMessageResponse>
@@ -1477,7 +1477,7 @@ namespace Chirp.Chat {
     public const int MessageIdFieldNumber = 2;
     private string messageId_ = "";
     /// <summary>
-    /// 服务器分配的消息 ID
+    /// Server-assigned message ID
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1690,7 +1690,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 聊天消息
+  /// Chat message
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class ChatMessage : pb::IMessage<ChatMessage>
@@ -1779,7 +1779,7 @@ namespace Chirp.Chat {
     public const int ReceiverIdFieldNumber = 3;
     private string receiverId_ = "";
     /// <summary>
-    /// 私聊时的接收者
+    /// Recipient for a direct message
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1854,7 +1854,7 @@ namespace Chirp.Chat {
     public const int PriorityFieldNumber = 9;
     private global::Chirp.Chat.Priority priority_ = global::Chirp.Chat.Priority.Low;
     /// <summary>
-    /// 消息优先级
+    /// Message priority
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1869,7 +1869,7 @@ namespace Chirp.Chat {
     public const int MetadataFieldNumber = 10;
     private pb::ByteString metadata_ = pb::ByteString.Empty;
     /// <summary>
-    /// 扩展数据（物品/技能/成就的序列化）
+    /// Extended data (serialized item/skill/achievement)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1884,7 +1884,7 @@ namespace Chirp.Chat {
     public const int TtlSecondsFieldNumber = 11;
     private int ttlSeconds_;
     /// <summary>
-    /// 走马灯/公告的显示时长
+    /// Marquee/announcement display duration
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1899,7 +1899,7 @@ namespace Chirp.Chat {
     public const int SenderKindFieldNumber = 12;
     private global::Chirp.Chat.SenderKind senderKind_ = global::Chirp.Chat.SenderKind.SenderUser;
     /// <summary>
-    /// 发送者类型
+    /// Sender type
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1914,7 +1914,7 @@ namespace Chirp.Chat {
     public const int ReplyToMessageIdFieldNumber = 13;
     private string replyToMessageId_ = "";
     /// <summary>
-    /// 消息引用（P1）：服务端校验通过后回填，随通知/历史下发
+    /// Message reply reference (P1): filled in after server-side validation, delivered with notifications/history
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1929,7 +1929,7 @@ namespace Chirp.Chat {
     public const int IsRecalledFieldNumber = 14;
     private bool isRecalled_;
     /// <summary>
-    /// 撤回墓碑：发送者撤回/版主软删后置位，随历史下发（客户端渲染"消息已撤回"）
+    /// Recall tombstone: set when the sender recalls or a moderator soft-deletes the message; delivered with history (the client renders a "message recalled" notice).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1944,11 +1944,11 @@ namespace Chirp.Chat {
     public const int DeliveryIdFieldNumber = 15;
     private string deliveryId_ = "";
     /// <summary>
-    /// 单次投递的主语（Communication Core P1-5，AT_MOST_ONCE dedup 位）。
-    /// 空 = 首次在线投递，投递主语即 message_id；离线补投副本由服务端铸造
-    /// 独立值，ack 超时回队重投保留原值（同一次投递的重投同 id）。消费端
-    /// 按 message_id 做 UI 幂等、按 delivery_id 做传输层去重；已读回执仍是
-    /// 消息级（message_id 主语），不随投递次数变化。
+  /// Subject of a single delivery (Communication Core P1-5, AT_MOST_ONCE dedup bit).
+  /// Empty = first online delivery, where the delivery subject is message_id; offline catch-up copies are minted by the server
+  /// with an independent value; ack-timeout requeues keep the same value (retries of the same delivery share the id). Consumers
+  /// use message_id for UI idempotence and delivery_id for transport-level dedup; read receipts remain
+  /// message-level (message_id subject) and do not change with delivery count.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -2788,7 +2788,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 拉取历史消息请求
+  /// Fetch history request
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GetHistoryRequest : pb::IMessage<GetHistoryRequest>
@@ -2879,7 +2879,7 @@ namespace Chirp.Chat {
     public const int BeforeTimestampFieldNumber = 4;
     private long beforeTimestamp_;
     /// <summary>
-    /// 拉取此时间之前的消息
+    /// Fetch messages before this timestamp
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -2894,7 +2894,7 @@ namespace Chirp.Chat {
     public const int LimitFieldNumber = 5;
     private int limit_;
     /// <summary>
-    /// 最多拉取多少条，默认 50
+    /// Maximum number of messages to fetch; default 50
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -3143,7 +3143,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 拉取历史消息响应
+  /// Fetch history response
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GetHistoryResponse : pb::IMessage<GetHistoryResponse>
@@ -3220,7 +3220,7 @@ namespace Chirp.Chat {
     public const int HasMoreFieldNumber = 3;
     private bool hasMore_;
     /// <summary>
-    /// 是否还有更多历史消息
+    /// Whether more history messages are available
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -3585,9 +3585,9 @@ namespace Chirp.Chat {
     public const int TtlSecondsFieldNumber = 7;
     private long ttlSeconds_;
     /// <summary>
-    /// 临时频道（P1，2026-10-15）：有效期秒数，0 = 永久群。上限 30 天
-    /// （2592000），超限或负数回 INVALID_PARAM。到点后群视同不存在——成员
-    /// 的本群频道发送回 AUTH_FAILED，群从 GET_USER_GROUPS 消失。
+    /// Temporary group (P1, 2026-10-15): lifetime in seconds; 0 = permanent group. Cap of 30 days
+    /// (2592000); out-of-range or negative values return INVALID_PARAM. Once expired, the group is treated as nonexistent: a member's
+    /// send in that group's channel returns AUTH_FAILED, and the group disappears from GET_USER_GROUPS.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -4313,9 +4313,9 @@ namespace Chirp.Chat {
     public const int ExpiresAtFieldNumber = 10;
     private long expiresAt_;
     /// <summary>
-    /// 临时频道：过期时刻（epoch 毫秒）；0 = 永久群。随 GET_GROUP_INFO /
-    /// GET_USER_GROUPS / GROUP_CREATED_NOTIFY 下发，客户端据此显示倒计时并在
-    /// 到点后本地移除该群。
+    /// Temporary group: expiration time (epoch milliseconds); 0 = permanent group. Delivered with GET_GROUP_INFO /
+    /// GET_USER_GROUPS / GROUP_CREATED_NOTIFY; the client shows a countdown based on it and
+    /// removes the group locally on expiry.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -4807,9 +4807,9 @@ namespace Chirp.Chat {
     public const int AliasFieldNumber = 7;
     private string alias_ = "";
     /// <summary>
-    /// 群昵称（message_search 批 2026-10-08）：成员在群内的显示别名；空 =
-    /// 未设置，渲染回退 username。GET_GROUP_MEMBERS_RESP 随成员列表下发；
-    /// 变更经 GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124) 推送。
+    /// Group nickname (message_search batch 2026-10-08): a member's display alias within the group; empty =
+    /// not set, rendering falls back to username. GET_GROUP_MEMBERS_RESP delivers it with the member list;
+    /// changes are pushed via GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -4824,10 +4824,10 @@ namespace Chirp.Chat {
     public const int MutedUntilTsFieldNumber = 8;
     private long mutedUntilTs_;
     /// <summary>
-    /// 群禁言（game_chat_features P1，2026-10-10）：禁言截止时刻（epoch 毫秒）；
-    /// 0 = 未禁言。GET_GROUP_MEMBERS_RESP 随成员列表下发；变更经
-    /// GROUP_MEMBER_MUTED_NOTIFY(2252) 推送。服务端惰性过期：到点后读取即视为
-    /// 未禁言。
+    /// Group mute (game_chat_features P1, 2026-10-10): mute expiration time (epoch milliseconds);
+    /// 0 = not muted. GET_GROUP_MEMBERS_RESP delivers it with the member list; changes are
+    /// pushed via GROUP_MEMBER_MUTED_NOTIFY(2252). The server expires lazily: a read after the deadline treats the member as
+    /// not muted.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5148,10 +5148,10 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 设置群昵称（2122）：operator 设置 target 在 group 内的显示别名。权限：
-  /// target == operator（本人改名），或 operator 是该群 MODERATOR/ADMIN/OWNER
-  /// （设他人）。alias 上限 64 码点（服务端校验，超限 INVALID_PARAM），
-  /// 空串 = 清除别名。
+  /// Set group nickname (2122): operator sets target's display alias within group. Permissions:
+  /// target == operator (self-rename), or operator is a MODERATOR/ADMIN/OWNER of that group
+  /// (setting another member). alias is capped at 64 code points (server-validated; over the limit gives INVALID_PARAM);
+  /// an empty string clears the alias.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SetMemberAliasRequest : pb::IMessage<SetMemberAliasRequest>
@@ -5477,7 +5477,7 @@ namespace Chirp.Chat {
     public const int CodeFieldNumber = 1;
     private global::Chirp.Common.ErrorCode code_ = global::Chirp.Common.ErrorCode.Ok;
     /// <summary>
-    /// OK / AUTH_FAILED（无权限或未登录）/
+    /// OK / AUTH_FAILED (no permission or not logged in) /
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5492,8 +5492,8 @@ namespace Chirp.Chat {
     public const int GroupIdFieldNumber = 2;
     private string groupId_ = "";
     /// <summary>
-    /// USER_NOT_FOUND（目标不是群成员）/
-    /// INVALID_PARAM（垃圾 body / 超长 alias）
+    /// USER_NOT_FOUND (target is not a group member) /
+    /// INVALID_PARAM (malformed body / alias too long)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5508,7 +5508,7 @@ namespace Chirp.Chat {
     public const int UserIdFieldNumber = 3;
     private string userId_ = "";
     /// <summary>
-    /// 被改的成员
+    /// The member whose alias was changed
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5523,7 +5523,7 @@ namespace Chirp.Chat {
     public const int AliasFieldNumber = 4;
     private string alias_ = "";
     /// <summary>
-    /// 生效后的别名（回显，含清除时的空串）
+    /// Effective alias (echoed; empty string when cleared)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5748,8 +5748,8 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 2124：别名变更后推给全群在线成员（含操作者自身，多端同步）。sequence 0、
-  /// 客户端只读、不要求 ACK。渲染两处消费：成员列表行 + 群聊消息发送者名。
+  /// 2124: pushed to all online group members after an alias change (including the operator, for multi-device sync). sequence 0,
+  /// client read-only, no ACK required. Two rendering consumers: member-list rows + group chat message sender names.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GroupMemberAliasUpdatedNotify : pb::IMessage<GroupMemberAliasUpdatedNotify>
@@ -5826,7 +5826,7 @@ namespace Chirp.Chat {
     public const int AliasFieldNumber = 3;
     private string alias_ = "";
     /// <summary>
-    /// 新别名；空 = 已清除
+    /// New alias; empty = cleared
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6027,12 +6027,12 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 群管理员手动禁言（2250）：operator 是该群 MODERATOR/ADMIN/OWNER 时，禁言/
-  /// 解禁 target（本群成员）。duration_sec = 0 表示解禁；上限 30 天
-  /// （2,592,000 秒，超限 INVALID_PARAM）。禁言期间 target 在本群频道
-  /// （GUILD，channel_id=群 id）的 SEND_MESSAGE 被拒（MUTED，消息不落任何
-  /// 存储）；私聊/其他频道不受影响。chirp 无全局管理员身份，故为群域禁言；
-  /// 全局禁言待全局管理员身份出现时另批。
+  /// Manual group mute by an admin (2250): when operator is a MODERATOR/ADMIN/OWNER of the group, mute/
+  /// unmute target (a member of the group). duration_sec = 0 means unmute; cap of 30 days
+  /// (2,592,000 seconds; over the limit gives INVALID_PARAM). While muted, target's sends
+  /// in this group's channel (GUILD, channel_id=group id) are rejected (MUTED; the message is not written to any
+  /// storage); direct messages and other channels are unaffected. chirp has no global admin identity, so this mute is group-scoped;
+  /// global mute is a separate batch, pending a global admin identity.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SetGroupMuteRequest : pb::IMessage<SetGroupMuteRequest>
@@ -6109,7 +6109,7 @@ namespace Chirp.Chat {
     public const int DurationSecFieldNumber = 3;
     private long durationSec_;
     /// <summary>
-    /// 0 = 解禁；>0 = 禁言时长；上限 30 天
+    /// 0 = unmute; >0 = mute duration; cap of 30 days
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6361,7 +6361,7 @@ namespace Chirp.Chat {
     public const int CodeFieldNumber = 1;
     private global::Chirp.Common.ErrorCode code_ = global::Chirp.Common.ErrorCode.Ok;
     /// <summary>
-    /// OK / AUTH_FAILED（操作者无 MODERATOR+ 权限
+    /// OK / AUTH_FAILED (operator lacks MODERATOR+ permission
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6376,8 +6376,8 @@ namespace Chirp.Chat {
     public const int GroupIdFieldNumber = 2;
     private string groupId_ = "";
     /// <summary>
-    /// 或未登录）/ USER_NOT_FOUND（群不存在或目标
-    /// 不是成员）/ INVALID_PARAM（垃圾 body / 超上限）
+    /// or is not logged in) / USER_NOT_FOUND (group does not exist or target
+    /// is not a member) / INVALID_PARAM (malformed body / over the limit)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6392,7 +6392,7 @@ namespace Chirp.Chat {
     public const int UserIdFieldNumber = 3;
     private string userId_ = "";
     /// <summary>
-    /// 被禁言/解禁的成员
+    /// The member muted/unmuted
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6407,7 +6407,7 @@ namespace Chirp.Chat {
     public const int MutedUntilTsFieldNumber = 4;
     private long mutedUntilTs_;
     /// <summary>
-    /// 生效后的截止时刻；0 = 未禁言（回显）
+    /// Effective mute deadline; 0 = not muted (echoed)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6632,8 +6632,8 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 2252：禁言态变更后推给全群在线成员（含操作者自身，多端同步）。sequence 0、
-  /// 客户端只读、不要求 ACK。消费：成员列表行徽章 + 群聊发送被拒时的提示态。
+  /// 2252: pushed to all online group members after a mute-state change (including the operator, for multi-device sync). sequence 0,
+  /// client read-only, no ACK required. Consumers: member-list row badge + the prompt state when a group chat send is rejected.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GroupMemberMutedNotify : pb::IMessage<GroupMemberMutedNotify>
@@ -6700,7 +6700,7 @@ namespace Chirp.Chat {
     public const int UserIdFieldNumber = 2;
     private string userId_ = "";
     /// <summary>
-    /// 被禁言/解禁的成员
+    /// The member muted/unmuted
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6715,7 +6715,7 @@ namespace Chirp.Chat {
     public const int MutedUntilTsFieldNumber = 3;
     private long mutedUntilTs_;
     /// <summary>
-    /// 新的截止时刻；0 = 已解禁
+    /// New mute deadline; 0 = unmuted
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6730,7 +6730,7 @@ namespace Chirp.Chat {
     public const int OperatorIdFieldNumber = 4;
     private string operatorId_ = "";
     /// <summary>
-    /// 执行禁言/解禁的操作者
+    /// Operator who performed the mute/unmute
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -6991,12 +6991,12 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 举报（2253）：玩家举报一条消息。服务端内存台账按 (message_id, reporter_id)
-  /// 去重幂等——同一玩家重复举报同一消息不重复计数，响应回显去重后的累计数。
-  /// 被举报消息必须在本进程编辑台账里（即本实例实际投递过的消息），台账外回
-  /// USER_NOT_FOUND：与撤回的「台账外消息」同一语义，也挡住垃圾 message_id 刷
-  /// 台账的内存增长。管理后台审核队列待全局管理员面另批（同群域禁言范围裁决），
-  /// 台账按时间留痕（每消息封顶 100 条理由）供其消费。
+  /// Report (2253): a player reports a message. The server's in-memory ledger deduplicates by (message_id, reporter_id)
+  /// for idempotence—repeat reports of the same message by the same player do not increment the count; the response echoes the deduplicated total.
+  /// The reported message must be in this process's edit ledger (i.e., actually delivered by this instance); messages outside the ledger return
+  /// USER_NOT_FOUND: the same semantics as the "message outside the ledger" case for recall; this also blocks junk message_ids from inflating
+  /// the ledger's memory growth. The admin moderation queue is a separate batch, pending a global admin surface (same group-scoped mute ruling),
+  /// with the ledger retaining a time-ordered trail (up to 100 reasons per message) for that consumer.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class ReportMessageRequest : pb::IMessage<ReportMessageRequest>
@@ -7060,7 +7060,7 @@ namespace Chirp.Chat {
     public const int ReasonFieldNumber = 2;
     private string reason_ = "";
     /// <summary>
-    /// 可选；上限 500 码点（服务端校验，超限
+    /// Optional; capped at 500 code points (server-validated; over the limit
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7287,7 +7287,7 @@ namespace Chirp.Chat {
     public const int CodeFieldNumber = 1;
     private global::Chirp.Common.ErrorCode code_ = global::Chirp.Common.ErrorCode.Ok;
     /// <summary>
-    /// OK / AUTH_FAILED（未登录）/ USER_NOT_FOUND
+    /// OK / AUTH_FAILED (not logged in) / USER_NOT_FOUND
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7302,8 +7302,8 @@ namespace Chirp.Chat {
     public const int MessageIdFieldNumber = 2;
     private string messageId_ = "";
     /// <summary>
-    /// （消息不在本进程台账）/ INVALID_PARAM（垃圾
-    /// body / 空 message_id / 理由超长）
+    /// (message not in this process's ledger) / INVALID_PARAM (malformed
+    /// body / empty message_id / reason too long)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7318,7 +7318,7 @@ namespace Chirp.Chat {
     public const int ReportCountFieldNumber = 3;
     private int reportCount_;
     /// <summary>
-    /// 去重后的累计举报数（重复举报幂等回显）
+    /// Deduplicated cumulative report count (idempotently echoed for repeat reports)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7519,13 +7519,13 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 防骚扰私聊限制（2255-2258，game_chat_features P2）：接收方开关，开启后
-  /// 陌生人（非好友且无任何共同群）发给本用户的私聊被拒（DM_RESTRICTED，
-  /// 消息不落任何存储）；好友、同群成员、本人会话与 NPC 接收方不受影响。
-  /// 缺省关——既有部署零行为变化。好友判定读 social 平面持久化的好友快照
-  /// （chirp:social:friends:&lt;receiver>，services/social 落盘，快照无 TTL）；
-  /// 无共享 Redis 时好友半边不可判定，仅同群半边生效（friend_graph.h 边界
-  /// 注记）。开关态与黑名单同一 io 线程内存生命周期（进程重启回缺省关）。
+  /// Anti-harassment direct-message restriction (2255-2258, game_chat_features P2): a receiver-side switch; when enabled,
+  /// direct messages from strangers (not friends and with no shared groups) to this user are rejected (DM_RESTRICTED;
+  /// the message is not persisted anywhere); friends, group mates, the user's own sessions, and NPC recipients are unaffected.
+  /// Off by default—no behavior change for existing deployments. The friend check reads the friend snapshot persisted by the social plane
+  /// (chirp:social:friends:&lt;receiver>, written by services/social, snapshot has no TTL);
+  /// without shared Redis, the friend half is undecidable and only the shared-group half applies (boundary note
+  /// in friend_graph.h). The switch state has the same in-memory IO-thread lifecycle as the blacklist (reverts to off on process restart).
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SetDmRestrictionRequest : pb::IMessage<SetDmRestrictionRequest>
@@ -7775,7 +7775,7 @@ namespace Chirp.Chat {
     public const int CodeFieldNumber = 1;
     private global::Chirp.Common.ErrorCode code_ = global::Chirp.Common.ErrorCode.Ok;
     /// <summary>
-    /// OK / AUTH_FAILED（未登录）/ INVALID_PARAM
+    /// OK / AUTH_FAILED (not logged in) / INVALID_PARAM
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7790,7 +7790,7 @@ namespace Chirp.Chat {
     public const int EnabledFieldNumber = 2;
     private bool enabled_;
     /// <summary>
-    /// （垃圾 body）
+    /// (malformed body)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -8177,7 +8177,7 @@ namespace Chirp.Chat {
     public const int CodeFieldNumber = 1;
     private global::Chirp.Common.ErrorCode code_ = global::Chirp.Common.ErrorCode.Ok;
     /// <summary>
-    /// OK / AUTH_FAILED（未登录）
+    /// OK / AUTH_FAILED (not logged in)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -8192,7 +8192,7 @@ namespace Chirp.Chat {
     public const int EnabledFieldNumber = 2;
     private bool enabled_;
     /// <summary>
-    /// 当前开关态
+    /// Current switch state
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -16145,9 +16145,9 @@ namespace Chirp.Chat {
     public const int DeliveryIdFieldNumber = 4;
     private string deliveryId_ = "";
     /// <summary>
-    /// 单次投递主语（Communication Core P1-5）：客户端确认的是哪一次投递。
-    /// 空 = 旧客户端/首投场景，服务端按 message_id 兼容匹配首投的在途投递；
-    /// 非空时精确匹配（同一 message_id 的多笔投递互不干扰）。
+  /// Single-delivery subject (Communication Core P1-5): which delivery the client is acknowledging.
+  /// Empty = legacy-client/first-delivery case; the server matches the in-flight first delivery by message_id for compatibility;
+  /// when non-empty, an exact match is used (multiple deliveries of the same message_id do not interfere).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -16488,7 +16488,7 @@ namespace Chirp.Chat {
     public const int DeliveryIdFieldNumber = 6;
     private string deliveryId_ = "";
     /// <summary>
-    /// 同 MessageAck.delivery_id：负确认携带投递主语，服务端据此定位失败投递。
+  /// Same as MessageAck.delivery_id: a negative acknowledgment carries the delivery subject, which the server uses to locate the failed delivery.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -18537,7 +18537,7 @@ namespace Chirp.Chat {
     public const int TrackingIdFieldNumber = 2;
     private string trackingId_ = "";
     /// <summary>
-    /// 投递跟踪主语（delivery 跟踪 id，Communication Core P1-5 口径）
+  /// Delivery tracking subject (delivery tracking id, Communication Core P1-5 contract)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -35950,7 +35950,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 物品链接（msg_type = ITEM_LINK 时，metadata 序列化为此消息）
+  /// Item link (when msg_type = ITEM_LINK, metadata serializes to this message)
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class ItemMetadata : pb::IMessage<ItemMetadata>
@@ -36030,7 +36030,7 @@ namespace Chirp.Chat {
     public const int QualityFieldNumber = 3;
     private int quality_;
     /// <summary>
-    /// 品质（决定颜色：白/绿/蓝/紫/橙）
+    /// Quality tier (determines color: white/green/blue/purple/orange)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -36057,7 +36057,7 @@ namespace Chirp.Chat {
     public const int CountFieldNumber = 5;
     private int count_;
     /// <summary>
-    /// 数量
+    /// Quantity
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -36074,7 +36074,7 @@ namespace Chirp.Chat {
         = new pbc::MapField<string, string>.Codec(pb::FieldCodec.ForString(10, ""), pb::FieldCodec.ForString(18, ""), 50);
     private readonly pbc::MapField<string, string> attrs_ = new pbc::MapField<string, string>();
     /// <summary>
-    /// 额外属性（攻击力、防御力等）
+    /// Additional attributes (attack, defense, etc.)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -36334,7 +36334,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 技能链接（msg_type = SKILL_LINK 时）
+  /// Skill link (when msg_type = SKILL_LINK)
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SkillMetadata : pb::IMessage<SkillMetadata>
@@ -36683,7 +36683,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 成就分享（msg_type = ACHIEVEMENT 时）
+  /// Achievement share (when msg_type = ACHIEVEMENT)
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class AchievementMetadata : pb::IMessage<AchievementMetadata>
@@ -36786,7 +36786,7 @@ namespace Chirp.Chat {
     public const int RarityFieldNumber = 5;
     private int rarity_;
     /// <summary>
-    /// 稀有度
+    /// Rarity
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37035,7 +37035,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 交易状态（msg_type = TRADE_STATUS 时）
+  /// Trade status (when msg_type = TRADE_STATUS)
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class TradeMetadata : pb::IMessage<TradeMetadata>
@@ -37117,7 +37117,7 @@ namespace Chirp.Chat {
     public const int AmountFieldNumber = 3;
     private long amount_;
     /// <summary>
-    /// 交易金额
+    /// Trade amount
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37390,9 +37390,9 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 公会招募卡片（msg_type = GUILD_RECRUIT 时；game_chat_features P1「公会招募」）。
-  /// 伴侣面无公会加入动作面（一键加入待公会申请协议），渲染为展示性卡片；
-  /// 游戏内客户端的加入自渲染走 SDK 侧。
+  /// Guild recruitment card (when msg_type = GUILD_RECRUIT; game_chat_features P1 "guild recruitment").
+  /// The companion surface has no guild-join action (one-click join awaits the guild application protocol), so it renders as a display-only card;
+  /// the in-game client renders the join action on the SDK side.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GuildRecruitMetadata : pb::IMessage<GuildRecruitMetadata>
@@ -37448,7 +37448,7 @@ namespace Chirp.Chat {
     public const int GuildIdFieldNumber = 1;
     private string guildId_ = "";
     /// <summary>
-    /// 公会唯一 id（校验落点：空拒绝）
+    /// Unique guild id (validation: empty is rejected)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37475,7 +37475,7 @@ namespace Chirp.Chat {
     public const int LevelFieldNumber = 3;
     private int level_;
     /// <summary>
-    /// 公会等级
+    /// Guild level
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37490,7 +37490,7 @@ namespace Chirp.Chat {
     public const int MemberCountFieldNumber = 4;
     private int memberCount_;
     /// <summary>
-    /// 当前人数
+    /// Current member count
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37505,7 +37505,7 @@ namespace Chirp.Chat {
     public const int MaxMembersFieldNumber = 5;
     private int maxMembers_;
     /// <summary>
-    /// 人数上限（0 = 不展示）
+    /// Member cap (0 = not displayed)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37520,7 +37520,7 @@ namespace Chirp.Chat {
     public const int DescriptionFieldNumber = 6;
     private string description_ = "";
     /// <summary>
-    /// 招募语（可选）
+    /// Recruitment text (optional)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37793,9 +37793,9 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 组队招募卡片（msg_type = PARTY_RECRUIT 时；game_chat_features P1「组队招募」）。
-  /// 伴侣面无申请动作面（一键申请待队伍申请协议），渲染为展示性卡片；
-  /// 游戏内客户端的申请自渲染走 SDK 侧。
+  /// Party recruitment card (when msg_type = PARTY_RECRUIT; game_chat_features P1 "party recruitment").
+  /// The companion surface has no apply action (one-click apply awaits the party application protocol), so it renders as a display-only card;
+  /// the in-game client renders the apply action on the SDK side.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class PartyRecruitMetadata : pb::IMessage<PartyRecruitMetadata>
@@ -37850,7 +37850,7 @@ namespace Chirp.Chat {
     public const int PartyIdFieldNumber = 1;
     private string partyId_ = "";
     /// <summary>
-    /// 队伍唯一 id（校验落点：空拒绝）
+    /// Unique party id (validation: empty is rejected)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37865,7 +37865,7 @@ namespace Chirp.Chat {
     public const int DungeonNameFieldNumber = 2;
     private string dungeonName_ = "";
     /// <summary>
-    /// 副本名
+    /// Dungeon name
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37880,7 +37880,7 @@ namespace Chirp.Chat {
     public const int NeededFieldNumber = 3;
     private int needed_;
     /// <summary>
-    /// 人数需求
+    /// Required party size
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37895,7 +37895,7 @@ namespace Chirp.Chat {
     public const int CurrentFieldNumber = 4;
     private int current_;
     /// <summary>
-    /// 当前已组人数（0 = 不展示）
+    /// Current party size (0 = not displayed)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -37910,7 +37910,7 @@ namespace Chirp.Chat {
     public const int LeaderNameFieldNumber = 5;
     private string leaderName_ = "";
     /// <summary>
-    /// 队长名（可选）
+    /// Party leader name (optional)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38159,7 +38159,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// NPC 对话（msg_type = NPC_DIALOG 时）
+  /// NPC dialogue (when msg_type = NPC_DIALOG)
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class NpcDialogMetadata : pb::IMessage<NpcDialogMetadata>
@@ -38237,7 +38237,7 @@ namespace Chirp.Chat {
     public const int DialogIdFieldNumber = 3;
     private string dialogId_ = "";
     /// <summary>
-    /// 对话树节点 ID
+    /// Dialogue tree node ID
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38254,7 +38254,7 @@ namespace Chirp.Chat {
         = pb::FieldCodec.ForString(34);
     private readonly pbc::RepeatedField<string> options_ = new pbc::RepeatedField<string>();
     /// <summary>
-    /// 玩家可选的回复选项
+    /// Reply options available to the player
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38466,11 +38466,11 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 坐标链接（msg_type = COORD_LINK 时，metadata 序列化为此消息；game_chat_features
-  /// P1「坐标链接」）：游戏客户端点击后自动寻路到 (x, y, z)。坐标是地图格坐标
-  /// (int32，米/格由游戏约定)；伴侣面（web/desktop）无寻路引擎，渲染为坐标卡片、
-  /// 点击复制。服务端在发送门校验 metadata 能按 CoordMetadata 解析且 map_id 非空，
-  /// 拒悬空坐标回 INVALID_PARAM（与 reply_to 校验同一档）。
+  /// Coordinate link (when msg_type = COORD_LINK, metadata serializes to this message; game_chat_features
+  /// P1 "coordinate link"): the game client auto-paths to (x, y, z) on click. Coordinates are map-grid coordinates
+  /// (int32; meters per grid cell are game-defined); the companion surface (web/desktop) has no pathfinding engine and renders a coordinate card,
+  /// with copy-on-click. At the send gate, the server validates that metadata parses as CoordMetadata and map_id is non-empty,
+  /// rejecting dangling coordinates with INVALID_PARAM (same tier as reply_to validation).
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class CoordMetadata : pb::IMessage<CoordMetadata>
@@ -38525,7 +38525,7 @@ namespace Chirp.Chat {
     public const int MapIdFieldNumber = 1;
     private string mapId_ = "";
     /// <summary>
-    /// 地图/区域 ID
+    /// Map/region ID
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38564,7 +38564,7 @@ namespace Chirp.Chat {
     public const int ZFieldNumber = 4;
     private int z_;
     /// <summary>
-    /// 高度，缺省 0
+    /// Elevation; default 0
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38579,7 +38579,7 @@ namespace Chirp.Chat {
     public const int LabelFieldNumber = 5;
     private string label_ = "";
     /// <summary>
-    /// 展示标签（如「BOSS 刷新点」）；渲染标题
+    /// Display label (such as a "BOSS spawn point"); rendered as the title
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -38828,12 +38828,12 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// ---- 频道屏蔽（玩家级推送过滤） ----
+  /// ---- Channel mute (player-level push filtering) ----
   ///
-  /// 玩家可关闭特定频道的推送（如关闭世界频道）。屏蔽只挡推送：历史仍可
-  /// 拉取（屏蔽不是抹除），屏蔽生效后的频道消息也不再进入离线队列。
-  /// 可屏蔽范围：WORLD / GUILD / TEAM——MARQUEE 与 SYSTEM_CHANNEL 是服务
-  /// 广播不可关；「不想收到某人的私聊」归黑名单特性，不在此处。
+  /// Players can turn off push notifications for specific channels (e.g., the world channel). Muting only blocks pushes: history remains
+  /// fetchable (muting is not erasure), and channel messages after the mute takes effect no longer enter the offline queue.
+  /// Mutable scope: WORLD / GUILD / TEAM—MARQUEE and SYSTEM_CHANNEL are server
+  /// broadcasts and cannot be turned off; "not wanting someone's direct messages" belongs to the blacklist feature, not here.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class SetChannelMuteRequest : pb::IMessage<SetChannelMuteRequest>
@@ -39133,7 +39133,7 @@ namespace Chirp.Chat {
     public const int ChannelTypeFieldNumber = 2;
     private global::Chirp.Chat.ChannelType channelType_ = global::Chirp.Chat.ChannelType.Private;
     /// <summary>
-    /// 回显请求值
+    /// Echoed request value
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -39148,7 +39148,7 @@ namespace Chirp.Chat {
     public const int MutedFieldNumber = 3;
     private bool muted_;
     /// <summary>
-    /// 回显生效后的状态
+    /// Echoed effective state
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -39808,7 +39808,7 @@ namespace Chirp.Chat {
         = pb::FieldCodec.ForMessage(18, global::Chirp.Chat.ChannelMuteState.Parser);
     private readonly pbc::RepeatedField<global::Chirp.Chat.ChannelMuteState> states_ = new pbc::RepeatedField<global::Chirp.Chat.ChannelMuteState>();
     /// <summary>
-    /// 固定含全部三个可屏蔽频道（含未屏蔽的），顺序稳定（WORLD/GUILD/TEAM）。
+  /// Always contains all three mutable channels (including unmuted ones), in a stable order (WORLD/GUILD/TEAM).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -39972,10 +39972,10 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// 黑名单（game_chat_features P0）：拉黑某人后，对方发给自己的世界/公会/
-  /// 队伍频道消息与私聊都不再投递——私聊对发送方静默成功（code=0，不暴露
-  /// 拉黑态），频道消息按成员逐个过滤；拉黑前已入离线队列的消息照常补投。
-  /// 与社交面的 BLOCK_USER（好友关系）互相独立，只影响消息投递。
+  /// Blacklist (game_chat_features P0): after blocking someone, their world/guild/
+  /// team channel messages and direct messages to the blocker are no longer delivered—direct messages silently succeed for the sender (code=0, no exposure of
+  /// the blocked state), while channel messages are filtered member by member; messages already in the offline queue before the block are still delivered.
+  /// Independent of the social plane's BLOCK_USER (friend relationship); only affects message delivery.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class BlockMessageSenderRequest : pb::IMessage<BlockMessageSenderRequest>
@@ -40237,7 +40237,7 @@ namespace Chirp.Chat {
     public const int TargetUserIdFieldNumber = 2;
     private string targetUserId_ = "";
     /// <summary>
-    /// 回显请求值
+    /// Echoed request value
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -40673,7 +40673,7 @@ namespace Chirp.Chat {
     public const int TargetUserIdFieldNumber = 2;
     private string targetUserId_ = "";
     /// <summary>
-    /// 回显请求值
+    /// Echoed request value
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41283,7 +41283,7 @@ namespace Chirp.Chat {
     public const int KnownVersionFieldNumber = 1;
     private long knownVersion_;
     /// <summary>
-    /// 客户端当前词库版本；0 = 客户端还没有词库。
+    /// Client's current lexicon version; 0 = the client has no lexicon yet.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41436,7 +41436,7 @@ namespace Chirp.Chat {
   }
 
   /// <summary>
-  /// FETCH_RESP 与 UPDATE_NOTIFY 共用的词库载荷。
+  /// Lexicon payload shared by FETCH_RESP and UPDATE_NOTIFY.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class WordFilterLexicon : pb::IMessage<WordFilterLexicon>
@@ -41491,7 +41491,7 @@ namespace Chirp.Chat {
     public const int VersionFieldNumber = 1;
     private long version_;
     /// <summary>
-    /// 服务端当前版本；0 = 服务端未启用词库
+    /// Server's current version; 0 = lexicon not enabled on the server
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41506,7 +41506,7 @@ namespace Chirp.Chat {
     public const int EnabledFieldNumber = 2;
     private bool enabled_;
     /// <summary>
-    /// 服务端过滤是否生效（词库非空）
+    /// Whether server-side filtering is active (lexicon is non-empty)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41533,7 +41533,7 @@ namespace Chirp.Chat {
     public const int ReplacementFieldNumber = 4;
     private string replacement_ = "";
     /// <summary>
-    /// replace 策略的替换文本（服务端默认 "**"）
+    /// Replacement text for the replace policy (server default "**")
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41548,7 +41548,7 @@ namespace Chirp.Chat {
     public const int LexiconFieldNumber = 5;
     private string lexicon_ = "";
     /// <summary>
-    /// 规范化词库文本；条件 GET 命中（known_version == version）时为空。
+    /// Normalized lexicon text; empty on a conditional GET hit (known_version == version).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -41846,7 +41846,7 @@ namespace Chirp.Chat {
     public const int CodeFieldNumber = 1;
     private global::Chirp.Common.ErrorCode code_ = global::Chirp.Common.ErrorCode.Ok;
     /// <summary>
-    /// OK / AUTH_FAILED（未登录） / INVALID_PARAM（垃圾 body）
+    /// OK / AUTH_FAILED (not logged in) / INVALID_PARAM (malformed body)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42092,7 +42092,7 @@ namespace Chirp.Chat {
     public const int LexiconFieldNumber = 1;
     private global::Chirp.Chat.WordFilterLexicon lexicon_;
     /// <summary>
-    /// 恒带全量新词库
+    /// Always carries the complete new lexicon
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42307,8 +42307,8 @@ namespace Chirp.Chat {
     public const int KeywordFieldNumber = 1;
     private string keyword_ = "";
     /// <summary>
-    /// 关键词，必填；UTF-8，服务端按「CJK 单字成 token + 拉丁按词」两侧一致
-    /// 地分词后做 FTS5 短语匹配（中文子串命中、拉丁按词命中）。
+    /// Keyword, required; UTF-8. The server tokenizes CJK character-by-character and Latin by word, consistent on both sides,
+    /// then does FTS5 phrase matching (Chinese substring hits, Latin whole-word hits).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42323,7 +42323,7 @@ namespace Chirp.Chat {
     public const int ChannelIdFieldNumber = 2;
     private string channelId_ = "";
     /// <summary>
-    /// 会话范围；空 = 请求者全可见面（与 GET_HISTORY 现行基线一致的频道集）。
+    /// Conversation scope; empty = all surfaces visible to the requester (the channel set consistent with the current GET_HISTORY baseline).
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42340,7 +42340,7 @@ namespace Chirp.Chat {
         = pb::FieldCodec.ForInt32(26);
     private readonly pbc::RepeatedField<int> contentTypes_ = new pbc::RepeatedField<int>();
     /// <summary>
-    /// 内容类型过滤（chat.MsgType 值）；空 = 全部类型。
+    /// Content type filter (chat.MsgType values); empty = all types.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42352,8 +42352,8 @@ namespace Chirp.Chat {
     public const int BeforeTimestampFieldNumber = 4;
     private long beforeTimestamp_;
     /// <summary>
-    /// 复合游标：返回 (timestamp, message_id) 严格小于该键的更早消息，首页
-    /// 两者都留零值。排序 timestamp DESC, message_id DESC。
+    /// Composite cursor: returns older messages whose (timestamp, message_id) is strictly less than this key; on the first page
+    /// both are left at zero. Sorted by timestamp DESC, message_id DESC.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42380,7 +42380,7 @@ namespace Chirp.Chat {
     public const int LimitFieldNumber = 6;
     private int limit_;
     /// <summary>
-    /// 单页上限；0/缺省 = 20，服务端钳到 [1,50]。
+    /// Per-page limit; 0/default = 20, clamped by the server to [1,50].
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -42793,7 +42793,7 @@ namespace Chirp.Chat {
     public const int ContentFieldNumber = 8;
     private string content_ = "";
     /// <summary>
-    /// 原文；高亮由客户端做，服务端不回 snippet
+    /// Original text; highlighting is done by the client, the server returns no snippet
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -43164,7 +43164,7 @@ namespace Chirp.Chat {
     public const int CodeFieldNumber = 1;
     private global::Chirp.Common.ErrorCode code_ = global::Chirp.Common.ErrorCode.Ok;
     /// <summary>
-    /// OK / AUTH_FAILED（未登录）/ INVALID_PARAM
+    /// OK / AUTH_FAILED (not logged in) / INVALID_PARAM
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -43181,8 +43181,8 @@ namespace Chirp.Chat {
         = pb::FieldCodec.ForMessage(18, global::Chirp.Chat.SearchMessageMatch.Parser);
     private readonly pbc::RepeatedField<global::Chirp.Chat.SearchMessageMatch> matches_ = new pbc::RepeatedField<global::Chirp.Chat.SearchMessageMatch>();
     /// <summary>
-    /// （空 keyword）/ INTERNAL_ERROR（索引或
-    /// MySQL 核对不可用，失败关闭不降级）
+    /// (empty keyword) / INTERNAL_ERROR (index or
+    /// MySQL cross-check unavailable; fail closed without fallback)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -43194,7 +43194,7 @@ namespace Chirp.Chat {
     public const int HasMoreFieldNumber = 3;
     private bool hasMore_;
     /// <summary>
-    /// 以本页最后一条的 (timestamp, message_id)
+    /// (timestamp, message_id) of the last message on this page
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

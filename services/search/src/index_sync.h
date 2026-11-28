@@ -16,18 +16,24 @@ class MySQLConnection;
 
 namespace search {
 
-// MySQL messages 表 -> FTS5 索引的摄取与核对（message_search 批）。
+// Ingestion and reconciliation from the MySQL messages table into the FTS5
+// index (message_search batch).
 //
-// - 启动全量回填（Backfill）：按 id 升序分批，is_recalled=0 才入索引；
-// - tail 增量（PumpTail）：id 游标之上的新行，100ms 计时器驱动；
-// - 查询核对（FetchMessageFacts）：按候选 message_id 批量回权威事实——
-//   撤回位（命中即从结果剔除并顺手删索引，自愈）与发送者/正文等展示字段。
+// - Startup full backfill (Backfill): batches in ascending id order, only
+//   is_recalled=0 rows enter the index;
+// - tail increment (PumpTail): new rows above the id cursor, driven by a
+//   100ms timer;
+// - query reconciliation (FetchMessageFacts): fetch authoritative facts in a
+//   batch by candidate message_id -- the recall bit (a hit is removed from
+//   results and its index entry deleted opportunistically, self-healing) and
+//   display fields such as sender/body.
 //
-// 所有语句都走 MySQLConnection 的拼转义接口（与 mysql_message_store 同一
-// 操纵面）；线程模型：单一 io 线程串行调用。
+// All statements go through MySQLConnection's quote-and-escape interfaces
+// (the same manipulation surface as mysql_message_store); threading model:
+// serial calls on a single io thread.
 class MessageIndexSync {
  public:
-  // 查询核对用的权威事实（messages 表行切片）。
+  // Authoritative facts for query reconciliation (a slice of a messages row).
   struct MessageFact {
     std::string sender_id;
     int sender_kind = 0;
@@ -38,21 +44,25 @@ class MessageIndexSync {
 
   MessageIndexSync(MessageSearchIndex& index, chat::MySQLConnectionPool& pool);
 
-  // 全量回填；返回成功与否，*indexed 记实际入索引条数。
+  // Full backfill; returns success and records the number of entries actually
+  // indexed in *indexed.
   bool Backfill(int64_t* indexed, std::string* err, int64_t batch = 500);
 
-  // tail 泵一步：last_id_ 之上的一批新行入索引；返回成功与否。
+  // One tail pump step: index a batch of new rows above last_id_; returns
+  // success.
   bool PumpTail(std::string* err, int64_t batch = 200);
 
   uint64_t last_id() const { return last_id_; }
   int64_t indexed_total() const { return indexed_total_; }
 
-  // 按候选 id 批量取权威事实；不在表里的 id 不出现在 *facts。
+  // Fetch authoritative facts in a batch by candidate ids; ids not present
+  // in the table do not appear in *facts.
   bool FetchMessageFacts(const std::vector<std::string>& message_ids,
                          std::map<std::string, MessageFact>* facts, std::string* err);
 
  private:
-  // 共用的取行+入索引逻辑（回填与 tail 同一 SELECT 形态）。
+  // Shared row-fetch + index logic (backfill and tail use the same SELECT
+  // shape).
   bool IngestBatch(const std::string& sql, int64_t* ingested, std::string* err);
 
   MessageSearchIndex& index_;

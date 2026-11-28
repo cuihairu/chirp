@@ -117,12 +117,12 @@ export interface ChatApiDeps {
   conversations: Store<ConversationState>;
   messages: Store<MessageState>;
   typing: Store<TypingState>;
-  /** 多端在线（P0）；optional so older constructions stay source-compatible. */
+  /** Multi-device presence (P0); optional so older constructions stay source-compatible. */
   onlineDevices?: Store<OnlineDevicesState>;
 }
 
-// ChatApi 内部只做连接与 store 编排；wire→视图解析在 chat_views.ts。
-// 这里按原路径再导出，既有 `from './chat_api'` 的引用面保持不变。
+// ChatApi only handles connection and store orchestration; wire→view decoding lives in chat_views.ts.
+// Re-exported here at the original path so existing `from './chat_api'` imports stay unchanged.
 import {
   decodeText,
   systemSurfaceOf,
@@ -147,7 +147,7 @@ export class ChatApi {
   private readonly messages: Store<MessageState>;
   private readonly typing: Store<TypingState>;
   private readonly onlineDevices: Store<OnlineDevicesState> | null;
-  /** 词库下发同步（MsgID 2245-2247）：发送侧预检跟随服务端词库。 */
+  /** Word-list distribution sync (MsgID 2245-2247): the send-side pre-check follows the server word list. */
   private readonly wordFilter: WordFilterSync;
   /** The channel currently open on screen; it never accumulates local unread. */
   private activeChannelKey: string | null = null;
@@ -158,10 +158,11 @@ export class ChatApi {
   private messageListeners = new Set<
     (message: { channel: ChannelRef; fromUserId: string; content: string; messageId: string }) => void
   >();
-  // ---- 群昵称快照（渲染两处消费：成员列表行 + 群聊消息发送者名） ----
-  // groupId → userId → alias；缺键 = 未设或已清除。名册拉取与 2124 通知双路
-  // 维护，订阅者（群会话发送者名映射）在变更后重渲。ChatMessageView 无 alias
-  // 字段，故映射走这份本地快照而非改协议。
+  // ---- Group alias snapshot (consumed in two render sites: member list rows + group chat sender names) ----
+  // groupId → userId → alias; a missing key = unset or cleared. Maintained both by
+  // roster fetches and the 2124 notify; subscribers (group conversation sender-name
+  // mapping) re-render on changes. ChatMessageView has no alias field, so the mapping
+  // uses this local snapshot instead of changing the protocol.
   private aliasByGroup = new Map<string, Map<string, string>>();
   private aliasListeners = new Set<() => void>();
 
@@ -172,9 +173,9 @@ export class ChatApi {
     this.messages = deps.messages;
     this.typing = deps.typing;
     this.onlineDevices = deps.onlineDevices ?? null;
-    // WordFilterSync 只用 request/onNotify 两面；ChatConnection 未声明
-    // onReconnecting/onReconnected（真实现 ChirpClient 都有，测试桩没有，
-    // 也用不到），故经 unknown 收窄 cast。
+    // WordFilterSync only uses the request/onNotify surfaces; ChatConnection does not
+    // declare onReconnecting/onReconnected (the real ChirpClient has both, test stubs
+    // do not, and they are unused here), so narrow the cast through unknown.
     this.wordFilter = new WordFilterSync(deps.conn as unknown as PipelineConnection);
   }
 
@@ -193,15 +194,15 @@ export class ChatApi {
       this.conn.onNotify(MsgID.REACTION_REMOVED_NOTIFY, (body) => this.onReactionNotify(body, false)),
       this.conn.onNotify(MsgID.MESSAGE_EDITED_NOTIFY, (body) => this.onEditedNotify(body)),
       this.conn.onNotify(MsgID.MESSAGE_DELETED_NOTIFY, (body) => this.onDeletedNotify(body)),
-      // 群昵称别名变更通知(GROUP_MEMBER_ALIAS_UPDATED_NOTIFY 2124)：渲染两处
-      // 消费——成员列表行 + 群聊消息发送者名。
+      // Group alias update notify (GROUP_MEMBER_ALIAS_UPDATED_NOTIFY 2124): consumed in two
+      // render sites — member list rows + group chat message sender names.
       this.conn.onNotify(MsgID.GROUP_MEMBER_ALIAS_UPDATED_NOTIFY, (body) =>
         this.onGroupMemberAliasUpdated(body)),
-      // 群禁言态变更通知(GROUP_MEMBER_MUTED_NOTIFY 2252)：刷新群列表，
-      // 成员行据此渲染禁言徽章(GroupMember.mutedUntilTs 随名册下发)。
+      // Group mute state change notify (GROUP_MEMBER_MUTED_NOTIFY 2252): refresh the group list;
+      // member rows render the muted badge from it (GroupMember.mutedUntilTs arrives with the roster).
       this.conn.onNotify(MsgID.GROUP_MEMBER_MUTED_NOTIFY, (body) =>
         this.onGroupMemberMutedUpdated(body)),
-      // 多端在线（P0）：同账号其他端的上线/下线清单变更。
+      // Multi-device presence (P0): online/offline list changes for other devices of the same account.
       ...(this.onlineDevices
         ? [
             this.conn.onNotify(MsgID.DEVICES_PRESENCE_NOTIFY, (body) =>
@@ -234,7 +235,7 @@ export class ChatApi {
   }
 
   /**
-   * Fires for messages that own a system display surface (P0 消息展示):
+   * Fires for messages that own a system display surface (P0 message display):
    * marquee (PRIORITY_URGENT + ttl) or the announce popup (PRIORITY_HIGH).
    * Returns the unsubscribe fn.
    */
@@ -261,21 +262,22 @@ export class ChatApi {
       deviceId: this.auth.get().deviceId,
       platform: 'web',
       supportsMessageAck: true,
-      // 消息压缩消费面：GET_HISTORY 解码侧会拆封 messages_gzip。
+      // Message compression consumer: the GET_HISTORY decode side unwraps messages_gzip.
       supportsGzip: true,
       level,
     });
     if (resp.code === 0) {
       patch(this.auth, { userId, loggedIn: true, kicked: false });
       this.conn.resetBackoff();
-      // 多端在线（P0）：登录响应带其他在线端的初始清单（服务端已排除自己）。
+      // Multi-device presence (P0): the login response carries the initial list of other online devices (server already excluded self).
       if (this.onlineDevices) {
         resetOnlineDevices(this.onlineDevices);
         applyPresenceList(this.onlineDevices, resp.onlineDevices, Date.now());
       }
       this.start();
-      // 词库下发同步：订阅 2247 + 条件 GET（失败静默——兜底词库继续生效，
-      // 下次登录/重连再拉）。重登先摘后订，防重复订阅。
+      // Word-list sync: subscribe to 2247 + conditional GET (failures are silent — the
+      // backstop word list stays in effect; refetch on next login/reconnect). On re-login,
+      // stop before starting to avoid duplicate subscriptions.
       this.wordFilter.stop();
       this.wordFilter.start();
       void this.wordFilter.fetch();
@@ -360,11 +362,11 @@ export class ChatApi {
   ): Promise<void> {
     const senderId = this.auth.get().userId;
     if (!senderId) return;
-    // 发送侧预检（词库下发同步）：REPLACE 在上线前就地改写，REJECT 拦下。
-    // 气泡以实际上线的文本上屏——本地所见与线上/服务端一致。
+    // Send-side pre-check (word-list sync): REPLACE rewrites in place before going on the wire, REJECT blocks.
+    // The bubble shows the text that actually went out — what the user sees locally matches the wire/server.
     const contentBytes = new TextEncoder().encode(text);
-    // Partial 与改造前 conn.request 的入参面一致（缺省字段保持缺省，不上线）。
-    // 坐标链接（P1 COORD_LINK）：带 coord 入参即切 COORD_LINK，坐标进 metadata。
+    // Partial matches the pre-refactor conn.request input surface (missing fields stay missing, not sent on the wire).
+    // Coordinate link (P1 COORD_LINK): a coord argument switches to COORD_LINK, coordinates go into metadata.
     const wire: Partial<SendMessageRequest> = {
       senderId,
       // Group sends MUST leave receiver empty (chat_validation.cc rejects it).
@@ -401,8 +403,8 @@ export class ChatApi {
         }),
       ).finish();
     }
-    // 物品链接（P0 ITEM_LINK）：带 item 入参即切 ITEM_LINK，物品进 metadata
-    // （与坐标链接同一 metadata 通道；quality/count 缺省 0）。
+    // Item link (P0 ITEM_LINK): an item argument switches to ITEM_LINK, item data goes into
+    // metadata (same metadata channel as coordinate links; quality/count default to 0).
     if (item) {
       wire.metadata = ItemMetadata.encode(
         ItemMetadata.fromPartial({
@@ -415,8 +417,8 @@ export class ChatApi {
         }),
       ).finish();
     }
-    // 成就分享（P1 ACHIEVEMENT）：带 achievement 入参即切 ACHIEVEMENT，成就进
-    // metadata（与坐标/物品链接同一 metadata 通道；rarity 缺省 0）。
+    // Achievement share (P1 ACHIEVEMENT): an achievement argument switches to ACHIEVEMENT, achievement
+    // data goes into metadata (same metadata channel as coordinate/item links; rarity defaults to 0).
     if (achievement) {
       wire.metadata = AchievementMetadata.encode(
         AchievementMetadata.fromPartial({
@@ -428,8 +430,8 @@ export class ChatApi {
         }),
       ).finish();
     }
-    // 交易状态（P1 TRADE_STATUS）：带 trade 入参即切 TRADE_STATUS，交易进
-    // metadata（与坐标/物品/成就链接同一 metadata 通道；amount/count 缺省 0）。
+    // Trade status (P1 TRADE_STATUS): a trade argument switches to TRADE_STATUS, trade
+    // data goes into metadata (same metadata channel as coordinate/item/achievement links; amount/count default to 0).
     if (trade) {
       wire.metadata = TradeMetadata.encode(
         TradeMetadata.fromPartial({
@@ -441,8 +443,8 @@ export class ChatApi {
         }),
       ).finish();
     }
-    // 招募卡片（P1 GUILD_RECRUIT/PARTY_RECRUIT）：带 recruit 入参即切对应
-    // msg_type，招募进 metadata（同一 metadata 通道；数值缺省 0）。
+    // Recruit cards (P1 GUILD_RECRUIT/PARTY_RECRUIT): a recruit argument switches to the matching
+    // msg_type, recruit data goes into metadata (same metadata channel; numeric fields default to 0).
     if (guildRecruit) {
       wire.metadata = GuildRecruitMetadata.encode(
         GuildRecruitMetadata.fromPartial({
@@ -466,8 +468,8 @@ export class ChatApi {
         }),
       ).finish();
     }
-    // 技能链接（P1 SKILL_LINK）：带 skill 入参即切 SKILL_LINK，技能进
-    // metadata（与坐标/物品/成就/招募同一 metadata 通道；level 缺省 0）。
+    // Skill link (P1 SKILL_LINK): a skill argument switches to SKILL_LINK, skill
+    // data goes into metadata (same metadata channel as coordinate/item/achievement/recruit; level defaults to 0).
     if (skill) {
       wire.metadata = SkillMetadata.encode(
         SkillMetadata.fromPartial({
@@ -479,7 +481,7 @@ export class ChatApi {
         }),
       ).finish();
     }
-    // 预检只读写 content（两面在我们手上非缺省），断言为完整消息面。
+    // The pre-check only reads/writes content (both sides non-default), asserting the full message surface.
     const blocked = !this.wordFilter.onBeforeSend(wire as SendMessageRequest);
     const clientId = `pending-${Date.now().toString(36)}-${pendingCounter++}`;
     const optimistic: ChatMessageView = {
@@ -578,8 +580,8 @@ export class ChatApi {
       this.ensureConversation(channel, channel.kind === 'private' ? channel.peerId : channel.channelId);
       touchConversation(this.conversations, channel.key, text, confirmed.timestamp);
     } else {
-      // 禁言拒发(MUTED)与防骚扰拒收(DM_RESTRICTED)单独标注,气泡给专属
-      // 提示而非笼统「发送失败」。
+      // Muted send rejection (MUTED) and anti-harassment receipt rejection (DM_RESTRICTED) get their own
+      // markers; the bubble gets a dedicated hint instead of a generic "send failed".
       failPendingMessage(
         this.messages,
         channel.key,
@@ -708,8 +710,8 @@ export class ChatApi {
     if (resp.code !== 0) return [];
     const existing = this.conversations.get().conversations;
     const rosterIds = new Set((resp.groups ?? []).map((group: GroupInfo) => group.groupId));
-    // 名册为准修剪群会话：退群/被踢/临时频道到点（服务端惰性摘除后不再返回）
-    // 的群本地同步消失。
+    // Prune group conversations against the roster: groups left/kicked/temp channel expired
+    // (server lazily removes them and stops returning them) disappear locally too.
     for (const conversation of existing) {
       if (conversation.kind === 'group' && !rosterIds.has(conversation.channelId)) {
         removeConversation(this.conversations, conversation.key);
@@ -738,12 +740,12 @@ export class ChatApi {
     return conversations;
   }
 
-  /** 读群内昵称；未设或已清除返回空串（发送者名映射按此回退本名）。 */
+  /** Read a group alias; returns the empty string when unset or cleared (sender-name mapping falls back to the real name). */
   groupAliasOf(groupId: string, userId: string): string {
     return this.aliasByGroup.get(groupId)?.get(userId) ?? '';
   }
 
-  /** 群昵称快照变更订阅（名册刷新或 2124 落地后触发）；返回退订函数。 */
+  /** Subscribe to group alias snapshot changes (triggered by a roster refresh or a landed 2124); returns the unsubscribe fn. */
   subscribeGroupAlias(listener: () => void): () => void {
     this.aliasListeners.add(listener);
     return () => this.aliasListeners.delete(listener);
@@ -756,7 +758,7 @@ export class ChatApi {
   async loadGroupMembers(groupId: string) {
     const resp = await this.conn.request(GET_GROUP_MEMBERS, { groupId });
     const members = resp.code === 0 ? resp.members ?? [] : [];
-    // 名册为准重建该群昵称快照，并通知群会话重渲发送者名。
+    // Rebuild this group's alias snapshot from the roster, then notify group conversations to re-render sender names.
     const aliases = new Map<string, string>();
     for (const m of members) if (m.alias) aliases.set(m.userId, m.alias);
     this.aliasByGroup.set(groupId, aliases);
@@ -764,7 +766,7 @@ export class ChatApi {
     return members;
   }
 
-  /** INVITE adds directly server-side (no pending state) — "添加成员". */
+  /** INVITE adds directly server-side (no pending state) — "add member". */
   async inviteToGroup(groupId: string, targetUserId: string): Promise<ErrorCode> {
     const userId = this.auth.get().userId;
     if (!userId) return ErrorCode.SESSION_EXPIRED;
@@ -803,8 +805,8 @@ export class ChatApi {
     return resp.code;
   }
 
-  // ---- 消息搜索(SEARCH_MESSAGE_REQ/RESP 2248/2249) ----
-  // keyword 必填,其余可选。返回 SearchMessageResponse{code, matches[], has_more}。
+  // ---- Message search (SEARCH_MESSAGE_REQ/RESP 2248/2249) ----
+  // keyword is required, the rest are optional. Returns SearchMessageResponse{code, matches[], has_more}.
   async searchMessages(
     keyword: string,
     options: {
@@ -829,8 +831,8 @@ export class ChatApi {
     return resp;
   }
 
-  // ---- 设置群昵称(SET_MEMBER_ALIAS_REQ/RESP 2122/2123) ----
-  // operator 设置 target 在 group 内的显示别名。alias 空串 = 清除。
+  // ---- Set group alias (SET_MEMBER_ALIAS_REQ/RESP 2122/2123) ----
+  // operator sets the display alias for target within a group. An empty alias string = clear.
   async setMemberAlias(
     groupId: string,
     targetUserId: string,
@@ -846,9 +848,9 @@ export class ChatApi {
     return resp;
   }
 
-  // ---- 群禁言(SET_GROUP_MUTE_REQ/RESP 2250/2251) ----
-  // MODERATOR+ 禁言/解禁本群成员。seconds=0 解禁,上限 30 天(30*24*3600);
-  // 服务端回 PERMISSION_DENIED 时本端不做二次判定,由 UI 层按角色收入口。
+  // ---- Group mute (SET_GROUP_MUTE_REQ/RESP 2250/2251) ----
+  // MODERATOR+ can mute/unmute members of their group. seconds=0 unmutes, cap is 30 days (30*24*3600);
+  // when the server returns PERMISSION_DENIED the client does no second check — the UI gates entry by role.
   async setGroupMute(
     groupId: string,
     targetUserId: string,
@@ -866,24 +868,25 @@ export class ChatApi {
     return resp;
   }
 
-  // ---- 举报(REPORT_MESSAGE_REQ/RESP 2253/2254) ----
-  // 按 (message_id, reporter_id) 去重幂等;reason 可选,上限 500 码点。
-  // 响应回显该消息去重后的累计举报数 reportCount。
+  // ---- Report (REPORT_MESSAGE_REQ/RESP 2253/2254) ----
+  // Deduplicated idempotent by (message_id, reporter_id); reason optional, cap 500 code points.
+  // The response echoes reportCount, the deduplicated cumulative report count for the message.
   async reportMessage(messageId: string, reason = ''): Promise<ReportMessageResponse> {
     if (!messageId) return { code: ErrorCode.INVALID_PARAM, messageId, reportCount: 0 };
     const resp = await this.conn.request(REPORT_MESSAGE, { messageId, reason });
     return resp;
   }
 
-  // ---- 防骚扰私聊限制(SET/GET_DM_RESTRICTION 2255-2258) ----
-  // 接收方开关,缺省关。开启后陌生人(非好友且无共同群)的私聊被拒
-  // DM_RESTRICTED 且消息不落任何存储;开关是服务端内存态,进程重启复位。
+  // ---- Anti-harassment DM restriction (SET/GET_DM_RESTRICTION 2255-2258) ----
+  // Receiver-side switch, off by default. When on, private chats from strangers (non-friends with no
+  // shared group) are rejected with DM_RESTRICTED and the message lands in no storage; the switch is
+  // server in-memory state and resets on process restart.
   async setDmRestriction(enabled: boolean): Promise<number> {
     const resp = await this.conn.request(SET_DM_RESTRICTION, { enabled });
     return resp.code;
   }
 
-  /** 读取开关(2257/2258):请求体无字段;不可用/失败回 null(按缺省关渲染)。 */
+  /** Read the switch (2257/2258): the request body has no fields; unavailable/failed returns null (render as default off). */
   async getDmRestriction(): Promise<boolean | null> {
     try {
       const resp = await this.conn.request(GET_DM_RESTRICTION, {});
@@ -923,7 +926,7 @@ export class ChatApi {
     }
     const aliases = this.aliasByGroup.get(notify.groupId);
     if (aliases) {
-      // 空串 = 清除：移出快照，群聊发送者名回退本名。名册未载入的群不落快照。
+      // Empty string = clear: remove from the snapshot, group chat sender name falls back to the real name. Groups with no loaded roster are not added to the snapshot.
       if (notify.alias) aliases.set(notify.userId, notify.alias);
       else aliases.delete(notify.userId);
       this.bumpAliasListeners();
@@ -950,7 +953,7 @@ export class ChatApi {
       creatorId: userId,
       groupName: name,
       description,
-      // 0 = 永久群（proto3 零值不上线）；临时频道到点后服务端摘除、名册刷新本地同步消失。
+      // 0 = permanent group (proto3 zero values are not sent); when a temp channel expires the server removes it and it disappears locally on the next roster refresh.
       ttlSeconds,
     });
     if (resp.code !== 0) return null;
@@ -1006,7 +1009,7 @@ export class ChatApi {
         messageId: msg.messageId,
       });
     }
-    // P0 消息展示：走马灯/系统弹窗事件独立于通知权限与当前频道。
+    // P0 message display: marquee/system popup events are independent of notification permission and the current channel.
     const surface = systemSurfaceOf(msg);
     if (surface) {
       for (const listener of this.systemSurfaceListeners) listener(surface);
@@ -1097,7 +1100,7 @@ export class ChatApi {
     applyDeleteById(this.messages, notify.messageId);
   }
 
-  /** 多端在线（P0）：清单变更事件 → store（畸形包丢弃）。 */
+  /** Multi-device presence (P0): list-change event → store (malformed packets are dropped). */
   private onDevicesPresence(body: Uint8Array): void {
     if (!this.onlineDevices) return;
     let notify: DevicesPresenceNotify;

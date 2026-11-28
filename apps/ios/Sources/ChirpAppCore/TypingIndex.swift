@@ -1,14 +1,15 @@
 import ChirpProtos
 import Foundation
 
-/// 「正在输入」数据面(对齐 web typing_store:客户端 TTL 6s 过期,服务端
-/// 也会广播 stop;自己上报的条目不入表)。
+/// "Typing" data plane (aligned with the web typing_store: client-side TTL
+/// of 6s, the server also broadcasts stop; self-reported entries never
+/// enter the table).
 public final class TypingIndex {
-    /// web TYPING_TTL_MS 同值。
+    /// Same value as the web TYPING_TTL_MS.
     public static let ttlMs: Int64 = 6_000
 
     private let lock = NSLock()
-    /// channelKey("type|id") → userId → 最近一次上报时刻。
+    /// channelKey ("type|id") → userId → time of the most recent report.
     private var lastSeen: [String: [String: Int64]] = [:]
 
     public init() {}
@@ -34,7 +35,8 @@ public final class TypingIndex {
             channelType: indicator.channelType, channelId: indicator.channelID)] = channel
     }
 
-    /// 该频道 TTL 内仍在输入的用户(已排自己;过期条目惰性清掉)。
+    /// Users still typing within the TTL in this channel (self already
+    /// excluded; expired entries are lazily cleared).
     public func typists(
         channelType: Chirp_Chat_ChannelType, channelId: String, nowMs: Int64
     ) -> [String] {

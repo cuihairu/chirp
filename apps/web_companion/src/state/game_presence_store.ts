@@ -1,7 +1,7 @@
 import { createStore, type Store } from './store';
 
 /**
- * 游戏在线状态（P0）：per-account mirror of the game-presence switch.
+ * Game presence (P0): per-account mirror of the game-presence switch.
  * Binding a game opts the account in by default — the server reads an unset
  * switch as enabled, so `enabled` starts true and only an explicit choice
  * flips it. `games` lists the bound game ids whose presence is currently
@@ -9,7 +9,7 @@ import { createStore, type Store } from './store';
  * section hides while the edge is down; chat is unaffected either way.
  */
 export interface GamePresenceState {
-  /** 游戏在线状态开关；缺省语义为 true（绑定即默认开启）。 */
+  /** Game-presence switch; default semantics are true (binding opts in by default). */
   enabled: boolean;
   /** GET_GAME_PRESENCE answered at least once: the switch may be shown. */
   loaded: boolean;

@@ -1,4 +1,5 @@
-// hvigor entry 模块构建脚本（编译腿用；本机无 OHOS SDK，见 README）。
+// hvigor build script for the entry module (used by the compile leg; this machine has no
+// OHOS SDK, see README).
 import { hapTasks } from '@ohos/hvigor-ohos-plugin';
 
 export default {

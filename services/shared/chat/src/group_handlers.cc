@@ -48,8 +48,9 @@ chirp::chat::CreateGroupResponse GroupHandlers::HandleCreateGroup(
     resp.set_code(chirp::common::INVALID_PARAM);
     return resp;
   }
-  // 临时频道（P1）：ttl_seconds 上限 30 天（与群禁言同款封顶），负数一并
-  // 拒绝；0 = 永久群。到点时刻在这里一次算清交给台账。
+  // Temporary channels (P1): ttl_seconds is capped at 30 days (the same cap
+  // as group mutes) and negatives are rejected too; 0 = permanent group.
+  // The expiry instant is computed here once and handed to the ledger.
   constexpr int64_t kMaxGroupTtlSec = 30LL * 24 * 60 * 60;
   if (req.ttl_seconds() < 0 || req.ttl_seconds() > kMaxGroupTtlSec) {
     resp.set_code(chirp::common::INVALID_PARAM);
@@ -312,8 +313,9 @@ chirp::chat::SetMemberAliasResponse GroupHandlers::HandleSetMemberAlias(
     resp.set_code(chirp::common::INVALID_PARAM);
     return resp;
   }
-  // 码点计数口径与 chat_validation 的 MaxContentChars 一致：每个非 UTF-8
-  // 续字节都是一个新字符。
+  // The code point counting contract matches chat_validation's MaxContentChars:
+  // every byte that is not a UTF-8 continuation byte (0b10xxxxxx) starts a
+  // new character.
   size_t alias_chars = 0;
   for (char c : req.alias()) {
     if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) {
@@ -367,8 +369,10 @@ chirp::chat::SetGroupMuteResponse GroupHandlers::HandleSetGroupMute(
     resp.set_code(chirp::common::INVALID_PARAM);
     return resp;
   }
-  // game_chat_features「按分钟/小时/天」：30 天封顶，既挡荒谬值也保
-  // until_ms = now + duration*1000 不溢出 int64。
+  // game_chat_features duration granularity (minutes/hours/days): capped
+  // at 30 days, which
+  // both blocks absurd values and keeps until_ms = now + duration*1000 from
+  // overflowing int64.
   constexpr int64_t kMaxMuteDurationSec = 30LL * 24 * 60 * 60;
   if (req.duration_sec() > kMaxMuteDurationSec) {
     resp.set_code(chirp::common::INVALID_PARAM);
@@ -385,7 +389,8 @@ chirp::chat::SetGroupMuteResponse GroupHandlers::HandleSetGroupMute(
     resp.set_code(chirp::common::USER_NOT_FOUND);
     return resp;
   }
-  // 禁言是管理动作，没有"本人禁言自己"的自助分支（区别于 2122 alias）。
+  // Muting is a moderation action; there is no self-service branch for
+  // muting yourself (unlike the 2122 alias).
   const std::vector<chirp::chat::GroupMember> members = groups_.GetMembers(req.group_id());
   if (!RoleAtLeast(members, operator_id, chirp::chat::MODERATOR)) {
     resp.set_code(chirp::common::AUTH_FAILED);

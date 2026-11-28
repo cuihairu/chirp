@@ -2,25 +2,34 @@ import ChirpAppCore
 import UIKit
 import UserNotifications
 
-/// 远程通知桥:系统注册回调(UIApplicationDelegate)与注册发起方(AppModel)
-/// 之间的静态管道——SwiftUI 生命周期里 delegate 由 @UIApplicationDelegateAdaptor
-/// 持有,回调线程任意;offer 线程安全,迟到(超时后)自动丢弃。
+/// Remote notification bridge: a static pipe between the system
+/// registration callbacks (UIApplicationDelegate) and the registration
+/// initiator (AppModel) — under the SwiftUI lifecycle the delegate is held
+/// by @UIApplicationDelegateAdaptor and callbacks arrive on arbitrary
+/// threads; offer is thread-safe and late arrivals (after timeout) are
+/// dropped automatically.
 ///
-/// P5 追加 UNUserNotificationCenterDelegate:前台呈现裁决与点击深链同走
-/// 这座桥。UNUserNotificationCenter 回调在后台线程,业务读写一律
-/// `Task { @MainActor }` 跳主线程(AppModel 是 @MainActor)。
+/// P5 adds UNUserNotificationCenterDelegate: foreground presentation
+/// verdicts and tap deep-links both cross this same bridge.
+/// UNUserNotificationCenter callbacks arrive on a background thread, so all
+/// business reads/writes hop to the main actor via `Task { @MainActor }`
+/// (AppModel is @MainActor).
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    /// 当前等待 APNs token 的源;nil=无人在等,系统回调丢弃。
+    /// Source currently awaiting the APNs token; nil = nobody waiting, the
+    /// system callback is dropped.
     static var tokenSink: AwaitedPushTokenSource?
-    /// 通知面业务落点(AppModel 自挂,weak 不延长寿命);nil=无处可投。
+    /// Business landing point for the notification surface (AppModel
+    /// attaches itself; weak so lifetime is not extended); nil = nowhere to
+    /// deliver.
     static weak var model: AppModel?
 
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        // 前台呈现与点击深链要走本 delegate:不设则前台一律弹横幅、
-        // 点击无深链(willPresent/didReceive 不会有人调)。
+        // Foreground presentation and tap deep-links must go through this
+        // delegate: without it foreground always shows banners and taps
+        // carry no deep link (willPresent/didReceive never get called).
         UNUserNotificationCenter.current().delegate = self
         return true
     }
@@ -29,7 +38,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
-        // APNs device token → 十六进制串(服务端/herald 侧的常规口径)。
+        // APNs device token → hex string (the usual contract on the
+        // server/herald side).
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         Self.tokenSink?.offer(token)
     }
@@ -38,15 +48,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _ application: UIApplication,
         didFailToRegisterForRemoteNotificationsWithError error: Error
     ) {
-        // 模拟器无 aps 环境 entitlement、真机未配推送证书等:走空 token 降级。
+        // Simulator lacks the aps-environment entitlement, device has no
+        // push certificate configured, etc.: fall back to an empty token.
         Self.tokenSink?.offer(nil)
     }
 
     // MARK: - UNUserNotificationCenterDelegate
 
-    /// 前台到达:正在看该会话不弹横幅,否则照常呈现(web ChatPage 同款)。
-    /// 判定在主线程读 activeChannel;completionHandler 允许异步调用,
-    /// 跳主线程后回。路由不出的推送照常呈现(只不导航,宁多勿漏)。
+    /// Foreground arrival: no banner when the user is viewing that
+    /// conversation, otherwise present as usual (same as the web ChatPage).
+    /// The verdict reads activeChannel on the main thread; completionHandler
+    /// may be called asynchronously, so reply after hopping to main.
+    /// Unroutable pushes still present (only navigation is skipped — better
+    /// to show too much than miss one).
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
@@ -61,8 +75,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    /// 点击:chirp_data 反解会话键交给 AppModel 深链(未登录先暂存,
-    /// 登录成功后应用);路由不出的点击不导航,照常唤起 App。
+    /// Tap: decode the conversation key from chirp_data and hand it to
+    /// AppModel for deep-linking (staged first if logged out, applied after
+    /// successful login); taps that cannot be routed skip navigation and
+    /// just launch the app as usual.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,

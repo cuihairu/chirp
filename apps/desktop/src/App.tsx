@@ -10,8 +10,9 @@ import MainWindow from './ui/MainWindow';
 const HOST_KEY = 'chirp.desktop.host';
 
 /**
- * 桌面端根组件：登录页 ⇄ 主窗口。服务图（connections + stores + api）
- * 在登录成功时创建、退出时销毁；被顶号（KICK）回到登录页并提示。
+ * Desktop root component: login page ⇄ main window. The services graph
+ * (connections + stores + api) is created on successful login and torn down on
+ * logout; a takeover (KICK) returns to the login page with a notice.
  */
 export default function App() {
   const [services, setServices] = useState<Services | null>(null);
@@ -20,7 +21,7 @@ export default function App() {
   const [kickedNotice, setKickedNotice] = useState(false);
   const defaultHost = localStorage.getItem(HOST_KEY) ?? '127.0.0.1:5201';
 
-  // 被顶号：auth store 的 kicked 翻转时回到登录页。
+  // Takeover: return to the login page when the auth store's kicked flag flips.
   useEffect(() => {
     if (!services) return;
     return services.auth.subscribe(() => {

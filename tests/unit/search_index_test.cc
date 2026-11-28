@@ -1,5 +1,6 @@
-// MessageSearchIndex 单测（message_search 批）：真实 SQLite（/tmp 临时库）
-// 上的索引、检索、过滤、游标翻页、幂等覆写与删除自愈。
+// MessageSearchIndex unit tests (message_search batch): real SQLite (a /tmp temp
+// DB) covering indexing, retrieval, filtering, cursor paging, idempotent
+// overwrite, and delete self-healing.
 #include <gtest/gtest.h>
 
 #include <cstdio>
@@ -49,8 +50,9 @@ class SearchIndexTest : public ::testing::Test {
     std::remove((path_ + "-shm").c_str());
   }
 
-  // 对索引背后的库文件做一次原始 SQL（第二连接）：模拟外部改动/损坏——
-  // 索引连接靠 sqlite 的 schema 版本感知在下一条语句前重新编译。
+  // Runs raw SQL against the DB file behind the index (via a second connection)
+  // to simulate external modification/corruption — the index connection relies
+  // on SQLite's schema-version detection to recompile before the next statement.
   void RawExec(const std::string& sql) {
     sqlite3* raw = nullptr;
     ASSERT_EQ(sqlite3_open(path_.c_str(), &raw), SQLITE_OK);
@@ -70,7 +72,7 @@ class SearchIndexTest : public ::testing::Test {
 TEST_F(SearchIndexTest, OpenIsIdempotentGuarded) {
   MessageSearchIndex second;
   ASSERT_TRUE(second.Open(TmpIndexPath("second"), &err_)) << err_;
-  // 同一实例重复 Open 拒绝（已有连接）。
+  // Repeated Open on the same instance is refused (connection already exists).
   std::string again_err;
   EXPECT_FALSE(index_.Open(path_, &again_err));
   EXPECT_EQ(index_.DocumentCount(), 0);
@@ -114,7 +116,7 @@ TEST(SearchIndexStandalone, LatinSearchIsCaseFoldedWordMatch) {
 TEST_F(SearchIndexTest, ChannelScopeAndTypeFilter) {
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m1", "c1", 1, 100, "alpha"), &err_));
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m2", "c2", 1, 101, "alpha"), &err_));
-  // m3 与 m1 同频道（c1）但 msg_type=2：类型过滤的判别样本。
+  // m3 is in the same channel as m1 (c1) but has msg_type=2: the discriminating sample for type filtering.
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m3", "c1", 1, 102, "alpha", 2), &err_));
 
   MessageSearchIndex::Query q;
@@ -123,7 +125,7 @@ TEST_F(SearchIndexTest, ChannelScopeAndTypeFilter) {
   q.limit = 10;
   auto r = index_.Search(q, &err_);
   ASSERT_EQ(r.hits.size(), 2u);
-  EXPECT_EQ(r.hits[0].message_id, "m3");  // timestamp 降序
+  EXPECT_EQ(r.hits[0].message_id, "m3");  // descending timestamp
   EXPECT_EQ(r.hits[1].message_id, "m1");
 
   MessageSearchIndex::Query typed;
@@ -145,8 +147,8 @@ TEST_F(SearchIndexTest, CursorPaginationAndHasMore) {
   q.keyword = "hit";
   q.limit = 2;
   auto page1 = index_.Search(q, &err_);
-  // has_more 置位时带回第 limit+1 条（边界样本）：翻页游标必须以它推进，
-  // 否则下一页与本页重叠。
+  // When has_more is set, the limit+1-th row (boundary sample) is included:
+  // the paging cursor must advance from it, otherwise the next page overlaps this one.
   ASSERT_EQ(page1.hits.size(), 3u);
   EXPECT_EQ(page1.hits[0].message_id, "m4");
   EXPECT_EQ(page1.hits[1].message_id, "m3");
@@ -159,13 +161,13 @@ TEST_F(SearchIndexTest, CursorPaginationAndHasMore) {
   page2q.before_timestamp = page1.hits.back().timestamp;
   page2q.before_message_id = page1.hits.back().message_id;
   const auto page2 = index_.Search(page2q, &err_);
-  // 余量不足 limit+1：hits 恰为余量（2 条），has_more=false。
+  // Remainder under limit+1: hits are exactly the remainder (2), has_more=false.
   ASSERT_EQ(page2.hits.size(), 2u);
   EXPECT_EQ(page2.hits[0].message_id, "m1");
   EXPECT_EQ(page2.hits[1].message_id, "m0");
   EXPECT_FALSE(page2.has_more);
 
-  // 扫尽页没有边界样本：hits 恰为余量。
+  // A fully consumed page has no boundary sample: hits are exactly the remainder.
   MessageSearchIndex::Query page3q;
   page3q.keyword = "hit";
   page3q.limit = 2;
@@ -179,8 +181,9 @@ TEST_F(SearchIndexTest, CursorPaginationAndHasMore) {
 
 TEST_F(SearchIndexTest, ReindexIsIdempotentOverwrite) {
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "old text"), &err_));
-  // 同 id 重投（tail 泵可能重复喂）：更新内容后旧词不再命中、新词命中，
-  // DocumentCount 不涨。
+  // A re-delivered same id (the tail pump may feed it twice): after updating
+  // the content the old word no longer matches and the new word does, and
+  // DocumentCount does not grow.
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "new text"), &err_));
   EXPECT_EQ(index_.DocumentCount(), 1);
 
@@ -201,7 +204,7 @@ TEST_F(SearchIndexTest, DeleteRemovesAndToleratesRepeat) {
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "gone"), &err_));
   EXPECT_EQ(index_.DocumentCount(), 1);
   ASSERT_TRUE(index_.DeleteMessage("m1", &err_));
-  // 自愈路径允许重复删除：不存在时静默成功。
+  // The self-healing path allows repeated deletes: silently succeeds when absent.
   ASSERT_TRUE(index_.DeleteMessage("m1", &err_));
   EXPECT_EQ(index_.DocumentCount(), 0);
 
@@ -212,7 +215,7 @@ TEST_F(SearchIndexTest, DeleteRemovesAndToleratesRepeat) {
 }
 
 TEST_F(SearchIndexTest, OversizedContentSkipsWithoutBreakingTail) {
-  // >4MiB 正文不入索引但按成功处理（tail 泵不该被一条病态行卡死）。
+  // A >4MiB body is not indexed but is treated as success (the tail pump must not be wedged by one malformed row).
   MessageSearchIndex::Input big = MakeInput("big", "c", 1, 1, "");
   big.content.assign(4 * 1024 * 1024 + 1, 'x');
   EXPECT_TRUE(index_.IndexMessage(big, &err_));
@@ -258,8 +261,9 @@ TEST(SearchIndexOpenFailure, DirectoryPathFailsOpen) {
 }
 
 TEST(SearchIndexOpenFailure, CorruptDatabaseFailsOpen) {
-  // 非 SQLite 垃圾字节：open 惰性成功，schema 语句在 prepare/step 时报
-  // "file is not a database"——Open 的失败路径与 Stmt::Run 的错误分支。
+  // Non-SQLite garbage bytes: open succeeds lazily and the schema statement
+  // reports "file is not a database" at prepare/step — covering Open's failure
+  // path and Stmt::Run's error branch.
   const std::string path = TmpIndexPath("corrupt");
   {
     std::FILE* f = std::fopen(path.c_str(), "wb");
@@ -278,13 +282,16 @@ TEST(SearchIndexOpenFailure, CorruptDatabaseFailsOpen) {
   std::remove((path + "-shm").c_str());
 }
 
-// ---- 外部篡改防线（第二连接改 schema / 删 shadow 表）：库文件不是只有本
-// 进程会碰，语句族在每个 prepare/step 失败臂上的行为都必须是「报错并回滚，
-// 不留半条文档」。 ----
+// ---- External tampering defense (a second connection changes the schema /
+// drops shadow tables): the DB file is not touched only by this process, so
+// every prepare/step failure arm of the statement family must "report the
+// error and roll back, leaving no half-written document". ----
 
 TEST_F(SearchIndexTest, IndexMessageStepFailureRollsBack) {
-  // 有种子：连接内 schema 缓存是旧的，del 语句 prepare 过、step 期才撞上
-  // 真实缺表——错误从 Run 带 out，事务回滚，映射表不留半条新文档。
+  // With a seed: the in-connection schema cache is stale, so the del statement
+  // prepares and only hits the truly missing table at step — the error comes
+  // out of Run, the transaction rolls back, and no half-written new document
+  // remains in the map table.
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "seed"), &err_));
   RawExec("DROP TABLE message_fts");
   std::string tamper_err;
@@ -296,7 +303,7 @@ TEST_F(SearchIndexTest, IndexMessageStepFailureRollsBack) {
 TEST_F(SearchIndexTest, IndexMessageFailsWhenFtsLosesColumns) {
   RawExec("DROP TABLE message_fts");
   RawExec("CREATE VIRTUAL TABLE message_fts USING fts5(content)");
-  // del 阶段只按 rowid 删（新表照样成立），INSERT 命名的镜像列已不存在。
+  // The del stage deletes by rowid alone (still valid on the new table), but the mirrored columns named by INSERT no longer exist.
   std::string tamper_err;
   EXPECT_FALSE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "x"), &tamper_err));
   EXPECT_NE(tamper_err.find("sqlite prepare insert fts"), std::string::npos) << tamper_err;
@@ -305,11 +312,11 @@ TEST_F(SearchIndexTest, IndexMessageFailsWhenFtsLosesColumns) {
 TEST_F(SearchIndexTest, IndexMessageFailsWhenMapLosesColumn) {
   RawExec("DROP TABLE message_map");
   RawExec("CREATE TABLE message_map(message_id TEXT PRIMARY KEY)");
-  // del_map 按 PK 删照常编译，ins_map 命名的 fts_row 列已不存在。
+  // del_map still compiles as a delete by PK, but the fts_row column named by ins_map no longer exists.
   std::string tamper_err;
   EXPECT_FALSE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "x"), &tamper_err));
-  // 连接内 schema 缓存在 del 阶段仍旧表：ins_map prepare 过、step 期撞
-  // 「no such column: fts_row」。
+  // The in-connection schema cache still holds the old table at the del stage:
+  // ins_map prepares and only hits "no such column: fts_row" at step.
   EXPECT_NE(tamper_err.find("sqlite step"), std::string::npos) << tamper_err;
   EXPECT_NE(tamper_err.find("no such column"), std::string::npos) << tamper_err;
 }
@@ -318,7 +325,7 @@ TEST_F(SearchIndexTest, IndexMessageFailsOnMapConstraint) {
   RawExec("DROP TABLE message_map");
   RawExec("CREATE TABLE message_map(message_id TEXT PRIMARY KEY,"
           " fts_row INTEGER NOT NULL, extra TEXT NOT NULL)");
-  // 语句全部可编译，ins_map 在 step 期撞 NOT NULL 约束（Stmt::Run 错误臂）。
+  // All statements compile; ins_map hits the NOT NULL constraint at step (Stmt::Run error arm).
   std::string tamper_err;
   EXPECT_FALSE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "x"), &tamper_err));
   EXPECT_NE(tamper_err.find("sqlite step"), std::string::npos) << tamper_err;
@@ -327,17 +334,19 @@ TEST_F(SearchIndexTest, IndexMessageFailsOnMapConstraint) {
 TEST_F(SearchIndexTest, IndexMessageFailsWhenFtsDataShadowDropped) {
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "seed"), &err_));
   RawExec("DROP TABLE message_fts_data");
-  // del 语句可编译，step 期 FTS5 影子数据缺失报 malformed。
+  // The del statement compiles; at step the missing FTS5 shadow data reports malformed.
   std::string tamper_err;
   EXPECT_FALSE(index_.IndexMessage(MakeInput("m2", "c", 1, 101, "x"), &tamper_err));
   EXPECT_NE(tamper_err.find("sqlite step"), std::string::npos) << tamper_err;
 }
 
 TEST_F(SearchIndexTest, IndexMessageFailsWhenFtsInsertSteps) {
-  // ins_fts 的 step 期失败臂：把 message_fts 换成列齐备但带 CHECK 约束的
-  // 普通表（INSERT 的命名列全部存在，prepare 必过），bs=101 撞 CHECK——
-  // 与 ins_map 的 NOT NULL 注入（IndexMessageFailsOnMapConstraint）同款。
-  // 有种子：del 按 rowid 走通，错误落在 ins_fts.step，事务回滚不留半条。
+  // The step-failure arm of ins_fts: replace message_fts with an ordinary table
+  // that has all the columns but a CHECK constraint (all INSERT-named columns
+  // exist, so prepare passes) and bs=101 hits the CHECK — the same pattern as
+  // the NOT NULL injection for ins_map (IndexMessageFailsOnMapConstraint).
+  // With a seed: del by rowid succeeds, the error lands in ins_fts.step, and
+  // the transaction rolls back without leaving a half-written row.
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "seed"), &err_));
   RawExec("DROP TABLE message_fts");
   RawExec("CREATE TABLE message_fts(content TEXT, message_id TEXT,"
@@ -350,8 +359,9 @@ TEST_F(SearchIndexTest, IndexMessageFailsWhenFtsInsertSteps) {
 }
 
 TEST_F(SearchIndexTest, DeleteMessageFailsWhenMapDropped) {
-  // del_fts 的子查询引用 message_map；连接内 schema 缓存使错误落在 step
-  // 期（linked sqlite 的实测行为），删除按失败关闭返回。
+  // del_fts's subquery references message_map; the in-connection schema cache
+  // makes the error land at step (the observed behavior of linked sqlite), and
+  // the delete fails closed.
   RawExec("DROP TABLE message_map");
   std::string tamper_err;
   EXPECT_FALSE(index_.DeleteMessage("m1", &tamper_err));
@@ -372,8 +382,9 @@ TEST_F(SearchIndexTest, SearchFailsOnTamperedFts) {
 }
 
 TEST_F(SearchIndexTest, SearchFailsWhenFtsDropped) {
-  // 虚表本体被删：检索在 step 期报 no such table（连接内 schema 缓存行为），
-  // 结果清空 + 报错，不半答。
+  // The virtual table itself is dropped: retrieval reports no such table at
+  // step (in-connection schema cache behavior), so the result is cleared with
+  // an error rather than a partial answer.
   RawExec("DROP TABLE message_fts");
   MessageSearchIndex::Query q;
   q.keyword = "needle";
@@ -386,9 +397,10 @@ TEST_F(SearchIndexTest, SearchFailsWhenFtsDropped) {
 }
 
 TEST_F(SearchIndexTest, SearchFailsWhenFtsLosesColumns) {
-  // 虚表重建只留 content：镜像列在检索的 step 期才解析（连接内 schema 缓
-  // 存下的实测行为——与 INSERT 的 prepare 期列解析不同），报 no such
-  // column，结果清空 + 报错，不半答。
+  // The virtual table is rebuilt with only content left: the mirrored columns
+  // resolve at the search's step stage (the observed in-connection schema
+  // cache behavior — unlike INSERT's prepare-stage column parsing), reporting
+  // no such column with the result cleared plus an error, never a partial answer.
   RawExec("DROP TABLE message_fts");
   RawExec("CREATE VIRTUAL TABLE message_fts USING fts5(content)");
   MessageSearchIndex::Query q;
@@ -404,7 +416,7 @@ TEST_F(SearchIndexTest, SearchFailsWhenFtsLosesColumns) {
 TEST_F(SearchIndexTest, DocumentCountFailsSoftWhenMapDropped) {
   ASSERT_TRUE(index_.IndexMessage(MakeInput("m1", "c", 1, 100, "seed"), &err_));
   RawExec("DROP TABLE message_map");
-  // 统计语句编译失败按 0 处理（stats 日志用途，不抛错）。
+  // A compile failure of the stats statement is treated as 0 (used for stats logging, no throw).
   EXPECT_EQ(index_.DocumentCount(), 0);
 }
 

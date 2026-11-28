@@ -122,8 +122,10 @@ std::vector<std::shared_ptr<chirp::network::Session>> HealthyLocalSessions(
 // ack capability. Track is idempotent per delivery subject (delivery_id, or
 // message_id for the first/live delivery), so one capable device is enough;
 // the ack may arrive over a different one. Returns whether the delivery is
-// now held for an ack. slot 是超时回队要落的离线桶:在线扇出(任一端接受即
-// 送达的用户级语义)回 default 共享桶;登录补投的认领端记自己的 slot。
+// now held for an ack. slot is the offline bucket a timed-out requeue lands
+// in: online fanout (user-level semantics of "any endpoint accepting counts
+// as delivered") requeues to the default shared bucket; a login refill's
+// claiming endpoint records its own slot.
 bool TrackAckIfCapable(chirp::chat::DeliveryAckManager* acks,
                        const std::vector<std::shared_ptr<chirp::network::Session>>& sessions,
                        const std::string& message_id,
@@ -217,9 +219,11 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
   }
   msg.set_channel_id(channel_id);
 
-  // 消息引用（game_chat_features P1）：回复目标必须存在于同一会话——先查
-  // Redis 热层（同步写，刚发出的消息必可见），未命中再落 MySQL 冷层。悬空
-  // 引用拒绝，避免客户端渲染不出被引用消息的摘要。
+  // Message references (game_chat_features P1): the reply target must exist
+  // in the same conversation -- check the Redis hot tier first (synchronous
+  // writes make just-sent messages visible), then fall back to the MySQL
+  // cold tier. Reject a dangling reference so the client is not left unable
+  // to render a summary of the quoted message.
   if (!req.reply_to_message_id().empty() &&
       !store->HasMessage(channel_id, req.reply_to_message_id())) {
     chirp::chat::SendMessageResponse resp;
@@ -231,8 +235,10 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
   }
   msg.set_reply_to_message_id(req.reply_to_message_id());
 
-  // 坐标链接（P1 COORD_LINK）：metadata 与回复目标同层校验——解析不出或
-  // map_id 为空的坐标不落任何存储（basic 形态经 ValidateSendMessageRequest）。
+  // Coordinate link (P1 COORD_LINK): metadata is validated at the same
+  // layer as the reply target -- coordinates that fail to parse or have an
+  // empty map_id reach no storage (the basic form goes through
+  // ValidateSendMessageRequest).
   if (const chirp::common::ErrorCode coord_code = chirp::chat::ValidateCoordMetadata(req);
       coord_code != chirp::common::OK) {
     chirp::chat::SendMessageResponse resp;
@@ -242,8 +248,10 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
                                      seq, resp.SerializeAsString());
     return;
   }
-  // 成就分享（P1 ACHIEVEMENT）：与坐标/物品链接同层同口径——解析不出或
-  // achievement_id 为空的不落任何存储（basic 形态经 ValidateSendMessageRequest）。
+  // Achievement share (P1 ACHIEVEMENT): same layer and contract as the
+  // coordinate/item links -- entries that fail to parse or have an empty
+  // achievement_id reach no storage (the basic form goes through
+  // ValidateSendMessageRequest).
   if (const chirp::common::ErrorCode achievement_code = chirp::chat::ValidateAchievementMetadata(req);
       achievement_code != chirp::common::OK) {
     chirp::chat::SendMessageResponse resp;
@@ -253,8 +261,9 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
                                      seq, resp.SerializeAsString());
     return;
   }
-  // 物品链接（P0 ITEM_LINK）：与坐标链接同层同口径——解析不出或 item_id
-  // 为空的不落任何存储（basic 形态经 ValidateSendMessageRequest）。
+  // Item link (P0 ITEM_LINK): same layer and contract as the coordinate
+  // link -- entries that fail to parse or have an empty item_id reach no
+  // storage (the basic form goes through ValidateSendMessageRequest).
   if (const chirp::common::ErrorCode item_code = chirp::chat::ValidateItemMetadata(req);
       item_code != chirp::common::OK) {
     chirp::chat::SendMessageResponse resp;
@@ -264,8 +273,10 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
                                      seq, resp.SerializeAsString());
     return;
   }
-  // 交易状态（P1 TRADE_STATUS）：与坐标/物品/成就链接同层同口径——解析不出
-  // 或 trade_id 为空的不落任何存储（basic 形态经 ValidateSendMessageRequest）。
+  // Trade status (P1 TRADE_STATUS): same layer and contract as the
+  // coordinate/item/achievement links -- entries that fail to parse or have
+  // an empty trade_id reach no storage (the basic form goes through
+  // ValidateSendMessageRequest).
   if (const chirp::common::ErrorCode trade_code = chirp::chat::ValidateTradeMetadata(req);
       trade_code != chirp::common::OK) {
     chirp::chat::SendMessageResponse resp;
@@ -275,9 +286,10 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
                                      seq, resp.SerializeAsString());
     return;
   }
-  // 招募卡片（P1 GUILD_RECRUIT/PARTY_RECRUIT）：与交易/成就链接同层同口径——
-  // 解析不出或 guild_id/party_id 为空的不落任何存储（basic 形态经
-  // ValidateSendMessageRequest）。
+  // Recruit cards (P1 GUILD_RECRUIT/PARTY_RECRUIT): same layer and contract
+  // as the trade/achievement links -- entries that fail to parse or have an
+  // empty guild_id/party_id reach no storage (the basic form goes through
+  // ValidateSendMessageRequest).
   if (const chirp::common::ErrorCode recruit_code = chirp::chat::ValidateRecruitMetadata(req);
       recruit_code != chirp::common::OK) {
     chirp::chat::SendMessageResponse resp;
@@ -287,8 +299,9 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
                                      seq, resp.SerializeAsString());
     return;
   }
-  // 技能链接（P1 SKILL_LINK）：与招募卡片同层同口径——解析不出或 skill_id
-  // 为空的不落任何存储（basic 形态经 ValidateSendMessageRequest）。
+  // Skill link (P1 SKILL_LINK): same layer and contract as the recruit
+  // cards -- entries that fail to parse or have an empty skill_id reach no
+  // storage (the basic form goes through ValidateSendMessageRequest).
   if (const chirp::common::ErrorCode skill_code = chirp::chat::ValidateSkillMetadata(req);
       skill_code != chirp::common::OK) {
     chirp::chat::SendMessageResponse resp;
@@ -300,10 +313,14 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
   }
   msg.set_metadata(req.metadata());
 
-  // 群频道成员门（web e2e 权限回码契约，与 basic 群分支同语义）：频道命中
-  // 群台账而发送者不在名册，回 AUTH_FAILED、不落任何存储。台账外频道
-  // （Redis 扇出路径）不经此门——分布式形态承接游戏平面自管频道的扇出，
-  // 不能一刀切。放在禁言门之前：禁言门只看成员，非成员在此先拦。
+  // Group-channel membership gate (web e2e permission-code contract, same
+  // semantics as the basic group branch): when the channel hits the group
+  // ledger and the sender is not on the roster, answer AUTH_FAILED and store
+  // nothing. Channels outside the ledger (the Redis fanout path) skip this
+  // gate -- the distributed form takes over the game plane's self-managed
+  // channel fanout, so a blanket rule is wrong. Placed before the mute gate:
+  // the mute gate only looks at membership, so non-members are stopped here
+  // first.
   if (group_handlers != nullptr && req.channel_type() != chirp::chat::PRIVATE &&
       group_handlers->HasGroup(channel_id) &&
       !group_handlers->IsMember(channel_id, req.sender_id())) {
@@ -315,10 +332,12 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
     return;
   }
 
-  // 群管理员禁言（game_chat_features P1，与 basic 同一门）：群频道发送前查
-  // GroupManager 台账，禁言中的成员回 MUTED、消息不进 Redis/MySQL 任何一层。
-  // 判定与投递侧群扇出同构（非 PRIVATE 且 channel_id 命中台账）——台账外
-  // 频道（Redis 扇出路径）与群外成员不走此门。
+  // Group-admin mute (game_chat_features P1, the same gate as basic): before
+  // a group-channel send, check the GroupManager ledger; a muted member gets
+  // MUTED and the message enters neither Redis nor MySQL. The predicate
+  // mirrors the delivery-side group fanout (non-PRIVATE and channel_id
+  // present in the ledger) -- channels outside the ledger (the Redis fanout
+  // path) and non-members skip this gate.
   if (group_handlers != nullptr && req.channel_type() != chirp::chat::PRIVATE &&
       group_handlers->IsMember(channel_id, req.sender_id()) &&
       group_handlers->IsMuted(channel_id, req.sender_id(),
@@ -331,10 +350,12 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
     return;
   }
 
-  // 防骚扰私聊门（game_chat_features P2，2255-2258，与 basic 同一门）：接收方
-  // 开启私聊限制时，陌生人（非好友且无共同群）的私聊被拒 DM_RESTRICTED，
-  // 消息不进 Redis/MySQL 任何一层。本人会话与 NPC 接收方不设限；黑名单在
-  // 投递侧（语义更强，静默丢弃），两者可叠加。
+  // Anti-harassment DM gate (game_chat_features P2, 2255-2258, the same gate
+  // as basic): when the receiver has DM restrictions enabled, strangers
+  // (not friends and no shared group) get DM_RESTRICTED and the message
+  // enters neither Redis nor MySQL. Self-sessions and NPC receivers are
+  // exempt; the blocklist lives on the delivery side (stronger semantics,
+  // silently drops), so both can stack.
   if (req.channel_type() == chirp::chat::PRIVATE &&
       req.sender_id() != req.receiver_id() &&
       !chirp::chat::npc::IsNpcReceiver(npc_prefix, req.receiver_id()) &&
@@ -356,10 +377,10 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
   chirp::chat::MessageData msg_data = ToMessageData(msg);
 
   // Store asynchronously for better performance. The RESP has already been
-  // sent as 受理 (OK) by the time this callback fires; retries happened inside
-  // the store, so a failure here means the message is accepted-but-not-
-  // persisted (hot tier + counter are what remain of it) — Error, not Warn
-  // (评审 P1-3).
+  // sent as accepted (OK) by the time this callback fires; retries happened
+  // inside the store, so a failure here means the message is
+  // accepted-but-not-persisted (hot tier + counter are what remain of it) --
+  // Error, not Warn (review P1-3).
   store->StoreMessageAsync(msg_data, [msg](bool success) {
     if (!success) {
       Logger::Instance().Error("Send " + msg.message_id() +
@@ -374,15 +395,18 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
   resp.set_server_timestamp(msg.timestamp());
   chirp::chat::runtime::SendPacket(sender_session, chirp::gateway::SEND_MESSAGE_RESP, seq, resp.SerializeAsString());
 
-  // 撤回/编辑台账（game_chat_features P0）：DELETE_MESSAGE 请求只带
-  // message_id，频道要从 TrackMessage 的台账反查；RegisterMessage 记下发送者
-  // 与内容，「非发送者」判定和撤回窗口起点都靠它。与 basic 的 accept 同一时机。
+  // Recall/edit ledger (game_chat_features P0): a DELETE_MESSAGE request
+  // carries only message_id, so the channel is looked up from TrackMessage's
+  // ledger; RegisterMessage records the sender and content, which both the
+  // "not the sender" check and the start of the recall window rely on. Same
+  // timing as basic's accept.
   if (edit_handlers != nullptr) {
     edit_handlers->TrackMessage(msg.message_id(), msg.channel_type(), channel_id);
     edit_handlers->RegisterMessage(msg.message_id(), msg.sender_id(), msg.content());
   }
-  // 表情回应与撤回同款：ADD/REMOVE_REACTION 请求只带 message_id，频道要从
-  // 发送时的登记反查。与 basic 的 TrackMessage 同一时机（接受之后）。
+  // Reactions work like recalls: ADD/REMOVE_REACTION requests carry only
+  // message_id, so the channel is looked up from the registration made at
+  // send time. Same timing as basic's TrackMessage (after acceptance).
   if (reaction_handlers != nullptr) {
     reaction_handlers->TrackMessage(msg.message_id(), msg.channel_type(), channel_id);
   }
@@ -421,8 +445,10 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
     const std::string msg_bytes = msg.SerializeAsString();
     const int64_t receivers = router->SendChatMessageCount(req.receiver_id(), msg_bytes,
       [&](const std::string& user_id) -> bool {
-        // 黑名单：接收方拉黑了发送方时消息整体消失——报告"已投递"阻止调用
-        // 方入离线队列，实际两端都不送（不暴露拉黑态）。
+        // Blocklist: when the receiver blocked the sender, the message
+        // vanishes entirely -- reporting "delivered" stops the caller from
+        // enqueueing it offline while nothing is actually delivered to
+        // either end (the block state is not exposed).
         if (delivery_prefs->IsUserBlocked(user_id, msg.sender_id())) {
           return true;
         }
@@ -451,15 +477,16 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
     // Nobody received it live (offline here, or on another instance with no
     // Redis pub/sub): enqueue an offline copy. AddOfflineMessage falls back
     // to an in-memory queue when Redis is unavailable, so single-node
-    // deployments without Redis still refill on login. 入队臂:无任何在线端,
-    // 目标端未知 → default 共享桶(任何端登录先到先得)。
+    // deployments without Redis still refill on login. Enqueue arm: with no
+    // online endpoint at all the target is unknown -> the default shared
+    // bucket (first login from any endpoint claims it).
     if (receivers <= 0) {
       store->AddOfflineMessage(req.receiver_id(), chirp::chat::kDefaultOfflineSlot,
                                msg_data.SerializeAsString());
       Logger::Instance().Info("Message stored offline for " + req.receiver_id());
     }
 
-    // Friend-DM relay into the game plane (游戏在线状态): the recipient's
+    // Friend-DM relay into the game plane (game online status): the recipient's
     // bindings are the in-game assertion, and the per-player switch (default
     // on) gates the relay together with the friend-facing status. Strictly
     // best-effort — the sender above already got OK, so a missing spoke is a
@@ -478,10 +505,13 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
           });
     }
   } else {
-    // 群组会话（GroupManager 台账内的频道，桌面侧 GUILD 型 channel_id=群 id）
-    // 按成员名单扇出：在线成员直达 CHAT_MESSAGE_NOTIFY，离线成员入离线队列
-    // 补投（与 basic 的群发契约一致）。台账外的频道（world/team 等游戏平面
-    // 频道没有群台账）保持既有 Redis 扇出路径，行为不变。
+    // Group conversations (channels inside the GroupManager ledger, the
+    // desktop-side GUILD type with channel_id = group id) fan out by member
+    // roster: online members get CHAT_MESSAGE_NOTIFY directly, offline
+    // members get a queued offline refill (same group-send contract as
+    // basic). Channels outside the ledger (game-plane channels such as
+    // world/team with no group ledger) keep the existing Redis fanout path,
+    // behavior unchanged.
     if (group_handlers != nullptr &&
         group_handlers->IsMember(channel_id, msg.sender_id())) {
       for (const auto& member_id :
@@ -532,8 +562,9 @@ EnhancedRecallRuntime MakeEnhancedRecallRuntime(
       [groups](chirp::chat::ChannelType channel_type, const std::string& channel_id,
                const std::string& exclude_user_id) -> std::vector<std::string> {
     if (channel_type != chirp::chat::PRIVATE) {
-      // 群频道（桌面侧 GUILD 型 channel_id=群 id）：有群台账时按成员名单
-      // 广播；台账外频道（游戏平面）返回空。
+      // Group channels (desktop-side GUILD type with channel_id = group id):
+      // broadcast by member roster when a group ledger exists; channels
+      // outside the ledger (the game plane) return empty.
       std::vector<std::string> out;
       if (groups != nullptr) {
         for (const auto& member : groups->GetMembers(channel_id)) {
@@ -575,9 +606,11 @@ EnhancedRecallRuntime MakeEnhancedRecallRuntime(
   return rt;
 }
 
-/// @brief DELETE_MESSAGE 的 enhanced 分发体：以注册表里的认证身份跑
-/// MessageEditHandlers（撤回回码语义与 basic 完全一致），并把响应帧回给请求者。
-/// 解析失败由 DispatchDistributedPacket 按 INVALID_PARAM 拒绝，不进到这里。
+/// @brief The enhanced dispatch body of DELETE_MESSAGE: runs
+/// MessageEditHandlers under the registry's authenticated identity (recall
+/// result-code semantics exactly like basic) and sends the response frame
+/// back to the requester. Parse failures are rejected by
+/// DispatchDistributedPacket with INVALID_PARAM and never reach here.
 void HandleDeleteMessage(const chirp::chat::DeleteMessageRequest& req,
                          const std::shared_ptr<chirp::network::Session>& session,
                          const std::shared_ptr<DistributedChatState>& state,
@@ -588,13 +621,18 @@ void HandleDeleteMessage(const chirp::chat::DeleteMessageRequest& req,
                                    resp.SerializeAsString());
 }
 
-/// @brief 群组/输入中/表情/未读/编辑客户端面 opcode 的 enhanced 分发体（TODO
-/// 2026-10-02 更正注补齐项：这批此前只在 basic 分发表，enhanced 侧请求静默
-/// 悬死）。DispatchDistributedPacket 是槽位制，这批不进槽位，与 MARK_READ/
-/// WORD_FILTER_FETCH 同一拦截位就地解析+处理+回帧；逐 case 的回码契约与
-/// basic 分发表一致（解析失败 INVALID_PARAM，typing notify 族无回帧）。
-/// 认证身份取 registry 绑定（与槽位 handler 同源），组内成员/权限判定都在
-/// 共享 handlers 单元里。返回 true 表示帧已消费。
+/// @brief The enhanced dispatch body for the client-plane opcodes of
+/// group/typing/reaction/unread/edit (the TODO 2026-10-02 correction-note
+/// backfill items: this batch previously lived only in the basic dispatch
+/// table, leaving enhanced-side requests silently hanging). The
+/// DispatchDistributedPacket is slot-based; this batch takes no slot and is
+/// parsed+handled+replied in place at the same interception point as
+/// MARK_READ/WORD_FILTER_FETCH; the per-case result-code contract matches
+/// the basic dispatch table (parse failure -> INVALID_PARAM, the typing
+/// notify family has no reply frame). The authenticated identity comes from
+/// the registry binding (same source as the slot handlers), and all
+/// in-group membership/permission decisions live in the shared handlers
+/// units. Returning true means the frame was consumed.
 bool DispatchClientFeaturePacket(
     const chirp::gateway::Packet& pkt,
     const std::shared_ptr<chirp::network::Session>& session,
@@ -727,8 +765,10 @@ bool DispatchClientFeaturePacket(
       break;
     }
     case chirp::gateway::SET_DM_RESTRICTION_REQ: {
-      // 防骚扰开关（game_chat_features P2，2255）：本人设置，回显生效后的
-      // 状态；delivery_prefs 为空按未装配拒绝（同 report_handlers 先例）。
+      // Anti-harassment switch (game_chat_features P2, 2255): set by the
+      // user themselves; the effective state is echoed back. A null
+      // delivery_prefs is treated as not-installed and rejected (same
+      // precedent as report_handlers).
       chirp::chat::SetDmRestrictionRequest req;
       chirp::chat::SetDmRestrictionResponse resp;
       if (delivery_prefs == nullptr) {
@@ -759,8 +799,10 @@ bool DispatchClientFeaturePacket(
       break;
     }
     case chirp::gateway::REPORT_MESSAGE_REQ: {
-      // 举报（game_chat_features P1）：存在性校验借撤回管道的编辑台账，与
-      // basic 分发表同一套回码契约。report_handlers 为空时按未装配拒绝。
+      // Reporting (game_chat_features P1): the existence check borrows the
+      // recall pipeline's edit ledger, with the same result-code contract as
+      // the basic dispatch table. A null report_handlers is treated as
+      // not-installed and rejected.
       chirp::chat::ReportMessageRequest req;
       chirp::chat::ReportMessageResponse resp;
       if (report_handlers == nullptr) {
@@ -787,7 +829,8 @@ bool DispatchClientFeaturePacket(
       break;
     }
     case chirp::gateway::TYPING_INDICATOR_NOTIFY: {
-      // notify 族：无回帧，解析失败仅告警（basic 同契约）。
+      // The notify family: no reply frame; parse failures only log a
+      // warning (same contract as basic).
       chirp::chat::TypingIndicator req;
       if (!req.ParseFromArray(pkt.body().data(), static_cast<int>(pkt.body().size()))) {
         Logger::Instance().Warn("failed to parse TypingIndicator body");
@@ -943,7 +986,8 @@ void HandleLogin(const chirp::auth::LoginRequest& req,
     resp.set_kick_previous(true);
     resp.mutable_kick()->set_reason(chirp::network::LoginKickReason(req.platform()));
 
-    // 多端在线（P0）：同 (user, platform) 重登录 displaces the previous
+    // Multi-device online (P0): a re-login on the same (user, platform)
+    // displaces the previous
     // session, which gets a KICK_NOTIFY instead of silently rotting; another
     // platform of the same user keeps its session. The initial online-device
     // listing (self excluded) rides in the response, and the user's other
@@ -980,8 +1024,9 @@ void HandleLogin(const chirp::auth::LoginRequest& req,
       if (!msg.ParseFromArray(msg_data.data(), static_cast<int>(msg_data.size()))) {
         return;
       }
-      // 黑名单：本实例用户拉黑了发送方，跨实例投递到此为止（静默丢弃，
-      // 不暴露拉黑态）。
+      // Blocklist: a user on this instance blocked the sender, so the
+      // cross-instance delivery stops here (silent drop, the block state is
+      // not exposed).
       if (delivery_prefs->IsUserBlocked(user_id, msg.sender_id())) {
         return;
       }
@@ -991,7 +1036,7 @@ void HandleLogin(const chirp::auth::LoginRequest& req,
       }
       // Cross-instance deliveries are tracked like local ones - this
       // instance owns the receiving sessions, so the ack comes back here.
-      // 在线首投 → 回队回 default 共享桶。
+      // First live delivery -> a requeue returns to the default shared bucket.
       TrackAckIfCapable(acks, healthy, msg.message_id(), msg.delivery_id(),
                         user_id, chirp::chat::kDefaultOfflineSlot, msg_data);
       for (const auto& recv : healthy) {
@@ -1011,8 +1056,10 @@ void HandleLogin(const chirp::auth::LoginRequest& req,
   // basic build): a refill notify sent first would be swallowed by clients
   // that read exactly one frame as "the login response".
   if (!user_id.empty()) {
-    // 补投臂(per-device 拆分):弹本端桶 ∪ default 共享桶;Track 记认领端
-    // slot——超时回队回本端桶,重投不被其他端的登录截走。
+    // Refill arm (per-device split): pop this endpoint's bucket union the
+    // default shared bucket; Track records the claiming endpoint's slot --
+    // a timed-out requeue returns to this endpoint's bucket and redelivery
+    // is not intercepted by another endpoint's login.
     const std::string refill_slot = chirp::network::NormalizePlatformId(req.platform());
     auto offline_msgs = store->PopOfflineMessages(user_id, refill_slot);
     Logger::Instance().Info("Delivering " + std::to_string(offline_msgs.size()) +
@@ -1102,8 +1149,9 @@ void HandleGetHistory(const chirp::chat::GetHistoryRequest& req,
     msg->set_metadata(msg_data.metadata);
   }
 
-  // 消息压缩（game_chat_features P2）：登录声明 supports_gzip 的会话收
-  // gzip 形态，其余保持明文 repeated 字段不变。
+  // Message compression (game_chat_features P2): sessions that declared
+  // supports_gzip at login receive the gzip form; all others keep the
+  // plaintext repeated fields unchanged.
   chirp::chat::CompressHistoryResponse(&resp, supports_gzip);
   chirp::chat::runtime::SendPacket(session, chirp::gateway::GET_HISTORY_RESP, seq, resp.SerializeAsString());
 }

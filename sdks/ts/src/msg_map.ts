@@ -71,10 +71,13 @@ export const SEND_MESSAGE = defineSpec(
   Chat.SendMessageResponse,
 );
 /**
- * 消息压缩消费面（game_chat_features P2 消息压缩）：声明 supports_gzip 的会话
- * 收到 messages_gzip（gzip 容器 RFC 1952），载荷是只带 messages 清单的同型
- * GetHistoryResponse。这里解压取清单并清掉压缩字段，调用方只见明文形态；容器
- * 损坏或超限时报 GzipError 让上层看到失败，不静默丢历史。
+ * Message-compression consumption surface (game_chat_features P2 message
+ * compression): a session that declared supports_gzip receives messages_gzip
+ * (a gzip container, RFC 1952) whose payload is a same-shape GetHistoryResponse
+ * carrying only the messages list. This layer decompresses, extracts the list and
+ * clears the compressed field so callers see only the plain shape; a corrupt or
+ * oversized container raises GzipError so the upper layer sees the failure
+ * instead of silently dropping history.
  */
 export const GET_HISTORY: MessageSpec<Chat.GetHistoryRequest, Chat.GetHistoryResponse> = {
   reqMsgId: MsgID.GET_HISTORY_REQ,
@@ -233,9 +236,9 @@ export const GET_PRESENCE = defineSpec(
   Social.GetPresenceResponse,
 );
 
-// 好友上线通知偏好(3025-3028):按用户存、缺省全开。SET 必须带 prefs 子消息
-// (服务端对缺失子消息回 INVALID_PARAM,不静默当成"关")。3029 FRIEND_ONLINE_NOTIFY
-// 是服务器单向推送,无 REQ/RESP 配对,走 conn.onNotify。
+// Friend-online notification preferences (3025-3028): stored per user, all on by default. SET must carry the prefs sub-message
+// (the server returns INVALID_PARAM for a missing sub-message rather than silently treating it as "off"). 3029 FRIEND_ONLINE_NOTIFY
+// is a server-initiated push with no REQ/RESP pair and goes through conn.onNotify.
 export const SET_NOTIFY_PREFS = defineSpec(
   MsgID.SET_NOTIFY_PREFS_REQ,
   MsgID.SET_NOTIFY_PREFS_RESP,
@@ -335,7 +338,7 @@ export const GET_USER_DEVICES = defineSpec(
   Notification.GetUserDevicesResponse,
 );
 
-// Game presence (游戏在线状态, app_gateway self-service like the WP-8 block):
+// Game presence (app_gateway self-service like the WP-8 block):
 // the per-player switch for the friend-facing "in game X" status and the
 // friend-DM relay into the game plane. Binding opts in by default (the
 // switch reads true when never set); the server pins player_id.
@@ -399,8 +402,8 @@ export const SET_DEAFEN = defineSpec(
   Voice.SetDeafenResponse,
 );
 
-// 词库下发（2245-2246，docs/design-notes/word_filter.md「词库下发协议」）。
-// 2247 UPDATE_NOTIFY 是服务器单向推送，无 REQ/RESP 配对，走 conn.onNotify。
+// Lexicon distribution (2245-2246, docs/design-notes/word_filter.md "lexicon distribution protocol").
+// 2247 UPDATE_NOTIFY is a server-initiated push with no REQ/RESP pair and goes through conn.onNotify.
 export const WORD_FILTER_FETCH = defineSpec(
   MsgID.WORD_FILTER_FETCH_REQ,
   MsgID.WORD_FILTER_FETCH_RESP,
@@ -408,7 +411,7 @@ export const WORD_FILTER_FETCH = defineSpec(
   Chat.WordFilterFetchResponse,
 );
 
-// 消息搜索(SEARCH_MESSAGE_REQ/RESP 2248/2249):keyword 必填,其余可选。
+// Message search (SEARCH_MESSAGE_REQ/RESP 2248/2249): keyword is required, the rest optional.
 export const SEARCH_MESSAGE = defineSpec(
   MsgID.SEARCH_MESSAGE_REQ,
   MsgID.SEARCH_MESSAGE_RESP,
@@ -416,8 +419,8 @@ export const SEARCH_MESSAGE = defineSpec(
   Chat.SearchMessageResponse,
 );
 
-// 设置群昵称(SET_MEMBER_ALIAS_REQ/RESP 2122/2123):operator 设置 target
-// 在 group 内的显示别名。alias 空串 = 清除。
+// Set group nickname (SET_MEMBER_ALIAS_REQ/RESP 2122/2123): operator sets target's
+// display alias within group. An empty alias clears it.
 export const SET_MEMBER_ALIAS = defineSpec(
   MsgID.SET_MEMBER_ALIAS_REQ,
   MsgID.SET_MEMBER_ALIAS_RESP,
@@ -425,8 +428,8 @@ export const SET_MEMBER_ALIAS = defineSpec(
   Chat.SetMemberAliasResponse,
 );
 
-// 群管理员禁言(SET_GROUP_MUTE_REQ/RESP 2250/2251):MODERATOR+ 禁言/解禁
-// target。duration_sec=0 解禁,上限 30 天;2252 全群通知禁言态变更。
+// Group moderator mute (SET_GROUP_MUTE_REQ/RESP 2250/2251): MODERATOR+ mutes/unmutes
+// target. duration_sec=0 unmutes, cap 30 days; 2252 notifies the whole group of mute-state changes.
 export const SET_GROUP_MUTE = defineSpec(
   MsgID.SET_GROUP_MUTE_REQ,
   MsgID.SET_GROUP_MUTE_RESP,
@@ -434,8 +437,8 @@ export const SET_GROUP_MUTE = defineSpec(
   Chat.SetGroupMuteResponse,
 );
 
-// 举报(REPORT_MESSAGE_REQ/RESP 2253/2254):按 (message_id, reporter_id)
-// 去重幂等,重复举报不重复计数,响应回显 reportCount。理由上限 500 码点。
+// Report message (REPORT_MESSAGE_REQ/RESP 2253/2254): idempotent dedup by (message_id, reporter_id);
+// duplicate reports don't increment the count, and the response echoes reportCount. Reason capped at 500 code points.
 export const REPORT_MESSAGE = defineSpec(
   MsgID.REPORT_MESSAGE_REQ,
   MsgID.REPORT_MESSAGE_RESP,
@@ -443,8 +446,8 @@ export const REPORT_MESSAGE = defineSpec(
   Chat.ReportMessageResponse,
 );
 
-// 防骚扰私聊限制(SET/GET_DM_RESTRICTION 2255-2258):接收方开关,缺省关。
-// 开启后陌生人的私聊被拒 DM_RESTRICTED(消息不落任何存储)。
+// Anti-harassment DM restriction (SET/GET_DM_RESTRICTION 2255-2258): receiver-side switch, off by default.
+// When on, DMs from strangers are rejected with DM_RESTRICTED (the message is not persisted anywhere).
 export const SET_DM_RESTRICTION = defineSpec(
   MsgID.SET_DM_RESTRICTION_REQ,
   MsgID.SET_DM_RESTRICTION_RESP,

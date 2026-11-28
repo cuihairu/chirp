@@ -1,9 +1,11 @@
 import ChirpProtos
 import Foundation
 
-/// 群名单的客户端镜像(P4e,web conversation 的群侧元数据同位):服务端
-/// 权威——GET_USER_GROUPS 整表换入,notify 触发重拉;退群/被踢本地移除。
-/// 预览与未读不在这里(归 SessionIndex),这里只有面板与标题要用的元数据。
+/// Client mirror of the group roster (P4e, counterpart of the web
+/// conversation's group-side metadata): the server is authoritative —
+/// GET_USER_GROUPS swaps in the whole table, notify triggers a re-pull;
+/// leave/kick removes locally. Preview and unread are not here (they belong
+/// to SessionIndex); this holds only the metadata the panel and titles need.
 public final class GroupIndex {
     public struct Entry: Equatable {
         public let groupId: String
@@ -30,8 +32,9 @@ public final class GroupIndex {
 
     public init() {}
 
-    /// GET_USER_GROUPS 应答:整表换入(按 groupId 字典序;内容相同短路不换
-    /// 引用——FriendIndex.replaceFriends 同款)。
+    /// GET_USER_GROUPS response: swap in the whole table (lexicographic by
+    /// groupId; identical contents short-circuit without replacing the
+    /// reference — same as FriendIndex.replaceFriends).
     public func replace(_ entries: [Entry]) {
         var next: [String: Entry] = [:]
         for entry in entries where !entry.groupId.isEmpty {
@@ -43,14 +46,14 @@ public final class GroupIndex {
         byId = next
     }
 
-    /// 退群/被踢:本地移除该群。未知 id 无副作用。
+    /// Leave/kick: remove the group locally. An unknown id is a no-op.
     public func remove(groupId: String) {
         lock.lock()
         defer { lock.unlock() }
         byId.removeValue(forKey: groupId)
     }
 
-    // ---- 读面(壳层直读) ------------------------------------------------------
+    // ---- Read surface (read directly by the shell) -------------------------------
 
     public func entries() -> [Entry] {
         lock.lock()
@@ -64,7 +67,9 @@ public final class GroupIndex {
         return byId[groupId]
     }
 
-    /// 标题面:名单里有名字用名字,否则回落群 id(web 空 groupName 同款回落)。
+    /// Title surface: use the name if the roster has one, otherwise fall
+    /// back to the group id (same fallback as the web for an empty
+    /// groupName).
     public func name(groupId: String) -> String {
         guard let entry = entry(groupId: groupId), !entry.name.isEmpty else {
             return groupId
@@ -72,7 +77,7 @@ public final class GroupIndex {
         return entry.name
     }
 
-    /// 切号/登出:整体丢弃旧账号名单。
+    /// Account switch/logout: discard the whole old account's roster.
     public func reset() {
         lock.lock()
         defer { lock.unlock() }

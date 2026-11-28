@@ -33,7 +33,8 @@ void GroupExpirySweeper::Start() {
   Logger::Instance().Info("GroupExpirySweeper started (interval: " +
                           std::to_string(interval_ms_) + "ms)");
 
-  // 所有 timer 变更走 strand：Start() 在调用方线程，到期处理在 io context。
+  // Every timer change goes through the strand: Start() runs on the caller's
+  // thread, expiry handling on the io context.
   asio::post(strand_, [this] { ScheduleNextRun(); });
 }
 
@@ -43,7 +44,8 @@ void GroupExpirySweeper::Stop() {
   }
 
   running_.store(false);
-  // timer 变更走 strand：Stop() 在调用方线程，ScheduleNextRun() 在 io context。
+  // Timer changes go through the strand: Stop() runs on the caller's thread,
+  // ScheduleNextRun() on the io context.
   asio::post(strand_, [this] { timer_.cancel(); });
   Logger::Instance().Info("GroupExpirySweeper stopped");
 }
@@ -62,7 +64,8 @@ void GroupExpirySweeper::ScheduleNextRun() {
     return;
   }
 
-  // 只从 strand 调度（Start/到期尾），timer 不会撞并发 expires_after()/cancel()。
+  // Schedule only from the strand (Start / expiry tail), so the timer never
+  // sees concurrent expires_after()/cancel().
   timer_.expires_after(std::chrono::milliseconds(interval_ms_));
   timer_.async_wait(asio::bind_executor(strand_, [this](const std::error_code& ec) {
     if (ec || !running_.load()) {

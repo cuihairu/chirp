@@ -444,7 +444,7 @@ describe('ChatApi item link cards (P0 ITEM_LINK)', () => {
     expect(second.content).toBe('hi');
   });
 });
-/** 临时频道（P1 群 TTL）：建群带 ttl、名册下发过期时刻、名册外群修剪。 */
+/** Temp channel (P1 group TTL): createGroup carries the ttl, the roster delivers the expiry instant, groups missing from the roster are pruned. */
 describe('ChatApi temp channel ttl (P1 group TTL)', () => {
   const makeGroupHarness = () => {
     const conn = new FakeChatConnection();
@@ -509,13 +509,13 @@ describe('ChatApi temp channel ttl (P1 group TTL)', () => {
     await h.api.refreshGroups();
 
     const keys = h.conversations.get().conversations.map((c) => c.key);
-    // 名册外群（临时频道到点 / 退群）本地消失；私聊不参与名册修剪。
+    // Groups outside the roster (temp channel expired / left group) disappear locally; private chats are not subject to roster pruning.
     expect(keys).not.toContain('g:gone');
     expect(keys).toContain('p:user_a|user_x');
   });
 });
 
-/** 防骚扰私聊限制（P1，2255-2258）：拒收回码单独标注 + 开关读写。 */
+/** Anti-harassment DM restriction (P1, 2255-2258): rejection code gets its own marker + switch read/write. */
 describe('ChatApi dm restriction (P1)', () => {
   it('tags a DM_RESTRICTED rejection with its own failure reason', async () => {
     const h = makeHarness();
@@ -555,7 +555,7 @@ describe('ChatApi dm restriction (P1)', () => {
   });
 });
 
-/** 技能链接卡片（P1 SKILL_LINK）：metadata 通用管线进卡片，解析口径与服务端门一致。 */
+/** Skill link cards (P1 SKILL_LINK): metadata goes through the general pipeline into the card, parsing contract matches the server gate. */
 describe('ChatApi skill link cards (P1 SKILL_LINK)', () => {
   it('parses the skill card out of a SKILL_LINK notify metadata', async () => {
     const h = makeHarness();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GROUP_TTL_OPTIONS, groupExpiryLabel } from './Rail';
 
-/** 临时频道剩余时长文案：分/时/天三档，到点返回 null（名册修剪接手）。 */
+/** Remaining-time label for temporary channels: minutes/hours/days tiers, null on expiry (roster pruning takes over). */
 describe('groupExpiryLabel', () => {
   const now = 1_700_000_000_000;
 

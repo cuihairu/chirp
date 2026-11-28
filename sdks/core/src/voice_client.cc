@@ -12,9 +12,11 @@ namespace {
 
 using chirp::gateway::MsgID;
 
-// 通用请求的解包壳:ec 原样透传;RespT 解析失败按协议异常报 BadResponse。
-// 业务结果一律由调用方读 resp.code()(与 ChatClient 便捷 API 同约定)。
-// RespT 在参数表里推不出来,调用点必须显式给出。
+// Generic request unpacking wrapper: ec is passed through unchanged; a RespT
+// parse failure reports BadResponse as a protocol anomaly. Business results
+// are always read from resp.code() by the caller (same contract as the
+// ChatClient convenience APIs). RespT cannot be deduced from the parameter
+// list, so call sites must specify it explicitly.
 template <typename RespT, typename RespCb>
 void RequestAndParse(ChatClient& client, MsgID req_id, MsgID resp_id,
                      const std::string& body, RespCb cb) {
@@ -33,8 +35,9 @@ void RequestAndParse(ChatClient& client, MsgID req_id, MsgID resp_id,
                  });
 }
 
-// code-only 响应(SetMuteResponse/MicQueueResponse 等只回 code)适配成
-// VoiceOpCallback:业务结果取 resp.code(),传输层错误传 OK 占位。
+// Adapts code-only responses (SetMuteResponse/MicQueueResponse etc. that only
+// return a code) into VoiceOpCallback: the business result is resp.code(),
+// with OK as a placeholder for transport errors.
 template <typename RespT>
 std::function<void(const std::error_code&, const RespT&)> ToCodeOnly(VoiceOpCallback cb) {
   return [cb = std::move(cb)](const std::error_code& ec, const RespT& resp) {
@@ -51,8 +54,9 @@ VoiceClient::VoiceClient(const ChatConfig& config) : client_(std::make_unique<Ch
   using chirp::gateway::SPEAKING_NOTIFY;
   using chirp::gateway::MIC_QUEUE_STATE_NOTIFY;
 
-  // 解包 + 派发:notify 语义由服务端保证(sequence==0),这里只按消息类型
-  // 拆 body 并交给用户回调(io 线程)。
+  // Unpacking + dispatch: notify semantics are guaranteed by the server
+  // (sequence==0); here we only split the body by message type and hand it to
+  // user callbacks (io thread).
   speaking_handle_ = client_->OnNotify(static_cast<uint32_t>(SPEAKING_NOTIFY),
                                        [this](const std::string& body) {
                                          if (!on_speaking_) return;
@@ -103,8 +107,9 @@ std::string VoiceClient::CurrentUserId() const {
 }
 
 void VoiceClient::Login(const std::string& token, LoginCallback cb) {
-  // 记住服务端确认的身份:voice 的业务请求体要带 user_id,且必须与绑定
-  // 身份一致(AuthorizeActor 顶回不一致的 claim)。
+  // Remember the server-confirmed identity: voice business request bodies
+  // must carry user_id matching the bound identity (AuthorizeActor rejects
+  // inconsistent claims).
   client_->Login(token, [this, cb](const std::error_code& ec, const std::string& user_id) {
     if (!ec) {
       std::lock_guard<std::mutex> lock(user_mu_);

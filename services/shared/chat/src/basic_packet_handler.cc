@@ -70,10 +70,13 @@ std::string GenerateSessionId() {
 
 namespace {
 
-// request_id 缺省(=0)兜底生成器:直连入口的裸协议客户端不带 request_id,
-// SDK 与网关会在发送侧生成;这里给每包一个进程级单调键,保证 chat 侧
-// 日志/转发总有可关联值(协议 4.3「缺省=连接内生成」的进程级近似,
-// 避免扩 per-session 状态;显式值一律不改写)。
+// Backstop generator for a missing request_id (=0): raw-protocol clients at
+// the direct entry do not send one; the SDK and gateway generate it on the
+// sending side. Here every packet gets a process-wide monotonic key so chat
+// logs/forwards always have a correlatable value (a process-level
+// approximation of the protocol 4.3 contract of "generated within the
+// connection", avoiding per-session state; explicit values are never
+// rewritten).
 std::atomic<int64_t> g_direct_request_id{1};
 
 void SendPacketAndClose(const std::shared_ptr<chirp::network::Session>& session,
@@ -124,9 +127,12 @@ std::vector<std::shared_ptr<chirp::network::Session>> HealthyUserSessions(
 // Holds a delivery until MESSAGE_ACK when any target device declared the
 // ack capability. Track is idempotent per delivery subject (delivery_id, or
 // message_id for the first/live delivery), so one capable device is enough;
-// the ack may arrive over a different one. slot 是超时回队要落的离线桶:
-// 在线扇出是「任一端接受即送达」的用户级语义,回队回 default 共享桶,任何
-// 端下次登录都可领;登录补投的认领端则记自己的 slot(见补投臂)。
+// the ack may arrive over a different one. slot is the offline bucket a
+// timed-out requeue lands in: online fanout follows user-level semantics of
+// "any endpoint accepting counts as delivered", so requeues go to the
+// default shared bucket and any endpoint's next login can claim them; for
+// a login refill the claiming endpoint's own slot is recorded instead (see
+// the refill arm).
 void TrackAckIfCapable(chirp::chat::DeliveryAckManager* acks,
                        const std::vector<std::shared_ptr<chirp::network::Session>>& sessions,
                        const std::string& message_id,
@@ -165,8 +171,9 @@ void HandleDisconnect(const std::shared_ptr<chirp::network::SessionRegistry>& st
       !user_id.empty()) {
     CHIRP_GAUGE_DEC("chirp_chat_sessions");
     chirp::common::Logger::Instance().Info("User disconnected: " + user_id);
-    // 多端在线（P0）：确认下线才广播清单变更（被顶的旧会话不广播——它没有
-    // 赢得这个槽位）。
+    // Multi-device online (P0): broadcast a roster change only after a
+    // confirmed logout (a displaced old session does not broadcast -- it
+    // did not win this slot).
     chirp::network::BroadcastDevicePresence(state, user_id, platform, device_id,
                                             /*online=*/false);
   }
@@ -293,9 +300,11 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
     login_resp.set_server_time(chirp::chat::runtime::NowMs());
 
     if (!user_id.empty()) {
-      // 多端在线（P0）：同 (user, platform) 重登录顶掉旧会话（KICK_NOTIFY
-      // 带新 platform 的顶号理由），跨 platform 共存；初始在线端清单随登录
-      // 响应下发，其余在线端收到本端上线事件。
+      // Multi-device online (P0): re-login on the same (user, platform)
+      // displaces the old session (KICK_NOTIFY carries the platform's
+      // takeover reason), while sessions across platforms coexist; the
+      // initial online-device roster rides the login response, and other
+      // online endpoints receive this endpoint's online event.
       auto old =
           chirp::network::BindAuthenticatedSession(state, user_id, login_resp.session_id(),
                                                    login_req.device_id(), session,
@@ -322,26 +331,33 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
 
     chirp::chat::runtime::SendPacket(session, chirp::gateway::LOGIN_RESP, pkt.sequence(), login_resp.SerializeAsString());
     if (!user_id.empty()) {
-      // 补投臂(P1-5 per-device 拆分):弹本端桶 ∪ default 共享桶。本端桶里
-      // 是先前认领过、ack 超时回队的副本;default 桶是无主副本(入队时无任何
-      // 在线端),任何端登录先到先得。
+      // Refill arm (P1-5 per-device split): pop this endpoint's bucket union
+      // the default shared bucket. This endpoint's bucket holds copies it
+      // previously claimed and that were requeued after an ack timeout; the
+      // default bucket holds unowned copies (enqueued with no online
+      // endpoint at all), first-come-first-served on any endpoint login.
       const std::string refill_slot =
           chirp::network::NormalizePlatformId(login_req.platform());
       auto offline = store->PopOffline(user_id, refill_slot);
       for (const auto& m : offline) {
-        // delivery_id(P1-5):补投副本要有自己的投递主语。空(首次补投)
-        // 铸新值;ack 超时回队的副本保留原值——同一次投递的重投同 id,
-        // 消费端按 delivery_id 丢弃重复(AT_MOST_ONCE dedup 位),
-        // UI 层按 message_id 幂等。
+        // delivery_id (P1-5): a refill copy needs its own delivery subject.
+        // Mint a new value when empty (first refill); copies requeued after
+        // an ack timeout keep the original -- a redelivery of the same
+        // delivery carries the same id, the consumer drops duplicates by
+        // delivery_id (the AT_MOST_ONCE dedup bit), and the UI layer is
+        // idempotent by message_id.
         auto delivered = m;
         if (delivered.delivery_id().empty()) {
           delivered.set_delivery_id(chirp::chat::runtime::GenerateDeliveryId());
         }
         // Refills are tracked like live deliveries: if this session dies
         // before acking, the message returns to the offline queue instead of
-        // being consumed by a zombie connection. 序列化在铸 id 之后,
-        // 回队副本带着同一 delivery_id。Track 记认领端 slot:超时回队回本端
-        // 桶,重投只找本端,不被其他端的登录截走。
+        // being consumed by a zombie connection. Serialization happens
+        // after minting the id, so the requeued copy carries the same
+        // delivery_id. Track records the claiming endpoint's slot: a
+        // timed-out requeue returns to this endpoint's bucket, redelivery
+        // only looks here and is not intercepted by another endpoint's
+        // login.
         if (features.acks && features.acks->IsCapable(session.get())) {
           features.acks->Track(delivered.message_id(), delivered.delivery_id(),
                            user_id, refill_slot, delivered.SerializeAsString());
@@ -390,7 +406,8 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
       return;
     }
 
-    // World-channel level gate (game_chat_features P1, 拍板形态① 登录声明):
+    // World-channel level gate (game_chat_features P1, decided form (1),
+    // login-declared):
     // the sender's LoginRequest-declared level must reach
     // --world_channel_min_level (0 = off). Sits with the auth/param class of
     // gates — a below-level send consumes neither send budget, pacing slot,
@@ -419,10 +436,11 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
       }
     }
 
-    // Per-channel pacing (game_chat_features P0 发送频率限制): world 5s,
-    // guild 2s, private 1s between sends by the same user, anchored to the
-    // last allowed send. Sits after the abuse gate and before the filter —
-    // a filter-rejected send still consumed its pacing slot.
+    // Per-channel pacing (game_chat_features P0 send-frequency limit):
+    // world 5s, guild 2s, private 1s between sends by the same user,
+    // anchored to the last allowed send. Sits after the abuse gate and
+    // before the filter -- a filter-rejected send still consumed its
+    // pacing slot.
     if (features.channel_pacer != nullptr &&
         !features.channel_pacer->Allow(authenticated_user_id, req.channel_type(),
                                        chirp::chat::runtime::NowMs())) {
@@ -434,7 +452,7 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
       return;
     }
 
-    // Repeat-message mute (game_chat_features P0 重复消息检测): the third
+    // Repeat-message mute (game_chat_features P0 repeat detection): the third
     // consecutive identical send starts a 5-minute mute during which every
     // send is refused. Sits after pacing and before the filter.
     if (features.repeat_guard != nullptr &&
@@ -523,9 +541,11 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
       msg.set_channel_id(req.channel_id());
     }
 
-    // 消息引用（game_chat_features P1）：回复目标必须存在于同一会话的历史里，
-    // 否则拒绝——悬空引用让客户端渲染不出被引用消息的摘要。放在 msg 构造完
-    // 之后， PRIVATE 的会话键已归一化为 (sender, receiver) 有序对。
+    // Message references (game_chat_features P1): the reply target must exist
+    // in the same conversation's history, otherwise reject -- a dangling
+    // reference leaves the client unable to render a summary of the quoted
+    // message. Placed after msg is built, when the PRIVATE channel key has
+    // been normalized to an ordered (sender, receiver) pair.
     if (!req.reply_to_message_id().empty() &&
         !store->HasMessage(msg.channel_type(), msg.channel_id(), req.reply_to_message_id())) {
       chirp::chat::SendMessageResponse resp;
@@ -548,11 +568,13 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
       return;
     }
 
-    // 群管理员禁言（game_chat_features P1）：群频道发送前查 GroupManager
-    // 台账的禁言态，禁言中的成员回 MUTED、消息不落任何存储。判定与下方群
-    // 扇出同构（非 PRIVATE 且 channel_id 命中台账 = 群频道发送，桌面侧用
-    // GUILD 型、既有用例走 TEAM 型），非成员发送仍由群分支回 AUTH_FAILED，
-    // 优先级不变。
+    // Group-admin mute (game_chat_features P1): before a group-channel send,
+    // check the mute state in the GroupManager ledger; a muted member gets
+    // MUTED and the message reaches no storage. The predicate mirrors the
+    // group fanout below (non-PRIVATE with a channel_id present in the
+    // ledger = a group-channel send; desktop uses the GUILD type while
+    // existing tests use TEAM), a non-member send still gets AUTH_FAILED
+    // from the group branch, and the precedence is unchanged.
     if (req.channel_type() != chirp::chat::PRIVATE &&
         features.groups.IsMember(req.channel_id(), req.sender_id()) &&
         features.groups.IsMuted(req.channel_id(), req.sender_id(),
@@ -565,10 +587,13 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
       return;
     }
 
-    // 防骚扰私聊门（game_chat_features P2，2255-2258）：接收方开启私聊限制
-    // 时，陌生人（非好友且无共同群）的私聊被拒 DM_RESTRICTED，消息不落任何
-    // 存储。本人会话与 NPC 接收方不设限（对话面无门槛语义）；黑名单语义更
-    // 强（静默丢弃不暴露拉黑态）且位于投递侧，两者可叠加。
+    // Anti-harassment DM gate (game_chat_features P2, 2255-2258): when the
+    // receiver has DM restrictions enabled, strangers (not friends and no
+    // shared group) get DM_RESTRICTED and the message reaches no storage.
+    // Self-sessions and NPC receivers are exempt (the dialog surface has no
+    // threshold semantics); blocklist semantics are stronger (silently drop
+    // without exposing the block state) and live on the delivery side, so
+    // both can stack.
     if (req.channel_type() == chirp::chat::PRIVATE &&
         req.sender_id() != req.receiver_id() &&
         !chirp::chat::npc::IsNpcReceiver(features.npc_prefix, req.receiver_id()) &&
@@ -619,9 +644,11 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
                                          pkt.sequence(), resp.SerializeAsString());
         break;
       }
-      // 黑名单：接收方拉黑了发送方时，消息整体消失——不投递也不入离线队列，
-      // 但发送方仍看到 OK（不暴露拉黑态）。msg.sender_id 已经过发送校验，
-      // 与认证身份等同。
+      // Blocklist: when the receiver blocked the sender, the message
+      // vanishes entirely -- no delivery, no offline queue -- yet the sender
+      // still sees OK (the block state is not exposed). msg.sender_id has
+      // already passed send validation and is equivalent to the
+      // authenticated identity.
       if (features.delivery_prefs->IsUserBlocked(req.receiver_id(), msg.sender_id())) {
         resp.set_code(chirp::common::OK);
         chirp::chat::runtime::SendPacket(session, chirp::gateway::SEND_MESSAGE_RESP,
@@ -654,7 +681,7 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
         store->AddOffline(req.receiver_id(), chirp::chat::kDefaultOfflineSlot, msg);
         features.push.NotifyOffline(msg, req.receiver_id());
       }
-      // Friend-DM relay into the game plane (游戏在线状态): the recipient's
+      // Friend-DM relay into the game plane (game online status): the recipient's
       // bindings are the in-game assertion, and the per-player switch
       // (default on) gates the relay together with the friend-facing
       // status. Strictly best-effort — the response above already reflects
@@ -723,7 +750,7 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
     break;
   }
   case chirp::gateway::SET_CHANNEL_MUTE_REQ: {
-    // Channel mute (game_chat_features P0 频道屏蔽): per-user push filter,
+    // Channel mute (game_chat_features P0 channel block): per-user push filter,
     // io-thread state. Non-muteable channel types (marquee, system, private)
     // answer INVALID_PARAM; the filter itself sits in the group notifier.
     chirp::chat::SetChannelMuteRequest req;
@@ -762,9 +789,11 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
     break;
   }
   case chirp::gateway::BLOCK_MESSAGE_SENDER_REQ: {
-    // 黑名单（game_chat_features P0）：拒绝空目标与自拉黑（INVALID_PARAM），
-    // 其余记入 DeliveryPrefs。过滤本身挂在投递尾段（私聊静默丢弃、群播按
-    // 成员过滤），不向发送方暴露拉黑态。
+    // Blocklist (game_chat_features P0): reject an empty target and
+    // self-blocking (INVALID_PARAM); everything else is recorded in
+    // DeliveryPrefs. The filtering itself hangs off the delivery tail
+    // (silent drop for DMs, member filtering for group broadcasts) and does
+    // not expose the block state to the sender.
     chirp::chat::BlockMessageSenderRequest req;
     chirp::chat::BlockMessageSenderResponse resp;
     if (!req.ParseFromArray(pkt.body().data(), static_cast<int>(pkt.body().size()))) {
@@ -782,7 +811,8 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
     break;
   }
   case chirp::gateway::UNBLOCK_MESSAGE_SENDER_REQ: {
-    // 解除拉黑是幂等的：解一个从未拉黑过的人也回 OK（状态本来就没变）。
+    // Unblocking is idempotent: unblocking someone never blocked also
+    // returns OK (the state never changed).
     chirp::chat::UnblockMessageSenderRequest req;
     chirp::chat::UnblockMessageSenderResponse resp;
     if (!req.ParseFromArray(pkt.body().data(), static_cast<int>(pkt.body().size()))) {
@@ -814,9 +844,11 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
     break;
   }
   case chirp::gateway::WORD_FILTER_FETCH_REQ: {
-    // 词库下发（docs/design-notes/word_filter.md「词库下发协议」）：登录后
-    // 的客户端拉取服务端当前生效词库，发送侧预检据此镜像服务端裁决。分发
-    // 逻辑（守卫/条件 GET）在两形态共用的 word_filter_push 单元。
+    // Lexicon delivery (docs/design-notes/word_filter.md, "lexicon delivery
+    // protocol"): a logged-in client pulls the server's currently active
+    // lexicon, and the send-side precheck mirrors the server's verdict from
+    // it. The serving logic (guard/conditional GET) lives in the shared
+    // word_filter_push unit used by both entry forms.
     chirp::chat::HandleWordFilterFetch(pkt, session, features.word_filter,
                                        authenticated_user_id);
     break;
@@ -856,8 +888,9 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
     for (auto& m : msgs) {
       *resp.add_messages() = std::move(m);
     }
-    // 消息压缩（game_chat_features P2）：登录声明 supports_gzip 的会话收
-    // gzip 形态，其余保持明文 repeated 字段不变。
+    // Message compression (game_chat_features P2): sessions that declared
+    // supports_gzip at login receive the gzip form; all others keep the
+    // plaintext repeated fields unchanged.
     chirp::chat::CompressHistoryResponse(
         &resp, chirp::network::SessionSupportsGzip(state, session.get()));
     chirp::chat::runtime::SendPacket(session, chirp::gateway::GET_HISTORY_RESP, pkt.sequence(), resp.SerializeAsString());
@@ -984,7 +1017,8 @@ void HandlePacket(const std::shared_ptr<MessageStore>& store,
     break;
   }
   case chirp::gateway::SET_DM_RESTRICTION_REQ: {
-    // 防骚扰开关（game_chat_features P2）：本人设置，回显生效后的状态。
+    // Anti-harassment switch (game_chat_features P2): set by the user
+    // themselves; the effective state is echoed back.
     chirp::chat::SetDmRestrictionRequest req;
     chirp::chat::SetDmRestrictionResponse resp;
     if (!req.ParseFromArray(pkt.body().data(), static_cast<int>(pkt.body().size()))) {

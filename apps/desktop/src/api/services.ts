@@ -19,10 +19,11 @@ import {
 import type { Store } from '../state/store';
 
 /**
- * 桌面端服务图：主连接走 App 平面边缘（chirp_app_sdk_gateway 的 WS 口），
- * social / party / voice 是可降级平面——任一缺席或宕机时聊天主线照常，
- * 对应功能面隐藏（与 web_companion 同一拓扑语义；设备推送注册面是移动端
- * 语义，桌面端不接）。
+ * Desktop service graph: the main connection goes through the App plane edge
+ * (the WS port of chirp_app_sdk_gateway); social / party / voice are degradable planes —
+ * if any is absent or down the chat mainline continues as usual and the corresponding
+ * feature surface is hidden (same topology semantics as web_companion; the device push
+ * registration surface is a mobile-only semantic and is not wired up on desktop).
  */
 export interface Services {
   client: ChatConnection;
@@ -47,11 +48,11 @@ export interface Services {
   friends: Store<FriendState>;
   partyState: Store<PartyState>;
   voiceState: Store<VoiceState>;
-  /** 多端在线：本账号其他在线端清单（ rides 主连接，无需独立平面）。 */
+  /** Multi-device presence: list of other online devices for this account (rides the main connection, no separate plane needed). */
   onlineDevices: Store<OnlineDevicesState>;
 }
 
-/** 登录页采集的服务器基址（host[:chatPort]，缺省端口见 PORTS）。 */
+/** Server base address collected on the login page (host[:chatPort], default ports in PORTS). */
 export const PORTS = {
   chat: 5201, // chirp_app_sdk_gateway WS
   social: 8001,
@@ -63,7 +64,7 @@ export function chatWsUrl(host: string): string {
   return `ws://${host.includes(':') ? host : `${host}:${PORTS.chat}`}`;
 }
 
-/** 实验平面与主网关同主机、各按约定端口（host 里的端口是网关的，剥掉）。 */
+/** Experimental planes share the host with the main gateway, each on its conventional port (the port in host belongs to the gateway, so strip it). */
 export function planeWsUrl(host: string, port: number): string {
   const hostname = host.split(':')[0] || '127.0.0.1';
   return `ws://${hostname}:${port}`;
@@ -71,7 +72,7 @@ export function planeWsUrl(host: string, port: number): string {
 
 export function createServices(
   options: {
-    /** 服务器基址，如 `127.0.0.1:5201` 或裸 host。 */
+    /** Server base address, e.g. `127.0.0.1:5201` or a bare host. */
     host?: string;
     url?: string;
     conn?: ChatConnection;
@@ -104,8 +105,8 @@ export function createServices(
     onlineDevices,
   });
 
-  // 与 web_companion 一致：显式传入 conn 的调用方（测试）默认 chat-only；
-  // 真实部署默认把三个实验平面都拉起来，宕机各自静默降级。
+  // Same as web_companion: callers that pass an explicit conn (tests) default to chat-only;
+  // real deployments bring up all three experimental planes by default, silently degrading each on failure.
   const socialConn: ChatConnection | null =
     options.socialConn ??
     (options.conn ? null : new ChirpClient({ url: options.socialUrl ?? planeWsUrl(host, PORTS.social) }));

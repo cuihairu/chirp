@@ -2,11 +2,14 @@ import ChirpAppCore
 import ChirpProtos
 import SwiftUI
 
-/// 好友面板(03 稿 token 化,P4c):好友/游戏好友分段(分段控制,同
-/// android 好友页);好友视图=我的状态 + 加好友 + 申请收发 + 名册(在线
-/// 状态小圆点,点行进聊天);游戏好友视图=游戏在线状态开关与绑定清单
-/// (协议面无好友来源字段,来源标签按 android 同口径不落)。名册/在线
-/// 状态任一路拉取失败只置降级文案,面板照开。
+/// Friends panel (tokenized per draft 03, P4c): friends/game-friends
+/// segmented (segmented control, matches Android friends page); friends
+/// view = my status + add friend + request in/out + roster (online-status
+/// dot, tap to chat); game-friends view = game online-status toggle +
+/// bind list (no friend source field on the protocol surface, so the
+/// source label is omitted per the same Android contract). If either the
+/// roster or online-status pull fails only the fallback text is shown; the
+/// panel still opens.
 struct FriendsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -57,7 +60,8 @@ struct FriendsView: View {
         .onAppear { model.loadFriends() }
     }
 
-    // ---- 分段控制(03 稿:surface-2 胶囊容器,选中段 accent 白字) ---------------
+    // ---- Segmented control (draft 03: surface-2 capsule container, selected
+    // segment in accent with white text) ----------------------------------------
 
     private var segmentRow: some View {
         HStack(spacing: 4) {
@@ -85,7 +89,7 @@ struct FriendsView: View {
         .buttonStyle(.plain)
     }
 
-    // ---- 我的状态 ------------------------------------------------------------
+    // ---- My status ------------------------------------------------------------
 
     private var myPresenceSection: some View {
         Section {
@@ -127,7 +131,7 @@ struct FriendsView: View {
         }
     }
 
-    // ---- 加好友 --------------------------------------------------------------
+    // ---- Add friend -----------------------------------------------------------
 
     private var addFriendSection: some View {
         Section {
@@ -157,7 +161,7 @@ struct FriendsView: View {
         }
     }
 
-    // ---- 申请 ----------------------------------------------------------------
+    // ---- Requests -------------------------------------------------------------
 
     private var pendingInSection: some View {
         Section {
@@ -234,7 +238,7 @@ struct FriendsView: View {
         }
     }
 
-    // ---- 好友名册 ------------------------------------------------------------
+    // ---- Friends roster -------------------------------------------------------
 
     private var friendsSection: some View {
         Section {
@@ -310,7 +314,8 @@ struct FriendsView: View {
         .contentShape(Rectangle())
     }
 
-    /// 语义点色(仅在线亮绿,其余按语义):token 色板映射。
+    /// Semantic dot color (bright green only for online, the rest follow
+    /// their meaning): token palette mapping.
     private func dotColor(_ dot: PresenceTone) -> Color {
         switch dot {
         case .online: return Theme.online
@@ -321,7 +326,8 @@ struct FriendsView: View {
         }
     }
 
-    // ---- 游戏好友视图(协议面无来源字段,android 同口径) ------------------------
+    // ---- Game-friends view (no source field on the protocol surface, same
+    // contract as Android) ------------------------------------------------------
 
     private var gameSection: some View {
         Section {
@@ -375,7 +381,7 @@ struct FriendsView: View {
         }
     }
 
-    // ---- 共用件 ---------------------------------------------------------------
+    // ---- Shared components ----------------------------------------------------
 
     private func sectionHeader(_ title: String) -> some View {
         SectionLabel(text: title)

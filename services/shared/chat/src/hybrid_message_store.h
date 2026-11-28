@@ -33,10 +33,14 @@ struct MessageData {
   std::string content;
   int64_t timestamp{0};
   int64_t created_at{0};
-  std::string reply_to_message_id;  // 消息引用（P1）：空 = 非引用
-  bool is_recalled{false};          // 撤回墓碑（P0）：随序列化往返，历史读回带出
-  int sender_kind{0};               // 发送者类型（chat::SenderKind 数值）：随序列化往返，历史读回带出
-  std::string metadata;             // 链接元数据字节（P1 COORD_LINK = CoordMetadata）：随序列化往返
+  std::string reply_to_message_id;  // Message reply (P1): empty = not a reply
+  bool is_recalled{false};          // Recall tombstone (P0): round-trips with
+                                    // serialization, surfaced on history readback
+  int sender_kind{0};               // Sender kind (chat::SenderKind numeric value):
+                                    // round-trips with serialization, surfaced on
+                                    // history readback
+  std::string metadata;             // Link metadata bytes (P1 COORD_LINK =
+                                    // CoordMetadata): round-trip with serialization
 
   std::string SerializeAsString() const;
   bool ParseFromArray(const void* data, int size);
@@ -85,12 +89,12 @@ public:
 
   /// @brief Store a message asynchronously. The callback (io thread) reports
   /// the cold-tier outcome after the configured retries; OK responses are NOT
-  /// gated on it (OK = 受理), so failures are tracked via persist_failures().
+  /// gated on it (OK = accepted), so failures are tracked via persist_failures().
   void StoreMessageAsync(const MessageData& message,
                         std::function<void(bool)> callback = nullptr);
 
   /// Messages whose cold-tier write failed after all retry attempts. The send
-  /// handler answers 受理 regardless, so this counter (plus the Error log) is
+  /// handler accepts them regardless, so this counter (plus the Error log) is
   /// what makes "accepted but not persisted" visible.
   int64_t persist_failures() const { return persist_failures_.load(std::memory_order_relaxed); }
 
@@ -107,27 +111,35 @@ public:
                                        int32_t limit,
                                        std::string* next_cursor);
 
-  /// @brief 消息引用（P1）：回复目标是否存在——先扫 Redis 热层（同步写，
-  /// 刚发出的消息必可见），未命中再查 MySQL 冷层。仅按 channel_id 归属校验。
+  /// @brief Message reply (P1): whether the reply target exists — scan the
+  /// Redis hot tier first (synchronous write, so a just-sent message is always
+  /// visible), then fall back to the MySQL cold tier on a miss. Ownership is
+  /// validated only by channel_id.
   bool HasMessage(const std::string& channel_id, const std::string& message_id);
 
-  // 撤回墓碑（P0）：热层（Redis 历史镜像）原位改写 + 冷层（MySQL）置位，
-  // GetHistory/GetHistoryV2 的读回由此带出 is_recalled。
+  // Recall tombstone (P0): in-place rewrite in the hot tier (Redis history
+  // mirror) plus the cold-tier (MySQL) flag; this is what surfaces
+  // is_recalled on GetHistory/GetHistoryV2 readbacks.
   bool MarkMessageRecalled(const std::string& channel_id, const std::string& message_id);
 
-  /// @brief 消息过期（P2）：热层（Redis history 列表）逐 blob 解析按频道类型
-  /// 各用各的 cutoff 逐条 LRem；冷层（MySQL 档案）一条 DELETE 两 cutoff。
-  /// cutoff <= 0 = 该类不清理（保留窗旗标缺省 0 = 关的同款语义落到存储层）。
-  /// 返回两层删除条目总数（尽力而为，失败计 0 不抛错）。
+  /// @brief Message expiry (P2): the hot tier (Redis history list) parses
+  /// each blob and LRem's entries individually using the cutoff for its
+  /// channel type; the cold tier (MySQL archive) issues one DELETE with both
+  /// cutoffs. cutoff <= 0 means that class is not cleaned (the same
+  /// semantics as the retention-window flag default 0 = off, pushed down
+  /// to the storage layer). Returns the total number of entries removed
+  /// from both tiers (best effort; failures count as 0 and never throw).
   size_t ExpireBefore(int64_t private_cutoff_ms, int64_t other_cutoff_ms);
 
   /// @brief Enqueue an offline message for a user (serialized MessageData).
   /// Writes to Redis; when Redis is unavailable the message is kept in an
   /// in-memory fallback so single-node deployments (no Redis) still refill
   /// on login. Returns true only when the message landed in Redis.
-  /// slot 是离线桶（per-device 拆分，P1-5 余项第二块）：入队臂（无任何在线
-  /// 端，目标端未知）恒落 kDefaultOfflineSlot 共享桶（键形与拆分前的 user 级
-  /// 队列一致，零迁移）；ack 回队臂落 Track 记账的设备桶。
+  /// slot is the offline bucket (per-device split, second block of P1-5
+  /// leftovers): the enqueue arm (no online endpoint, target device unknown)
+  /// always lands in the kDefaultOfflineSlot shared bucket (same key shape
+  /// as the pre-split user-level queue, zero migration); the ack requeue arm
+  /// lands in the device bucket recorded by Track.
   bool AddOfflineMessage(const std::string& user_id, const std::string& slot,
                          const std::string& serialized);
 
@@ -137,26 +149,34 @@ public:
   bool RemoveOfflineMessage(const std::string& user_id, const std::string& slot,
                             const std::string& serialized);
 
-  /// @brief 撤回/版主删除后回收离线队列里的副本（game_chat_features P0）：
-  /// 离线接收方收不到 MESSAGE_DELETED_NOTIFY，副本若留在队列里就会在下次登录
-  /// 时把原文补投出去——撤回等于白做。队列没有 message_id 索引，只能扫队列
-  /// 按 message_id 匹配后 LRem（每用户队列有长度/TTL 上限，代价有界）。
-  /// Redis 与 Redis-down 内存回退两个队列都扫。per-device 拆分后副本可能落在
-  /// 任意设备桶：default 桶精确 + KEYS 前缀全设备桶一起扫（message_id 全局
-  /// 唯一，跨桶误删不存在）。返回删掉的副本数。
+  /// @brief Reclaim copies from the offline queues after a recall or a
+  /// moderator deletion (game_chat_features P0): offline receivers never
+  /// receive MESSAGE_DELETED_NOTIFY, so a copy left in the queue would be
+  /// replayed with its original text on next login — the recall would be
+  /// pointless. The queues have no message_id index, so they are swept and
+  /// LRem'd after matching by message_id (each per-user queue has length/TTL
+  /// bounds, so the cost is bounded). Both the Redis queue and the
+  /// Redis-down in-memory fallback are swept. After the per-device split a
+  /// copy may land in any device bucket: the default bucket exactly plus a
+  /// KEYS-prefix scan of all device buckets together (message_id is globally
+  /// unique, so a cross-bucket deletion cannot hit the wrong copy). Returns
+  /// the number of copies removed.
   size_t PurgeOfflineByMessageId(const std::string& user_id,
                                  const std::string& message_id);
 
   /// @brief Get offline messages for a user (Redis queue + in-memory fallback)
-  /// — 该用户 slot 桶 ∪ default 共享桶（与补投臂同口径）。
+  /// — that user's slot bucket union the default shared bucket (same contract
+  /// as the replay arm).
   std::vector<MessageData> GetOfflineMessages(const std::string& user_id,
                                               const std::string& slot);
 
-  /// @brief Pop offline messages (retrieve and delete) — 同上，弹空两桶。
+  /// @brief Pop offline messages (retrieve and delete) — same as above, and
+  /// both buckets are emptied.
   std::vector<MessageData> PopOfflineMessages(const std::string& user_id,
                                               const std::string& slot);
 
-  /// @brief Clear offline messages for a user — 同一只桶范围（slot ∪ default）。
+  /// @brief Clear offline messages for a user — the same bucket scope
+  /// (slot union default).
   bool ClearOfflineMessages(const std::string& user_id, const std::string& slot);
 
   /// @brief Track message delivery
@@ -196,16 +216,18 @@ private:
   std::string HistoryKey(const std::string& channel_id);
   std::string DeliveryKey(const std::string& message_id, const std::string& receiver_id);
   std::string PendingDeliveryKey();
-  // 只读一只离线桶(Redis + 内存回退,不删)——Get/Pop 的桶并集基元。
+  // Read one offline bucket only (Redis + in-memory fallback, no
+  // deletion) — the bucket-union primitive behind Get/Pop.
   std::vector<MessageData> ReadBucket(const std::string& user_id, const std::string& slot);
 
   asio::io_context& io_;
   MessageStoreConfig config_;
 
   // In-memory fallback for the offline queue when Redis is down. Keyed by the
-  // same key string the Redis bucket uses (default 桶 = 遗留 user 级键形，
-  // 设备桶多一段 ":slot")，holds serialized MessageData payloads; drained
-  // together with the Redis queue by Get/Pop/Clear.
+  // same key string the Redis bucket uses (the default bucket = the legacy
+  // user-level key shape, device buckets add one ":slot" segment), holds
+  // serialized MessageData payloads; drained together with the Redis queue
+  // by Get/Pop/Clear.
   std::mutex offline_fallback_mutex_;
   std::map<std::string, std::deque<std::string>> offline_fallback_;
   std::shared_ptr<network::RedisClient> redis_;

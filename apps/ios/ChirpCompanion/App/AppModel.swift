@@ -5,117 +5,159 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// 壳层状态机(P2:真接线)。登录→会话列表→DM 收发全走 ChatSessionService;
-/// 服务事件在连接线程回调,统一 Task { @MainActor } 跳主线程再落 @Published。
+/// Shell state machine (P2: real wiring). Login → conversation list → DM
+/// send/receive all go through ChatSessionService; service events call back
+/// on the connection thread and uniformly hop to the main thread via
+/// `Task { @MainActor }` before writing to @Published.
 @MainActor
 final class AppModel: ObservableObject {
     @Published var draft = LoginDraft()
     @Published private(set) var phase: AppPhase = .loggedOut
-    /// 连接横幅:断线重连/被踢等瞬态;nil = 无事。
+    /// Connection banner: transients such as reconnect after a drop or a
+    /// kick; nil = nothing.
     @Published var connectionBanner: String?
-    /// 瞬态提示(离线入队/重放/发送失败),视图侧展示后清空。
+    /// Transient toast (offline enqueue/replay/send failure); cleared by the
+    /// view after display.
     @Published var toast: String?
     @Published private(set) var sessionSummaries: [SessionIndex.Summary] = []
-    /// 当前打开的会话消息(旧→新,渲染顺序)。
+    /// Messages of the currently open conversation (old → new, render order).
     @Published private(set) var chatMessages: [Chirp_Chat_ChatMessage] = []
-    /// 当前展示消息的反应快照(P4a:messageId → tallies;事件驱动刷新)。
+    /// Reaction snapshot for displayed messages (P4a: messageId → tallies;
+    /// event-driven refresh).
     @Published private(set) var reactionSummaries: [String: [ReactionIndex.Tally]] = [:]
-    /// 当前会话 TTL 内在输入的对端(P4a;6s 过期由清扫任务兜底)。
+    /// Peers typing within the TTL in the current conversation (P4a; 6s
+    /// expiry is backstopped by the sweep task).
     @Published private(set) var typingPeers: [String] = []
-    /// 多端在线镜像(P4b:登录清单 + notify,platform 一槽)。
+    /// Multi-device online mirror (P4b: login list + notify, one slot per
+    /// platform).
     @Published private(set) var onlineDevices: [OnlineDeviceIndex.Entry] = []
-    /// 设备面注册清单(P4b:GET_USER_DEVICES,设备面就绪后拉取)。
+    /// Registered-device list from the device plane (P4b: GET_USER_DEVICES,
+    /// fetched once the plane is ready).
     @Published var registeredDevices: [Chirp_AppNotification_DeviceInfo] = []
-    /// 设备清单降级文案(设备面未注册/拉取失败;nil = 无事)。
+    /// Fallback text for the device list (plane not registered / fetch
+    /// failed; nil = nothing).
     @Published var devicesPanelNotice: String?
-    /// 好友名册 + 在线状态(P4c:FriendIndex/PresenceIndex 派生视图行)。
+    /// Friends roster + presence (P4c: view rows derived from FriendIndex /
+    /// PresenceIndex).
     @Published var socialFriends: [SocialFriendRow] = []
-    /// 待我处理的入向申请(FRIEND_REQUEST_NOTIFY 累积)。
+    /// Incoming requests awaiting my action (accumulated from
+    /// FRIEND_REQUEST_NOTIFY).
     @Published var pendingRequests: [FriendIndex.PendingIn] = []
-    /// 我已发出、等对方确认的申请(纯本地,刷新即丢——服务端无出向查询)。
+    /// Requests I sent, awaiting the peer's confirmation (local only, lost
+    /// on refresh — the server has no outgoing-query API).
     @Published var pendingOutIds: [String] = []
-    /// 我自己的在线状态(P4c:面板里可改,登录默认在线)。
+    /// My own presence (P4c: changeable in the panel, online by default at
+    /// login).
     @Published var myPresence: Chirp_Social_PresenceStatus = .online
-    /// 社交面板降级文案(名册/在线状态拉取失败;nil = 无事)。
+    /// Fallback text for the social panel (roster/presence fetch failed; nil
+    /// = nothing).
     @Published var socialPanelNotice: String?
-    /// 组队快照(P4d;nil=未入队,事件驱动刷新)。
+    /// Party snapshot (P4d; nil = not in a party, refreshed by events).
     @Published var partySnapshot: PartyIndex.Snapshot?
-    /// 入向我收到的组队邀请(INVITE_NOTIFY 累积,按 inviteId 去重)。
+    /// Incoming party invites I received (accumulated from INVITE_NOTIFY,
+    /// deduped by inviteId).
     @Published var partyInvites: [PartyIndex.Invite] = []
-    /// 语音房间镜像(P4d;nil=不在房)。
+    /// Voice room mirror (P4d; nil = not in a room).
     @Published var voiceRoom: VoiceIndex.RoomSnapshot?
-    /// 游戏在线状态(P4d;nil=面不可用,面板降级)。
+    /// Game online status (P4d; nil = plane unavailable, panel degrades).
     @Published var gamePresenceState: GamePresenceIndex.State?
-    /// 组队/语音面降级文案(登录被拒/失败;nil = 无事)。
+    /// Fallback text for the party/voice planes (login rejected/failed; nil
+    /// = nothing).
     @Published var planesNotice: String?
-    /// 群名单镜像(P4e:GET_USER_GROUPS 整表 + 群 notify 重拉)。
+    /// Group roster mirror (P4e: full GET_USER_GROUPS table + re-pull on
+    /// group notify).
     @Published var groupRoster: [GroupIndex.Entry] = []
-    /// 当前群面板的成员清单(P4e:面板打开时拉,动作后重拉)。
+    /// Member list for the current group panel (P4e: pulled when the panel
+    /// opens, re-pulled after actions).
     @Published var groupMembers: [Chirp_Chat_GroupMember] = []
-    /// 群面板降级文案(成员拉取失败;nil = 无事)。
+    /// Fallback text for the group panel (member fetch failed; nil =
+    /// nothing).
     @Published var groupPanelNotice: String?
-    /// 群昵称快照修订号:.groupAliasChanged 落主线程后自增。修订号无读者,
-    /// 是纯粹的重渲信号——@Published 变更触发 objectWillChange,订阅壳层
-    /// 视图 body 重估后从 service.aliases 快照读到新署名。
+    /// Group-alias snapshot revision: incremented on the main thread when
+    /// .groupAliasChanged lands. The revision has no readers; it is purely a
+    /// re-render signal — the @Published change fires objectWillChange, and
+    /// after the shell view re-evaluates its body it reads the new
+    /// attribution from the service.aliases snapshot.
     @Published private(set) var aliasRevision = 0
-    /// 历史分页(P4e):服务端还有更早一页 / 翻页请求在途。
+    /// History paging (P4e): whether the server has an earlier page / a
+    /// paging request is in flight.
     @Published private(set) var chatHasMore = false
     @Published private(set) var chatHistoryLoading = false
-    /// 通知中心 feed(04 稿):客户端实时汇总,本次登录起算,登出即清。
-    /// 协议面无服务端通知历史——视图如实注记,不伪装成已存收件箱。
+    /// Notification center feed (draft 04): client-side real-time
+    /// aggregation, starting at this login and cleared on logout. The
+    /// protocol surface has no server-side notification history — the view
+    /// says so plainly and does not pretend to be a stored inbox.
     @Published private(set) var notificationFeed: [NotifItem] = []
     @Published private(set) var feedUnreadCount = 0
-    /// 当前正展示的聊天频道键:消息落在这里时不入 feed(灰抑制)。
+    /// Channel key currently on display: messages landing here do not enter
+    /// the feed (gray suppression).
     private var visibleChannelKey: String?
-    /// 已入过 feed 的组队邀请 id(按 inviteId 去重,出队后清);internal——
-    /// AppModel+Planes.swift 的重建镜像要读写它。
+    /// IDs of party invites already in the feed (deduped by inviteId,
+    /// cleared when dequeued); internal — the mirror rebuild in
+    /// AppModel+Planes.swift reads and writes it.
     var feedSeenInvites: Set<String> = []
-    /// 当前打开的会话(键寻址;DM 与群共用,web activeChannelKey 同位)。
+    /// Currently open conversation (key-addressed; DM and group share it,
+    /// counterpart of the web activeChannelKey).
     private(set) var activeChannel: SessionChannel?
-    /// 跳转请求(键寻址):好友面板/新会话入口/建群成功置位,SessionsView
-    /// 消费后清空(导航栈归它自己持有,本层只发请求)。
+    /// Navigation request (key-addressed): set by the friends panel / new
+    /// chat entry / successful group creation, cleared after SessionsView
+    /// consumes it (the navigation stack belongs to that view, this layer
+    /// only issues requests).
     @Published var pendingChatKey: String?
-    /// 通知中心深链:好友/组队面板请求(04 稿),SessionsView 消费后清空。
+    /// Notification center deep link: friends/party panel request (draft
+    /// 04), cleared after SessionsView consumes it.
     enum NotifTab: String { case friends, party }
     @Published var notifTabRequest: NotifTab?
-    /// 弹栈请求(被踢/退群关掉打开中的聊天面;chat 视图在导航栈里,本层
-    /// 关不掉栈,SessionsView 消费后弹空)。单调递增,onChange 驱动。
+    /// Stack-pop request (kick/leave closes the open chat surface; the chat
+    /// view lives in the navigation stack and this layer cannot close the
+    /// stack, so SessionsView pops it empty). Monotonically increasing,
+    /// driven by onChange.
     @Published private(set) var chatDismissToken = 0
 
-    /// typing 上报节流(web ChatWindow 同款:start ≥3s 一次、最后键击 5s
-    /// 后自动 stop、发送即 stop、空串不触发)。MainActor 上串行,无锁。
+    /// Typing-report throttling (same as the web ChatWindow: a start at
+    /// least every 3s, auto-stop 5s after the last keystroke, stop on send,
+    /// and no trigger on an empty string). Serialized on the main actor; no
+    /// locks.
     private var typingLastStartAt: Date?
     private var typingStopTask: Task<Void, Never>?
     private var typingSweepTask: Task<Void, Never>?
 
-    /// 设备识别(首次生成即持久化);登录面展示用。
+    /// Device identity (generated once and persisted); shown on the login
+    /// surface.
     let deviceId: String
     var service: ChatSessionService?
-    /// 设备面(app_gateway 5201)注册服务与本次登录用的 host 快照。
+    /// Device-plane (app_gateway 5201) registration service and the host
+    /// snapshot used for this login.
     var devicePlane: DevicePlaneService?
-    /// 组队/语音面(P4d:party 7501 / voice 9001,各自独立连接,失败静默
-    /// 降级——socket 不可用时聊天照常)。
+    /// Party/voice planes (P4d: party 7501 / voice 9001, each with its own
+    /// connection; failures degrade silently — chat continues when the
+    /// socket is unavailable).
     var partyPlane: PartyPlaneService?
     var voicePlane: VoicePlaneService?
     var loginHost: HostConfig?
 
-    /// 推送点击深链暂存(P5):未登录时点击先存这里,登录成功后应用为
-    /// pendingChatKey;登出/被踢不吞它(tap 已被用户消费,下次登录深链
-    /// 仍到位——登出只清 pendingChatKey)。
+    /// Staged deep link from a push tap (P5): when tapped while logged out,
+    /// staged here then applied as pendingChatKey after login succeeds; a
+    /// logout/kick does not swallow it (the tap was already consumed by the
+    /// user, so the deep link still applies at next login — logout only
+    /// clears pendingChatKey).
     private var pendingPushRoute: String?
 
     init() {
-        // UserDefaults 闭包对接 DeviceIdentity(key 与 web/android 同位)。
+        // UserDefaults closures wired into DeviceIdentity (key matches web
+        // and Android).
         let identity = DeviceIdentity(
             load: { UserDefaults.standard.string(forKey: Self.deviceIdKey) },
             save: { UserDefaults.standard.set($0, forKey: Self.deviceIdKey) })
         deviceId = identity.ensureDeviceId()
-        // 通知面落点:前台呈现裁决与点击深链经 AppDelegate 静态桥进来
-        // (willPresent/didReceive 回调跳主线程后读这里)。
+        // Landing point for the notification surface: foreground
+        // presentation verdicts and tap deep-links cross in via the
+        // AppDelegate static bridge (willPresent/didReceive read this after
+        // hopping to the main thread).
         AppDelegate.model = self
     }
 
-    // ---- 登录/登出 ------------------------------------------------------------
+    // ---- Login / logout -----------------------------------------------------------
 
     func loginTapped() {
         guard phase == .loggedOut, draft.isValid,
@@ -124,7 +166,8 @@ final class AppModel: ObservableObject {
         let userId = draft.normalizedUserId
         loginHost = host
         connectionBanner = "连接中…"
-        // 一次登录一个服务实例(蓝本同款:失败即弃,下次登录新建)。
+        // One service instance per login (same as the blueprint: discarded on
+        // failure, a new one on next login).
         let service = ChatSessionService(
             userId: userId,
             deviceId: deviceId,
@@ -138,8 +181,9 @@ final class AppModel: ObservableObject {
         service.login().onComplete { [weak self] outcome in
             Task { @MainActor in
                 guard let self = self, self.service === service else { return }
-                // 终态正常路径经 .loginSucceeded/.loginRejected 事件落位;
-                // 这里只兜连接层失败(open 失败/超时等 err)。
+                // The normal terminal path lands via .loginSucceeded /
+                // .loginRejected events; this only backs up a
+                // connection-layer failure (open failure/timeout, etc.).
                 if case .failure(let err) = outcome {
                     self.tearDownService()
                     self.connectionBanner = nil
@@ -194,7 +238,7 @@ final class AppModel: ObservableObject {
         connectionBanner = nil
     }
 
-    // ---- 事件落位 --------------------------------------------------------------
+    // ---- Event handling ------------------------------------------------------------
 
     private func handle(_ event: ChatServiceEvent) {
         switch event {
@@ -212,8 +256,9 @@ final class AppModel: ObservableObject {
         case .loginSucceeded:
             phase = .loggedIn(userId: service?.userId ?? "")
             connectionBanner = nil
-            // 推送点击深链暂存(P5,登录期间点击落在这里):置 pendingChatKey
-            // ——SessionsView 挂载前后的 onChange/onAppear 任一路径消费。
+            // Staged push-tap deep link (P5, taps during login land here):
+            // set pendingChatKey — consumed by either the onChange or
+            // onAppear path before/after SessionsView mounts.
             if let route = pendingPushRoute {
                 pendingPushRoute = nil
                 pendingChatKey = route
@@ -222,8 +267,9 @@ final class AppModel: ObservableObject {
             refreshGroupsRoster()
             startDeviceRegistration()
             startAuxiliaryPlanes()
-            // 登录即对外在线(好友才能收到 PRESENCE_NOTIFY);被拒静默——
-            // 非好友身份下服务端不广播,不影响聊天。
+            // Online to the world at login (friends can only then receive
+            // PRESENCE_NOTIFY); a rejection is silent — the server does not
+            // broadcast to non-friends, and chat is unaffected.
             setMyPresence(.online)
             rebuildSocial()
         case .loginRejected(let code):
@@ -234,8 +280,10 @@ final class AppModel: ObservableObject {
             tearDownService()
         case .messageReceived(let message):
             refreshSessions()
-            // 按频道路由:群消息归 'g:' 会话,DM 按发信人折 'p:' 键——只有
-            // 落在当前打开会话里的才追加渲染,其余只更新列表预览/未读。
+            // Route by channel: group messages go to the 'g:' conversation,
+            // DMs fold into a 'p:' key by sender — only those landing in the
+            // currently open conversation are appended to the render; the
+            // rest only update the list preview/unread.
             let channel: SessionChannel?
             switch message.channelType {
             case .guild:
@@ -259,7 +307,8 @@ final class AppModel: ObservableObject {
         case .reactionChanged(let messageId):
             reactionSummaries[messageId] = service?.reactions.tallies(messageId: messageId) ?? []
         case .typing:
-            // 到点清扫兜底(服务端 stop 通知丢失时 TTL 过期仍能灭灯)。
+            // Scheduled sweep backstop (when the server's stop notification
+            // is lost, TTL expiry still extinguishes the banner).
             scheduleTypingSweep()
             refreshTyping()
         case .friendRequestArrived(let fromUserId, let fromUsername, let message, let timestampMs):
@@ -277,13 +326,18 @@ final class AppModel: ObservableObject {
             refreshSessions()
             refreshGroupsRoster()
         case .groupAliasChanged:
-            // 快照折叠与成员行重拉已在 service 层完成(2124 双路);壳层别名
-            // 渲染(署名行/引用摘要/成员行)读 service.aliases 快照,这里自增
-            // 修订号借 objectWillChange 触发重渲,署名变更即刻生效。
+            // Snapshot folding and member-row re-pull already happen in the
+            // service layer (2124 dual path); the shell's alias rendering
+            // (attribution lines / quote summaries / member rows) reads the
+            // service.aliases snapshot, so incrementing the revision here
+            // triggers a re-render via objectWillChange and attribution
+            // changes take effect immediately.
             aliasRevision += 1
         case .sessionDropped(let key, let reason):
-            // 退群/被踢:数据面已在 service 清掉,这里刷新镜像;若正开着
-            // 该会话,弹栈回列表(被踢给一条提示,退群走动作回执)。
+            // Left a group / kicked: the data plane already cleared it in
+            // the service, so refresh the mirrors here; if that conversation
+            // is open, pop the stack back to the list (a kick shows one
+            // toast, leaving a group goes through the action receipt).
             refreshSessions()
             refreshGroupsRoster()
             if activeChannel?.key == key {
@@ -294,25 +348,29 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // ---- 会话/聊天面 ------------------------------------------------------------
+    // ---- Conversations / chat surface ------------------------------------------
 
-    /// 请求跳转到某对端的 DM 聊天窗口(新会话/好友面板入口)。
+    /// Request a hop to a peer's DM chat window (new chat / friends panel
+    /// entry).
     func requestChat(peerId: String) {
         let peer = peerId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !peer.isEmpty, !currentUserId.isEmpty else { return }
         pendingChatKey = SessionChannel.dm(selfId: currentUserId, peerId: peer).key
     }
 
-    /// 请求跳转到某个群的聊天窗口(建群成功入口)。键直接落 'g:' 形态。
+    /// Request a hop to a group's chat window (entry after successful group
+    /// creation). The key lands directly in 'g:' form.
     func requestGroupChat(groupId: String) {
         guard !groupId.isEmpty else { return }
         pendingChatKey = SessionChannel.group(groupId).key
     }
 
-    // ---- 通知中心 feed(04 稿) -------------------------------------------------
+    // ---- Notification center feed (draft 04) ----------------------------------
 
-    /// 一键已读(通知中心「全部已读」):清未读计数,行保留(无服务端历史,
-    /// 行即本会话的记录,删了就真没了)。
+    /// Mark all as read (the notification center's "mark all read"): clear
+    /// the unread count and keep the rows (there is no server history, so
+    /// these rows are this session's record — deleting them deletes them for
+    /// real).
     func markFeedRead() {
         feedUnreadCount = 0
     }
@@ -325,8 +383,9 @@ final class AppModel: ObservableObject {
         feedUnreadCount += 1
     }
 
-    /// 消息 → feed 行(自身/当前打开频道不入,android visibleChannel 同门);
-    /// 会话索引没有该键(首次私聊)时标题回退对端 id。
+    /// Message → feed row (self / the currently open channel do not enter,
+    /// same gate as Android's visibleChannel); when the session index has no
+    /// such key (first DM) the title falls back to the peer id.
     private func feedFromMessage(
         _ message: Chirp_Chat_ChatMessage, channel: SessionChannel?
     ) {
@@ -353,18 +412,24 @@ final class AppModel: ObservableObject {
                 channelKey: channel.key))
     }
 
-    /// 会话行删除(P6,列表行滑动删除):数据面摘行,快照同步落盘。只移列表
-    /// 行不清历史(store/服务端都留着),新消息再冒头;群行不开放删除——
-    /// 名单引导(ensureGroup)会在下次刷新重建,群的移除走退群/被踢。
+    /// Conversation-row deletion (P6, swipe-to-delete on a list row): remove
+    /// the row from the data plane and persist the snapshot in sync. Only
+    /// the list row is removed, not the history (store/server both keep it),
+    /// so a new message makes it reappear; group rows are not deletable —
+    /// the roster bootstrap (ensureGroup) would rebuild them on the next
+    /// refresh, so group removal goes through leave/kick.
     func deleteSessionTapped(key: String) {
         guard let service = service else { return }
         service.sessions.remove(key: key)
         refreshSessions()
     }
 
-    /// 推送点击深链(P5,AppDelegate.didReceive 经主线程跳入):已登录直接置
-    /// pendingChatKey(SessionsView 消费导航);未登录暂存,登录成功后应用。
-    /// 键形态已由 PushRouteParser 过结构门,这里只分登录态。
+    /// Push-tap deep link (P5, arriving via AppDelegate.didReceive on the
+    /// main thread): when logged in, set pendingChatKey directly
+    /// (SessionsView consumes it for navigation); when logged out, stage it
+    /// and apply after login succeeds. The key's shape has already passed
+    /// PushRouteParser's structural gate, so only login state is branched
+    /// here.
     func handlePushTap(channelKey: String) {
         if phase.isloggedIn {
             pendingChatKey = channelKey
@@ -373,14 +438,16 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 打开会话(键寻址;DM 与群共用)。坏键(登出竞态)直接忽略。
+    /// Open a conversation (key-addressed; DM and group share it). A bad key
+    /// (logout race) is ignored.
     func openChat(key: String) {
         guard let channel = SessionChannel(key: key, selfId: currentUserId) else { return }
         activeChannel = channel
         visibleChannelKey = key
         chatHasMore = false
         chatHistoryLoading = false
-        // store 面(本会话内存)最新在前 → 渲染旧→新;服务端历史异步合并。
+        // The store surface (this session's memory) is newest-first → render
+        // old-to-new; server history is merged asynchronously.
         chatMessages = (service?.history(key: key) ?? []).reversed()
         service?.markRead(key: key)
         refreshSessions()
@@ -399,9 +466,11 @@ final class AppModel: ObservableObject {
         clearTypingState()
     }
 
-    /// 服务端频道历史(跨设备/重装真相面,DM/群共用)按 messageID 去重
-    /// 合并——服务端版本优先(带 id 的真相),本地无 id 的发送侧存档副本
-    /// 保留。首页拉取还带回 hasMore(更早页存在的真相面)。
+    /// Server channel history (the cross-device/reinstall source of truth,
+    /// shared by DM/group) is merged with dedupe by messageID — the server
+    /// version wins (truth with an id), while local id-less sender archive
+    /// copies are kept. The first-page pull also carries hasMore (truth
+    /// about the existence of an earlier page).
     private func loadServerHistory(key: String, beforeTimestamp: Int64 = 0) {
         guard let service = service else { return }
         if beforeTimestamp == 0 { chatHistoryLoading = true }
@@ -411,8 +480,9 @@ final class AppModel: ObservableObject {
                     guard let self = self, self.activeChannel?.key == key,
                         case .success(let resp) = outcome, resp.code == .ok
                     else {
-                        // 失败/已切走:复位在途旗(打开新会话会重置,这里兜
-                        // 翻页失败后按钮卡死)。
+                        // Failure / switched away: reset the in-flight flag
+                        // (opening a new conversation resets it, this backstops
+                        // a stuck button after a failed page).
                         self?.chatHistoryLoading = false
                         return
                     }
@@ -425,8 +495,10 @@ final class AppModel: ObservableObject {
             }
     }
 
-    /// 「加载更早的消息」:以当前展示列表最旧一条的时间戳为游标翻页
-    /// (web loadEarlier 同款)。在途防重入由按钮 disabled/loading 态承担。
+    /// "Load earlier messages": page with the timestamp of the oldest
+    /// displayed message as the cursor (same as the web loadEarlier).
+    /// In-flight re-entry is handled by the button's disabled/loading
+    /// states.
     func loadEarlierTapped() {
         guard let key = activeChannel?.key, !chatHistoryLoading, let oldest = chatMessages.first
         else { return }
@@ -434,7 +506,8 @@ final class AppModel: ObservableObject {
         loadServerHistory(key: key, beforeTimestamp: oldest.timestamp)
     }
 
-    /// 去重合并:同 id 保服务端版本,本地空 id 存档副本保留,时间戳升序。
+    /// Dedupe merge: same id keeps the server version, local empty-id
+    /// archive copies are kept, sorted ascending by timestamp.
     static func mergedMessages(
         local: [Chirp_Chat_ChatMessage], server: [Chirp_Chat_ChatMessage]
     ) -> [Chirp_Chat_ChatMessage] {
@@ -475,9 +548,11 @@ final class AppModel: ObservableObject {
                 guard let self = self else { return }
                 switch outcome {
                 case .success(.sent):
-                    // 发送即停 typing(web send 同款:清 timer + 补一条 stop)。
+                    // Stop typing on send (same as the web send: clear the
+                    // timer + send an extra stop).
                     self.stopTypingIndicator()
-                    // 存档副本已在管线内(save 先于响应),补一条本地渲染即可。
+                    // The archive copy is already in the pipeline (save
+                    // precedes the response), so just add a local render.
                     var message = Chirp_Chat_ChatMessage()
                     message.senderID = service.userId
                     message.channelType = channel.channelType
@@ -485,12 +560,13 @@ final class AppModel: ObservableObject {
                     if channel.kind == .dm { message.receiverID = channel.peerId }
                     message.content = Data(content.utf8)
                     message.timestamp = Int64(Date().timeIntervalSince1970 * 1000)
-                    // 引用随本地副本渲染(服务端校验回填后同值)。
+                    // The quote renders with the local copy (same value after
+                    // server validation backfills it).
                     if !replyToMessageId.isEmpty { message.replyToMessageID = replyToMessageId }
                     if self.activeChannel == channel { self.chatMessages.append(message) }
                     self.refreshSessions()
                 case .success(.queuedOffline):
-                    break // 离线入队已有 toast 事件
+                    break // the offline enqueue already has a toast event
                 case .success(.blocked(let reason)):
                     self.toast = "已拦截:\(reason)"
                 case .success(.rejected(let code)):
@@ -504,15 +580,18 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 会话列表镜像重建(拆分后供扩展文件复用)。
+    /// Rebuild the conversation-list mirror (shared with the extension files
+    /// after the split).
     func refreshSessions() {
         sessionSummaries = service?.sessions.summaries() ?? []
     }
 
-    // ---- typing 上报/展示(P4a) ------------------------------------------------
+    // ---- Typing reports / display (P4a) -----------------------------------------
 
-    /// 输入框内容变化(ChatView onChange 驱动;空串不触发——web 语义)。
-    /// 频道类型随当前会话:DM 报 PRIVATE、群报 GUILD(web 同款)。
+    /// Input text changed (driven by ChatView onChange; an empty string does
+    /// not trigger — the web semantics). Channel type follows the current
+    /// conversation: DMs report PRIVATE, groups report GUILD (same as the
+    /// web).
     func draftChanged(_ text: String) {
         guard !text.isEmpty, let channel = activeChannel, let service = service,
             phase.isloggedIn
@@ -523,12 +602,13 @@ final class AppModel: ObservableObject {
         if let lastStart = typingLastStartAt,
             at.timeIntervalSince(lastStart) < Self.typingStartInterval
         {
-            // 3s 内不重复上报(服务端本也会对重复 start 降温)。
+            // No repeat report within 3s (the server also cools down
+            // duplicate starts anyway).
         } else {
             typingLastStartAt = at
             service.sendTyping(channelType: channelType, channelId: channelId, isTyping: true)
         }
-        // 最后键击 5s 后自动 stop。
+        // Auto-stop 5s after the last keystroke.
         typingStopTask?.cancel()
         typingStopTask = Task { [weak self, channelType, channelId] in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -541,7 +621,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 发送/登出路径的立即停报(清 timer + 补一条 stop)。
+    /// Immediate stop on the send/logout path (clear the timer + send an
+    /// extra stop).
     private func stopTypingIndicator() {
         typingStopTask?.cancel()
         typingStopTask = nil
@@ -554,8 +635,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// TTL 过期清扫:stop 通知丢失时 6s 后仍能灭灯(留 0.5s 余量保证过期
-    /// 判定成立;每次 start/stop 事件重置,到点重查快照)。
+    /// TTL-expiry sweep: extinguishes the banner after 6s when the stop
+    /// notification is lost (0.5s of headroom ensures the expiry check
+    /// holds; reset on every start/stop event and re-check the snapshot when
+    /// it fires).
     private func scheduleTypingSweep() {
         typingSweepTask?.cancel()
         typingSweepTask = Task { [weak self] in
@@ -584,8 +667,9 @@ final class AppModel: ObservableObject {
         typingPeers = []
     }
 
-    /// 反应切换入口(mine → remove;否则 add)。成功路径的快照更新走
-    /// .reactionChanged 事件;这里只兜连接层失败。
+    /// Reaction-toggle entry (mine → remove; otherwise add). Successful-path
+    /// snapshot updates go through the .reactionChanged event; this only
+    /// backs up a connection-layer failure.
     func toggleReaction(messageId: String, emoji: String) {
         guard let service = service else { return }
         let mine = service.reactions.isMine(messageId: messageId, emoji: emoji)
@@ -607,14 +691,17 @@ final class AppModel: ObservableObject {
         "\(code)"
     }
 
-    /// 当前登录用户(气泡左右判定);未登录空串。
+    /// Currently logged-in user (used to decide bubble side); empty when
+    /// logged out.
     var currentUserId: String {
         if case .loggedIn(let id) = phase { return id }
         return ""
     }
 
-    /// 会话列表快照的字节面(P6):UserDefaults 按用户分键(载荷小、写频
-    /// 低),编码/校验在 SessionIndex 内——与 DeviceIdentity 同款闭包缝。
+    /// Byte surface of the conversation-list snapshot (P6): UserDefaults
+    /// keyed per user (small payload, low write frequency), with
+    /// encoding/validation inside SessionIndex — the same closure seam as
+    /// DeviceIdentity.
     private static func sessionSnapshotIO(for userId: String) -> SessionIndex.SnapshotIO {
         let key = "chirp.sessions.\(userId)"
         return SessionIndex.SnapshotIO(
@@ -623,12 +710,14 @@ final class AppModel: ObservableObject {
     }
 
     private static let deviceIdKey = "chirp.device_id"
-    /// 通知 feed 容量上限(android FEED_MAX 同值):满后丢最旧行。
+    /// Notification feed capacity (same value as Android FEED_MAX): drop the
+    /// oldest row when full.
     private static let feedMax = 50
 }
 
-/// 好友行的视图模型(P4c):名册 id + 快照状态。快照缺失或 TTL 过期一律
-/// `.offline`(PresenceIndex.isFresh 已判),壳层不再二次判龄。
+/// View model for a friend row (P4c): roster id + snapshot status. A missing
+/// snapshot or expired TTL is always `.offline` (PresenceIndex.isFresh has
+/// already decided), so the shell does not re-check age.
 struct SocialFriendRow: Identifiable, Equatable {
     let userId: String
     let status: Chirp_Social_PresenceStatus
@@ -636,7 +725,8 @@ struct SocialFriendRow: Identifiable, Equatable {
 
     var id: String { userId }
 
-    /// 小圆点颜色:只有真在线态亮绿,其余按语义色。
+    /// Status dot color: only true online goes bright green; the rest use
+    /// semantic colors.
     var dotColor: PresenceTone {
         switch status {
         case .online: return .online
@@ -661,8 +751,10 @@ struct SocialFriendRow: Identifiable, Equatable {
     }
 }
 
-/// 好友状态小圆点的语义色档(03 稿)。与 Theme 的 PresenceDot 视图分开,
-/// 避免同名撞车——视图无人实例化,语义枚举才是数据面既有符号。
+/// Semantic color tiers for the friend status dot (draft 03). Kept separate
+/// from Theme's PresenceDot view to avoid a name collision — the view is
+/// never instantiated; the semantic enum is the data plane's existing
+/// symbol.
 enum PresenceTone {
     case online
     case away
@@ -671,17 +763,20 @@ enum PresenceTone {
     case offline
 }
 
-/// 通知中心一行(04 稿,android NotifItem 同口径):协议面无服务端通知
-/// 历史,feed 是本客户端登录以来的实时流量记录——随会话消亡。
+/// One notification center row (draft 04, same contract as Android's
+/// NotifItem): the protocol surface has no server-side notification history,
+/// so the feed is this client's real-time traffic record since login — it
+/// dies with the session.
 struct NotifItem: Identifiable, Equatable {
     enum Kind { case message, friend, party, system }
     let id = UUID()
     let kind: Kind
     let title: String
     let body: String
-    /// epoch 毫秒(与消息时间戳同源;好友/组队行取到达时刻)。
+    /// epoch milliseconds (same source as message timestamps; friend/party
+    /// rows use the arrival time).
     let timeMs: Int64
-    /// MESSAGE 行深链到聊天窗的键;其余为 nil。
+    /// Key deep-linking a MESSAGE row to the chat window; nil otherwise.
     let channelKey: String?
 
     init(

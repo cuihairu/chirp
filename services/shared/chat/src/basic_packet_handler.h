@@ -80,15 +80,16 @@ struct FeatureHandlers {
   // null when hub mode is off. The cross-plane reply path resolves the
   // channel's "<game_id>:" prefix against its registrations.
   chirp::network::ChatPeerHub* hub = nullptr;
-  // World-channel level gate (game_chat_features P1, 2026-10-11 拍板形态①
-  // 登录声明): 0 keeps the gate off (default — app/无等级部署不受影响);
-  // N >= 1 rejects world-channel sends from sessions whose LoginRequest
-  // declared a lower level with LEVEL_REQUIRED. The declared level rides
-  // the session registry (session_to_level), same trust class as the
-  // scaffolding identity.
+  // World-channel level gate (game_chat_features P1, decided form (1) on
+  // 2026-10-11, login-declared): 0 keeps the gate off (default -- app and
+  // level-less deployments are unaffected); N >= 1 rejects world-channel
+  // sends from sessions whose LoginRequest declared a lower level with
+  // LEVEL_REQUIRED. The declared level rides the session registry
+  // (session_to_level), in the same trust class as the scaffolding identity.
   int world_channel_min_level = 0;
-  // 防骚扰好友判定（game_chat_features P2，2255-2258）：null 时私聊门的
-  // 好友半边按「非好友」处理（无 Redis 部署只剩同群半边生效）。
+  // Anti-harassment friend check (game_chat_features P2, 2255-2258): when
+  // null, the friend half of the DM gate treats users as "not friends"
+  // (in deployments without Redis only the shared-group half applies).
   chirp::chat::FriendGraph* friend_graph = nullptr;
 };
 

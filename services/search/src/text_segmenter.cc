@@ -7,9 +7,11 @@ namespace search {
 
 namespace {
 
-// 解码 UTF-8 首字节给出的码点长度；非法首字节按 1 处理（原样透传，交由
-// unicode61 当普通字节处理）。输入假定是合法 UTF-8（消息入库侧已按 UTF-8
-// 文本处理）；这里只做长度判定，不做完整校验。
+// Decodes the code point length given by the UTF-8 lead byte; an invalid
+// lead byte is treated as length 1 (passed through verbatim for unicode61
+// to handle as an ordinary byte). The input is assumed to be valid UTF-8
+// (the message ingestion side already handles text as UTF-8); this only
+// decides lengths, it does not fully validate.
 size_t Utf8SequenceLength(unsigned char lead) {
   if (lead < 0x80) return 1;
   if ((lead & 0xE0) == 0xC0) return 2;
@@ -18,14 +20,15 @@ size_t Utf8SequenceLength(unsigned char lead) {
   return 1;
 }
 
-// 三字节 UTF-8 码点（简化处理：本函数只被 len==3 的序列调用）。
+// Three-byte UTF-8 code point (simplified: this function is only called
+// for sequences with len == 3).
 uint32_t Decode3(const unsigned char* p) {
   return (static_cast<uint32_t>(p[0] & 0x0F) << 12) |
          (static_cast<uint32_t>(p[1] & 0x3F) << 6) |
          static_cast<uint32_t>(p[2] & 0x3F);
 }
 
-// 四字节 UTF-8 码点。
+// Four-byte UTF-8 code point.
 uint32_t Decode4(const unsigned char* p) {
   return (static_cast<uint32_t>(p[0] & 0x07) << 18) |
          (static_cast<uint32_t>(p[1] & 0x3F) << 12) |
@@ -67,11 +70,14 @@ std::string SegmentForIndex(const std::string& utf8) {
 
 std::string BuildMatchPhrase(const std::string& keyword) {
   const std::string segmented = SegmentForIndex(keyword);
-  // 「关键词可检索」判据：分词结果里至少有一个 unicode61 认定的 token 字符。
-  // 与本文件的分段覆盖一致——ASCII 字母/数字，或被 SegmentForIndex 拆分的
-  // CJK 码点（拉丁字母经 unicode61 折叠必成 token；全角/CJK 标点、空白都
-  // 不是 token 字符）。逐码点判定，不能按「字节 >= 0x80」偷懒：全角标点
-  // （EF.. 等 UTF-8 首字节）同样是高位字节。
+  // "Keyword is searchable" predicate: the segmented result contains at
+  // least one character that unicode61 considers a token character. This
+  // matches this file's segmentation coverage -- ASCII letters/digits, or
+  // CJK code points split by SegmentForIndex (latin letters always become
+  // tokens after unicode61's case folding; full-width/CJK punctuation and
+  // whitespace are not token characters). Decide per code point; do not
+  // cut corners with "byte >= 0x80": full-width punctuation (lead bytes
+  // such as EF.. in UTF-8) is also a high byte.
   const unsigned char* p = reinterpret_cast<const unsigned char*>(segmented.data());
   const size_t n = segmented.size();
   bool has_token = false;

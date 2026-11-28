@@ -37,7 +37,7 @@ void FillOnlineDevices(const std::shared_ptr<SessionRegistry>& state,
                        chirp::auth::LoginResponse* resp,
                        const Session* exclude) {
   for (const auto& info : ListOnlineDevices(state, user_id, exclude)) {
-    // 初始清单里所有条目都是在线的（offline 不需要列出来）。
+    // Every entry in the initial listing is online (offline ones need not be listed).
     *resp->add_online_devices() = MakePresence(info.platform, info.device_id, true);
   }
 }
@@ -49,7 +49,7 @@ void BroadcastDevicePresence(const std::shared_ptr<SessionRegistry>& state,
                              bool online,
                              const Session* exclude) {
   chirp::auth::DevicesPresenceNotify notify;
-  // 单次绑定变化一条；repeated 保留批量能力。
+  // One entry per binding change; the repeated field keeps bulk capability.
   *notify.add_devices() = MakePresence(NormalizePlatformId(platform), device_id, online);
 
   chirp::gateway::Packet pkt;

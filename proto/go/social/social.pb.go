@@ -1718,8 +1718,9 @@ func (x *FriendRemovedNotify) GetTimestamp() int64 {
 }
 
 // ---------------------------------------------------------------------------
-// 好友上线通知偏好（P1，可关闭）。按用户存，缺省全开——只显式关掉的用户
-// 不再收到 FRIEND_ONLINE_NOTIFY(3029)；花名册 PRESENCE_NOTIFY 不受影响。
+// Friend-online notification preference (P1, can be turned off). Stored per
+// user, default fully on — only users who explicitly turn it off stop receiving
+// FRIEND_ONLINE_NOTIFY(3029); the roster PRESENCE_NOTIFY is unaffected.
 type NotifyPrefs struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	FriendOnlineNotify bool                   `protobuf:"varint,1,opt,name=friend_online_notify,json=friendOnlineNotify,proto3" json:"friend_online_notify,omitempty"`
@@ -1819,7 +1820,7 @@ func (x *SetNotifyPrefsRequest) GetPrefs() *NotifyPrefs {
 type SetNotifyPrefsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"`
-	Prefs         *NotifyPrefs           `protobuf:"bytes,2,opt,name=prefs,proto3" json:"prefs,omitempty"` // 回显生效值
+	Prefs         *NotifyPrefs           `protobuf:"bytes,2,opt,name=prefs,proto3" json:"prefs,omitempty"` // echo of the effective value
 	ServerTime    int64                  `protobuf:"varint,3,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

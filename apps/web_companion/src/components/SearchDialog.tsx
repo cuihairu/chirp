@@ -20,10 +20,13 @@ import { privateKey, type Conversation } from '../state/models';
 import { upsertConversation } from '../state/conversation_store';
 import { zh } from '../i18n/zh';
 
-/** 消息搜索(SEARCH_MESSAGE_REQ/RESP 2248/2249):服务端 FTS 检索,关键词必填,
- *  分页游标(本页最后一条的 timestamp+message_id)由「加载更多」携带。私聊结果
- *  可直接跳转会话;群结果仅当本地已有该群会话时可跳;web 无会话面的频道
- *  (世界/系统等)只读展示。高亮不做——决策记录约定高亮由客户端做,首版从简。 */
+/** Message search (SEARCH_MESSAGE_REQ/RESP 2248/2249): server-side FTS lookup,
+ *  keyword required; the pagination cursor (last item's timestamp+message_id on
+ *  the page) is carried by "load more". Private results navigate straight into
+ *  the conversation; group results navigate only if the group conversation exists
+ *  locally; channels with no conversation surface on web (world/system etc.) are
+ *  read-only. No highlighting — the decision record assigns highlighting to the
+ *  client, kept simple in the first version. */
 export default function SearchDialog({
   open,
   onClose,
@@ -63,7 +66,7 @@ export default function SearchDialog({
     setHasMore(resp.hasMore);
   };
 
-  /** 私聊命中 → 本地补会话并跳转;群命中 → 本地有会话才跳;其余不跳。 */
+  /** Private hit → upsert the conversation locally and navigate; group hit → navigate only if a local conversation exists; others do not navigate. */
   const openMatch = (match: SearchMessageMatch): void => {
     if (match.channelType === ChannelType.PRIVATE && selfId !== '') {
       const peer = match.channelId.split('|').find((id) => id !== selfId);
@@ -159,7 +162,7 @@ export default function SearchDialog({
   );
 }
 
-/** 私聊命中可点开;群命中本地有会话才可点开;其余频道只读。 */
+/** Private hits are openable; group hits are openable only if a local conversation exists; other channels are read-only. */
 function MatchRow({
   match,
   label,

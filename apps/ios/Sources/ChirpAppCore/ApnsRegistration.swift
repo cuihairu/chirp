@@ -2,11 +2,14 @@ import ChirpProtos
 import ChirpProtocol
 import Foundation
 
-/// APNs token 的等待器(蓝本 Android FirebaseTokenSource 的 10s 封顶语义):
-/// 系统的 didRegisterForRemoteNotifications 回调可能早于或晚于注册发起,
-/// offer() 先到就缓存;fetchToken() 时未到则挂起等,超时一律 nil 降级
-/// (dart device_api 对齐:空 token 也注册,推送退化为服务端日志投递)。
-/// 回调恰一帧,offer 迟到(超时后)丢弃。
+/// A waiter for the APNs token (mirrors the Android blueprint
+/// FirebaseTokenSource's 10s-cap semantics): the system
+/// didRegisterForRemoteNotifications callback may arrive before or after
+/// registration starts; an early offer() is cached, and if fetchToken()
+/// runs before it arrives the call suspends to wait — a timeout always
+/// degrades to nil (aligned with dart's device_api: register even with an
+/// empty token, push degrades to server-side log delivery). The callback
+/// fires exactly once; late offers (after timeout) are dropped.
 public final class AwaitedPushTokenSource: PushTokenSource {
     private let lock = NSLock()
     private let timeoutMs: Int64
@@ -21,13 +24,14 @@ public final class AwaitedPushTokenSource: PushTokenSource {
         self.scheduler = scheduler
     }
 
-    /// 壳层在系统回调线程上调用(token=nil 表示注册失败)。
+    /// Called by the shell on the system callback thread (token=nil means
+    /// registration failed).
     public func offer(_ token: String?) {
         let deliver: ((String?) -> Void)?
         lock.lock()
         defer { lock.unlock() }
         if done {
-            return  // 超时已降级,迟到的系统回调丢弃
+            return  // timeout already degraded; drop the late system callback
         }
         if let waiter = self.waiter {
             deliver = waiter
@@ -68,10 +72,11 @@ public final class AwaitedPushTokenSource: PushTokenSource {
     }
 }
 
-/// 设备面(app_gateway WS 5201)注册服务:连接 → 设备面 LOGIN(sdk_gateway
-/// 的 REGISTER_DEVICE 经 GetAuthenticatedSession 守卫,未登录即拒)→
-/// DeviceRegistrar(platform="ios", token 进 apns_token 槽)。UI-free 进包,
-/// Linux 上假传输可测。
+/// Device-plane (app_gateway WS 5201) registration service: connect →
+/// device-plane LOGIN (sdk_gateway's REGISTER_DEVICE guarded by
+/// GetAuthenticatedSession, rejected when not logged in) → DeviceRegistrar
+/// (platform="ios", token goes into the apns_token slot). UI-free inside
+/// the package, testable on Linux with a fake transport.
 public final class DevicePlaneService {
     public enum Event {
         case registered
@@ -129,8 +134,9 @@ public final class DevicePlaneService {
         }
     }
 
-    /// connect → 设备面登录(dev 阶段用户名即 token)→ 注册推送目标。
-    /// tokenSource 为 nil 或报 nil:空 token 照注册(降级)。
+    /// connect → device-plane login (in dev the username is the token) →
+    /// register the push target. A nil tokenSource or one that reports nil:
+    /// register anyway with an empty token (degraded).
     public func register(tokenSource: (any PushTokenSource)? = nil)
         -> Promise<Chirp_Common_ErrorCode>
     {
@@ -160,15 +166,17 @@ public final class DevicePlaneService {
 
     private func deviceLogin() -> Promise<Chirp_Common_ErrorCode> {
         var request = Chirp_Auth_LoginRequest()
-        request.token = userId  // dev 阶段用户名即 token,与 chat 面同口径
+        request.token = userId  // in dev the username is the token, same contract as the chat plane
         request.deviceID = deviceId
         request.platform = "ios"
         return conn.request(spec: MsgSpecs.login, body: request).map { $0.code }
     }
 
-    /// 注册设备清单(GET_USER_DEVICES,P4b 设备面板)。服务端按会话钉
-    /// user_id,请求里的 id 只是形式对齐。设备面断开时直接以 CLOSED 终态
-    /// 失败——壳层据此降级,不重连(重连/注册是 AppModel 的事)。
+    /// Registered-device list (GET_USER_DEVICES, P4b devices panel). The
+    /// server pins user_id per session, so the id in the request is only
+    /// nominal alignment. With the device plane disconnected it fails
+    /// straight to a CLOSED terminal state — the shell degrades on this and
+    /// does not reconnect (reconnect/registration are AppModel's business).
     public func loadDevices() -> Promise<Chirp_AppNotification_GetUserDevicesResponse> {
         guard connectionState == .connected else {
             return Promise<Chirp_AppNotification_GetUserDevicesResponse>.failed(
@@ -179,9 +187,10 @@ public final class DevicePlaneService {
         return conn.request(spec: MsgSpecs.getUserDevices, body: request)
     }
 
-    /// 游戏在线状态面(P4d,web game_presence_api.ts 对位):GET_GAME_
-    /// PRESENCE(playerID 留空=会话钉的自己)→ 开关 + 游戏清单。失败即
-    /// unavailable 降级,不重试不抛 UI。
+    /// Game online-status plane (P4d, counterpart of the web
+    /// game_presence_api.ts): GET_GAME_PRESENCE (an empty playerID = the
+    /// session-pinned self) → toggle + game list. A failure degrades to
+    /// unavailable, with no retry and no UI throw.
     public func refreshGamePresence() -> Promise<Chirp_Common_ErrorCode> {
         guard connectionState == .connected else {
             gamePresence.markUnavailable()
@@ -206,7 +215,8 @@ public final class DevicePlaneService {
             }
     }
 
-    /// 开关翻转:成功先本地回显,再复核拉取(服务端为准;web 同款)。
+    /// Toggle flip: on success echo locally first, then verify with a pull
+    /// (the server is authoritative; same as the web).
     public func setGamePresenceEnabled(_ enabled: Bool)
         -> Promise<Chirp_Common_ErrorCode>
     {
@@ -232,7 +242,7 @@ public final class DevicePlaneService {
             }
     }
 
-    /// 断开设备面;幂等。
+    /// Disconnect the device plane; idempotent.
     public func shutdown() {
         conn.disconnect()
     }

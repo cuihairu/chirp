@@ -1,7 +1,7 @@
 import XCTest
 @testable import ChirpAppCore
 
-/// P4e 起按键寻址('p:'+排序对 / 'g:'+群 id,web conversation key 同位)。
+/// From P4e on, addressed by key ('p:' + sorted pair / 'g:' + group id, same slot as the web conversation key).
 final class SessionIndexTests: XCTestCase {
     func testDmChannelIdJoinIsOrderIndependent() {
         XCTAssertEqual(SessionIndex.dmChannelId("alice", "bob"), "alice|bob")
@@ -14,9 +14,9 @@ final class SessionIndexTests: XCTestCase {
         index.recordIncoming(dmText("bob", "alice", id: "m2", text: "在吗", ts: 200))
         index.recordIncoming(dmText("carol", "alice", id: "m3", text: "hi", ts: 150))
 
-        // 入站 DM 折成排序对键——与出站 'p:alice|bob' 同桶。
+        // Inbound DMs fold into the sorted-pair key — the same bucket as outbound 'p:alice|bob'.
         let summaries = index.summaries()
-        XCTAssertEqual(summaries.map(\.key), ["p:alice|bob", "p:alice|carol"])  // 时间戳降序
+        XCTAssertEqual(summaries.map(\.key), ["p:alice|bob", "p:alice|carol"])  // Timestamps in descending order
         XCTAssertEqual(summaries[0].kind, .dm)
         XCTAssertEqual(summaries[0].peerId, "bob")
         XCTAssertEqual(summaries[0].lastMessage, "在吗")
@@ -41,7 +41,7 @@ final class SessionIndexTests: XCTestCase {
         index.markRead(key: "p:alice|bob")
         XCTAssertEqual(index.summary(key: "p:alice|bob")?.unread, 0)
         XCTAssertEqual(index.summary(key: "p:alice|bob")?.lastMessage, "在吗", "预览保留")
-        index.markRead(key: "p:alice|nobody")  // 未知对端:无副作用
+        index.markRead(key: "p:alice|nobody")  // Unknown peer: no side effects
         XCTAssertNil(index.summary(key: "p:alice|nobody"))
     }
 
@@ -51,10 +51,10 @@ final class SessionIndexTests: XCTestCase {
         XCTAssertTrue(index.summaries().isEmpty)
     }
 
-    // ---- 群桶(P4e) -----------------------------------------------------------
+    // ---- Group bucket (P4e) ----------------------------------------------------
 
-    /// 群消息按频道归 'g:' 桶:不同发信人同一群落同一行,且**不再**按发信人
-    /// 折出 DM 会话(回归向量:对端是群,不是发信人)。
+    /// Group messages go into the 'g:' bucket by channel: different senders in one group land in one row, and **no longer** fold by sender
+    /// into a DM session (regression vector: the peer is the group, not the sender).
     func testGroupIncomingBucketsByChannelNotSender() {
         let index = SessionIndex(selfId: "alice")
         index.recordIncoming(groupText("bob", groupId: "g1", id: "m1", text: "早", ts: 100))
@@ -79,8 +79,8 @@ final class SessionIndexTests: XCTestCase {
         XCTAssertTrue(index.summaries().isEmpty)
     }
 
-    /// 名单引导:ensureGroup 先落空行(无预览),后续消息在同一行累计;
-    /// remove 整行丢弃(预览与未读一并)。
+    /// Roster bootstrap: ensureGroup first lands an empty row (no preview), later messages accumulate in that same row;
+    /// remove discards the whole row (preview and unread together).
     func testEnsureGroupBootstrapsRowThenRemoveDropsIt() {
         let index = SessionIndex(selfId: "alice")
         index.ensureGroup(groupId: "g1")
@@ -94,19 +94,19 @@ final class SessionIndexTests: XCTestCase {
         XCTAssertEqual(summary?.lastMessage, "早")
         XCTAssertEqual(summary?.unread, 1)
 
-        index.ensureGroup(groupId: "g1")  // 幂等:已有条目不动预览
+        index.ensureGroup(groupId: "g1")  // Idempotent: an existing entry leaves the preview untouched
         XCTAssertEqual(index.summary(key: "g:g1")?.unread, 1)
-        index.ensureGroup(groupId: "")  // 空 id 无副作用
+        index.ensureGroup(groupId: "")  // Empty id has no side effects
 
         index.remove(key: "g:g1")
         XCTAssertNil(index.summary(key: "g:g1"))
         XCTAssertEqual(index.unreadTotal(), 0)
     }
 
-    // ---- 快照持久化(P6) ------------------------------------------------------
+    // ---- Snapshot persistence (P6) --------------------------------------------
 
-    /// 构造回灌:预览/未读/时间戳跨「重启」存活;kind/peerId 从键反解
-    /// (线格式不存冗余)。
+    /// Construction replay: preview/unread/timestamp survive a "restart"; kind/peerId are decoded from the key
+    /// (the wire format stores no redundancy).
     func testSnapshotHydratesSummariesOnInit() {
         let mem = MemorySnapshotIO()
         let seed = SessionIndex(selfId: "alice", snapshotIO: mem.io())
@@ -126,8 +126,8 @@ final class SessionIndexTests: XCTestCase {
         XCTAssertEqual(summaries[2].peerId, "g1")
     }
 
-    /// 线格式直投(v1):坏行丢(畸形键/未知前缀/别人的 DM 对),负未读钳 0
-    /// ——键即身份,载入过 SessionChannel 结构门 + 含自己侧的成员门。
+    /// Direct wire-format injection (v1): bad lines are dropped (malformed key/unknown prefix/another user's DM pair), negative unread is clamped to 0
+    /// — the key is the identity; loading passes the SessionChannel structural gate plus the membership gate requiring the self side.
     func testSnapshotDropsMalformedForeignRowsAndClampsUnread() {
         let mem = MemorySnapshotIO()
         mem.data = Data("""
@@ -147,7 +147,7 @@ final class SessionIndexTests: XCTestCase {
         XCTAssertEqual(index.summary(key: "g:g1")?.unread, 2)
     }
 
-    /// 异版本与破损字节:一律当全新开始(预览是可重建的缓存面,不报错)。
+    /// Foreign versions and corrupt bytes: always treated as a fresh start (previews are a rebuildable cache surface, no error).
     func testSnapshotVersionGateAndCorruptionYieldFreshIndex() {
         let mem = MemorySnapshotIO()
         mem.data = Data("""
@@ -163,7 +163,7 @@ final class SessionIndexTests: XCTestCase {
             "破损字节当全新开始")
     }
 
-    /// markRead/remove 的变更也落盘:清零与摘行都跨重启生效。
+    /// markRead/remove changes are also persisted: clearing and row removal both survive a restart.
     func testMarkReadAndRemovePersistAcrossRelaunch() {
         let mem = MemorySnapshotIO()
         let seed = SessionIndex(selfId: "alice", snapshotIO: mem.io())
@@ -180,7 +180,7 @@ final class SessionIndexTests: XCTestCase {
         XCTAssertTrue(afterDelete.summaries().isEmpty, "删除跨启动")
     }
 
-    /// 空操作不落盘:未知键 markRead/remove、已有行 ensureGroup 都不写。
+    /// No-ops are not persisted: markRead/remove on unknown keys and ensureGroup on an existing row write nothing.
     func testNoOpMutationsDoNotSave() {
         let mem = MemorySnapshotIO()
         let index = SessionIndex(selfId: "alice", snapshotIO: mem.io())
@@ -196,7 +196,7 @@ final class SessionIndexTests: XCTestCase {
         XCTAssertEqual(mem.saves, 1, "幂等不再写")
     }
 
-    /// 名单引导不冲掉回灌的预览(登录后 refreshGroups 的路径)。
+    /// Roster bootstrap does not overwrite replayed previews (the post-login refreshGroups path).
     func testEnsureGroupKeepsHydratedPreview() {
         let mem = MemorySnapshotIO()
         let seed = SessionIndex(selfId: "alice", snapshotIO: mem.io())

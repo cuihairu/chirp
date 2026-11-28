@@ -288,7 +288,7 @@ TEST(ChatValidationTest, RejectsLogoutForAuthenticatedEmptyUserId) {
   EXPECT_EQ(ValidateLogoutRequest(req, "alice", "chat_session_alice"), chirp::common::AUTH_FAILED);
 }
 
-// --- content length limits (game_chat_features P0 消息长度限制) ---
+// --- content length limits (game_chat_features P0 message length limit) ---
 
 namespace {
 
@@ -365,8 +365,9 @@ TEST(ChatValidationTest, SystemChannelContentLimitIsEnforced) {
 }
 
 TEST(ChatValidationTest, ValidateSendMessageRequestPropagatesContentTooLong) {
-  // P1 专码批次：合并校验器把长度超限的专码原样上抛（此前折叠为
-  // INVALID_PARAM），发送入口直接回给客户端。
+  // P1 dedicated-code batch: the merged validator propagates the length
+  // overrun's dedicated code as-is (previously folded into INVALID_PARAM),
+  // and the send entry returns it straight to the client.
   SendMessageRequest req;
   req.set_sender_id("alice");
   req.set_channel_type(PRIVATE);
@@ -395,7 +396,7 @@ TEST(ChatValidationTest, SendValidationAppliesTheWorldLengthLimit) {
   req.set_content(std::string(100, 'a'));
   EXPECT_EQ(ValidateSendMessageRequest(req, "alice"), chirp::common::OK);
 
-  // P1 专码批次后超长在合并校验器里就是 CONTENT_TOO_LONG（不再折叠）。
+  // After the P1 dedicated-code batch, an overrun in the merged validator is CONTENT_TOO_LONG (no longer folded).
   req.set_content(std::string(101, 'a'));
   EXPECT_EQ(ValidateSendMessageRequest(req, "alice"), chirp::common::CONTENT_TOO_LONG);
 }

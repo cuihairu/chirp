@@ -43,9 +43,10 @@ using UnblockMessageSenderDispatch = std::function<void(
 using GetBlockedSendersDispatch = std::function<void(
     const std::shared_ptr<network::Session>& session, const chat::GetBlockedSendersRequest& req,
     int64_t seq)>;
-// 撤回/版主删除（DELETE_MESSAGE，game_chat_features P0）：is_hard_delete=false
-// 且请求者是发送者本人即撤回，true 走版主治理路径。enhanced 形态此前没有这个
-// 槽位——游戏平面因此一直没有撤回入口。
+// Recall/moderator deletion (DELETE_MESSAGE, game_chat_features P0):
+// is_hard_delete=false with the requester being the original sender means a
+// recall; true takes the moderator-governance path. The enhanced form had no
+// such slot before -- the game plane therefore had no recall entry point.
 using DeleteMessageDispatch = std::function<void(
     const std::shared_ptr<network::Session>& session, const chat::DeleteMessageRequest& req,
     int64_t seq)>;
@@ -58,15 +59,17 @@ struct DistributedDispatchHandlers {
   LogoutDispatch on_logout;
   // Client confirms it received a CHAT_MESSAGE_NOTIFY (delivery tracking).
   MessageAckDispatch on_message_ack;
-  // Channel mutes (game_chat_features P0 频道屏蔽): per-user push filters.
+  // Channel mutes (game_chat_features P0 channel block): per-user push filters.
   SetChannelMuteDispatch on_set_channel_mute;
   GetChannelMutesDispatch on_get_channel_mutes;
-  // 黑名单（game_chat_features P0）：拉黑后对方的频道/私聊消息不再投递。
+  // Blocklist (game_chat_features P0): after blocking, the other party's
+  // channel/DM messages are no longer delivered.
   BlockMessageSenderDispatch on_block_message_sender;
   UnblockMessageSenderDispatch on_unblock_message_sender;
   GetBlockedSendersDispatch on_get_blocked_senders;
-  // 撤回/版主软删（game_chat_features P0）：成功回 DELETE_MESSAGE_RESP，
-  // 并向频道成员广播 MESSAGE_DELETED_NOTIFY、在历史存档立墓碑。
+  // Recall/moderator soft delete (game_chat_features P0): on success reply
+  // DELETE_MESSAGE_RESP, broadcast MESSAGE_DELETED_NOTIFY to channel members
+  // and set a tombstone in the history archive.
   DeleteMessageDispatch on_delete_message;
 };
 

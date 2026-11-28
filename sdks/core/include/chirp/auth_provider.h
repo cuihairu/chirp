@@ -6,23 +6,26 @@
 namespace chirp {
 namespace sdk {
 
-// 认证提供者：游戏实现此接口，将游戏自己的登录系统与 SDK 对接。
-// SDK 在需要认证时调用 GetToken()，token 过期时调用 OnTokenExpired()。
+// Auth provider: the game implements this interface to connect its own login
+// system to the SDK. The SDK calls GetToken() when it needs authentication and
+// OnTokenExpired() when the token has expired.
 class AuthProvider {
  public:
   virtual ~AuthProvider() = default;
 
-  // 提供认证 token（游戏登录系统签发的 JWT 或自定义 token）。
-  // SDK 在 Connect 后首次 Login 时调用。
+  // Provide the auth token (a JWT or custom token issued by the game login
+  // system). The SDK calls this on the first Login after Connect.
   virtual std::string GetToken() = 0;
 
-  // token 过期回调。SDK 检测到服务器返回 AUTH_FAILED 时触发。
-  // renew 回调：游戏刷新 token 后调用 renew(new_token)，SDK 自动重试登录。
-  // 如果游戏无法刷新（如登录态已失效），不调用 renew，SDK 进入 Disconnected 状态。
+  // Token-expired callback. Fires when the SDK detects AUTH_FAILED from the
+  // server. The renew callback: after refreshing the token the game calls
+  // renew(new_token) and the SDK retries login automatically. If the game
+  // cannot refresh (e.g. the login session is no longer valid), it does not
+  // call renew and the SDK enters the Disconnected state.
   virtual void OnTokenExpired(
       std::function<void(const std::string&)> renew) = 0;
 
-  // 认证结果回调。
+  // Auth result callback.
   virtual void OnAuthResult(int /*code*/, const std::string& /*user_id*/) {}
 };
 

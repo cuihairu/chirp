@@ -16,7 +16,7 @@ namespace chirp::network {
 /// shared by the connection-facing services (gateway, app_gateway, chat).
 /// A session is bound after successful login. The session identity is the
 /// (user_id, platform) pair: rebinding the same pair kicks the previous
-/// session (多端在线顶号：同 platform 新登录顶掉旧会话，跨 platform 共存),
+/// session (multi-device online takeover: a new login on the same platform displaces the old session, while other platforms coexist),
 /// while another platform of the same user coexists. Rebinding the same
 /// connection drops its previous binding. The same device reconnecting
 /// keeps its idempotent rebind semantics: it carries the same platform, so

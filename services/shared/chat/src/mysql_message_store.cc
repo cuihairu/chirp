@@ -11,9 +11,11 @@ namespace chat {
 namespace {
 using Logger = chirp::common::Logger;
 
-// 链接元数据（P1 COORD_LINK = CoordMetadata 序列化字节）走 HEX 列存取：
-// FetchResults 按行值原样拼串，含 NUL 的字节会被截断，读回必损；
-// HEX 编码是纯 ASCII，写入 UNHEX()、读取 HEX()，二进制安全。
+// Link metadata (P1 COORD_LINK = CoordMetadata serialized bytes) uses HEX
+// column storage: FetchResults concatenates row values verbatim, so bytes
+// containing NUL would be truncated and the readback would always be
+// damaged; HEX encoding is pure ASCII — written with UNHEX(), read with
+// HEX() — and is binary-safe.
 std::string HexEncode(const std::string& bytes) {
   static const char* kHex = "0123456789ABCDEF";
   std::string out;
@@ -48,8 +50,9 @@ bool HexDecode(const std::string& hex, std::string* out) {
   return true;
 }
 
-// metadata 落库值：空元数据写 SQL NULL，非空走 HEX 编码列（纯 ASCII，
-// 字节面含 NUL/引号也无须转义）。
+// The stored value for metadata: empty metadata is written as SQL NULL,
+// non-empty goes through the HEX-encoded column (pure ASCII — no escaping
+// is needed even if the byte plane carries NUL or quotes).
 std::string MetadataValueSql(const std::string& metadata) {
   if (metadata.empty()) {
     return "NULL";
@@ -246,29 +249,36 @@ bool MySQLMessageStore::Initialize() {
     return false;
   }
 
-  // 存量表升级：CREATE TABLE IF NOT EXISTS 不会给既有表补列。新装库上一句
-  // 已带 reply_to；老库走这条 ALTER，重复加列的报错（code 1060）按幂等放行。
+  // Existing-table upgrade: CREATE TABLE IF NOT EXISTS does not add columns
+  // to a pre-existing table. The previous statement already carries
+  // reply_to for fresh installs; legacy databases use this ALTER, and the
+  // duplicate-column error (code 1060) is tolerated idempotently.
   if (!conn->Execute("ALTER TABLE messages ADD COLUMN reply_to VARCHAR(255)")) {
     Logger::Instance().Info("messages.reply_to column already present (or ALTER unsupported); keeping schema as-is");
   }
 
-  // 撤回墓碑（P0）：同 reply_to 的幂等补列模式。
+  // Recall tombstone (P0): the same idempotent column-top-up pattern as
+  // reply_to.
   if (!conn->Execute(
           "ALTER TABLE messages ADD COLUMN is_recalled TINYINT NOT NULL DEFAULT 0")) {
     Logger::Instance().Info("messages.is_recalled column already present (or ALTER unsupported); keeping schema as-is");
   }
 
-  // 发送者类型（ActorKind 收敛，0=玩家）：同幂等补列模式。漏这列时
-  // StoreMessage 的 INSERT 报 Unknown column 'sender_kind'，消息永不落库
-  // （CI run 37999931716 实证：同 job 先跑的 --smoke-chat 用本 EnsureSchema
-  // 建出的表缺列，--smoke-search 的 init_db.sql 因 IF NOT EXISTS 成了 no-op）。
+  // Sender kind (ActorKind convergence, 0 = player): the same idempotent
+  // column-top-up pattern. Without this column the INSERT in StoreMessage
+  // fails with Unknown column 'sender_kind' and messages are never persisted
+  // (proven by CI run 37999931716: the --smoke-chat job that ran first in the
+  // same job used a table created by this EnsureSchema that lacked the
+  // column, while --smoke-search's init_db.sql was a no-op due to IF NOT
+  // EXISTS).
   if (!conn->Execute(
           "ALTER TABLE messages ADD COLUMN sender_kind INT NOT NULL DEFAULT 0")) {
     Logger::Instance().Info("messages.sender_kind column already present (or ALTER unsupported); keeping schema as-is");
   }
 
-  // 链接元数据（P1 COORD_LINK = CoordMetadata 序列化字节）。BLOB 可空：
-  // 空 metadata 落 NULL，老库无此列时按空元数据处理。
+  // Link metadata (P1 COORD_LINK = CoordMetadata serialized bytes). The BLOB
+  // is nullable: empty metadata lands as NULL; databases without this column
+  // treat metadata as empty.
   if (!conn->Execute("ALTER TABLE messages ADD COLUMN metadata BLOB")) {
     Logger::Instance().Info("messages.metadata column already present (or ALTER unsupported); keeping schema as-is");
   }
@@ -318,8 +328,9 @@ bool MySQLMessageStore::StoreMessage(const StoredMessage& message) {
     return false;
   }
 
-  // metadata（链接元数据）走 HEX 编码列：字节面含 NUL/引号也无须转义,
-  // 空 metadata 落 NULL（不是 UNHEX('')）。
+  // metadata (link metadata) goes through the HEX-encoded column: no
+  // escaping is needed even when the byte plane carries NUL/quotes, and
+  // empty metadata lands as NULL (not UNHEX('')).
   const std::string metadata_value = MetadataValueSql(message.metadata);
   std::string query = "INSERT INTO messages (message_id, sender_id, receiver_id, channel_id, "
                      "channel_type, msg_type, content, timestamp, created_at, reply_to, "
@@ -390,18 +401,21 @@ std::vector<StoredMessage> MySQLMessageStore::GetHistory(const std::string& chan
     if (row.size() > 8) {
       msg.reply_to_message_id = row[8];
     }
-    // 老库尚未补 is_recalled 列时按未撤回处理（同 reply_to 的旧 schema 容忍）。
+    // A legacy database lacking the is_recalled column is treated as not
+    // recalled (the same legacy-schema tolerance as reply_to).
     if (row.size() > 9) {
       msg.is_recalled = row[9] == "1" || row[9] == "true";
     }
-    // 老库尚未补 sender_kind 列时按普通玩家处理（同上旧 schema 容忍）。
+    // A legacy database lacking the sender_kind column is treated as a
+    // normal player (same legacy-schema tolerance as above).
     if (row.size() > 10) {
       msg.sender_kind = std::stoi(row[10]);
     }
-    // 老库尚未补 metadata 列时按无元数据处理（同上旧 schema 容忍）；
-    // 列为空时 HEX() 返回 NULL（此处渲染成字面 "NULL"）。
+    // A legacy database lacking the metadata column is treated as having no
+    // metadata (same legacy-schema tolerance as above); when the column is
+    // empty HEX() returns NULL (rendered here as the literal "NULL").
     if (row.size() > 11 && row[11] != "NULL") {
-      std::ignore = HexDecode(row[11], &msg.metadata);  // 非 HEX 输入丢弃，不中断整页
+      std::ignore = HexDecode(row[11], &msg.metadata);  // non-HEX input is discarded, not interrupting the whole page
     }
     messages.push_back(std::move(msg));
   }
@@ -432,10 +446,13 @@ bool MySQLMessageStore::MessageExists(const std::string& channel_id,
   return !rows.empty();
 }
 
-// 撤回墓碑（P0）：按 channel_id + message_id 精确置位**并抹除正文**（message_id
-// 全表唯一，channel_id 条件是防御，防跨会话误标）。只置位不抹除的话，历史读回
-// 依旧带着原文，撤回就退化成「客户端不渲染就当没发生」。
-// 幂等：重复撤回重复置位/清空均无副作用。
+// Recall tombstone (P0): set precisely by channel_id + message_id AND erase
+// the body (message_id is unique across the table; the channel_id predicate
+// is defensive, guarding against cross-session mislabeling). Setting the
+// flag without erasing leaves the original text in history readbacks, and
+// the recall degenerates into "never happened unless the client renders it".
+// Idempotent: repeated recalls (repeated flag sets/clears) have no side
+// effects.
 bool MySQLMessageStore::MarkMessageRecalled(const std::string& channel_id,
                                             const std::string& message_id) {
   auto conn = pool_->GetConnection();
@@ -459,8 +476,10 @@ uint64_t MySQLMessageStore::ExpireBefore(int64_t private_cutoff_ms, int64_t othe
     return 0;
   }
 
-  // 一条 DELETE 两个 cutoff：私聊（channel_type = 0）与其余频道各自保留窗。
-  // epoch 毫秒恒正，cutoff <= 0 的子句天然匹配不到行（= 该类不清理）。
+  // One DELETE with both cutoffs: private chats (channel_type = 0) and the
+  // other channels each get their own retention window. Epoch-ms values are
+  // always positive, so a cutoff <= 0 clause naturally matches no rows (that
+  // class is not cleaned).
   std::string query =
       "DELETE FROM messages WHERE (channel_type = 0 AND timestamp < " +
       std::to_string(private_cutoff_ms) + ") OR (channel_type != 0 AND timestamp < " +

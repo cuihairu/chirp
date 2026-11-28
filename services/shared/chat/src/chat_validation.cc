@@ -133,8 +133,9 @@ chirp::common::ErrorCode ValidateCoordMetadata(const SendMessageRequest& req) {
     return chirp::common::OK;
   }
   CoordMetadata coord;
-  // ParseFromString 对空串返回 true（空消息合法），所以 map_id 空判覆盖
-  // 「没带 metadata」与「metadata 解析不出」两种输入。
+  // ParseFromString returns true for an empty string (an empty message is
+  // valid), so the map_id emptiness check covers both "no metadata" and
+  // "metadata could not be parsed" inputs.
   if (!coord.ParseFromString(req.metadata()) || coord.map_id().empty()) {
     return chirp::common::INVALID_PARAM;
   }
@@ -146,7 +147,8 @@ chirp::common::ErrorCode ValidateItemMetadata(const SendMessageRequest& req) {
     return chirp::common::OK;
   }
   ItemMetadata item;
-  // 空串同上：item_id 空判同时覆盖「没带 metadata」与「解析不出」。
+  // Same for an empty string: the item_id emptiness check covers both "no
+  // metadata" and "could not be parsed".
   if (!item.ParseFromString(req.metadata()) || item.item_id().empty()) {
     return chirp::common::INVALID_PARAM;
   }
@@ -158,7 +160,8 @@ chirp::common::ErrorCode ValidateAchievementMetadata(const SendMessageRequest& r
     return chirp::common::OK;
   }
   AchievementMetadata achievement;
-  // 空串同上：achievement_id 空判同时覆盖「没带 metadata」与「解析不出」。
+  // Same for an empty string: the achievement_id emptiness check covers
+  // both "no metadata" and "could not be parsed".
   if (!achievement.ParseFromString(req.metadata()) ||
       achievement.achievement_id().empty()) {
     return chirp::common::INVALID_PARAM;
@@ -171,9 +174,12 @@ chirp::common::ErrorCode ValidateTradeMetadata(const SendMessageRequest& req) {
     return chirp::common::OK;
   }
   TradeMetadata trade;
-  // 空串同上：trade_id 空判同时覆盖「没带 metadata」与「解析不出」。
-  // status 是展示文本（proto 注释约定 CREATED/ACCEPTED/COMPLETED/CANCELLED），
-  // 门不锁枚举——新状态值不应被旧服务端挡下，与「不越权校验未启用语义」同口径。
+  // Same for an empty string: the trade_id emptiness check covers both "no
+  // metadata" and "could not be parsed". status is display text (the proto
+  // comments define CREATED/ACCEPTED/COMPLETED/CANCELLED), and the gate does
+  // not lock the enum -- new status values must not be blocked by an older
+  // server, matching the same contract as "no overreach validating disabled
+  // semantics".
   if (!trade.ParseFromString(req.metadata()) || trade.trade_id().empty()) {
     return chirp::common::INVALID_PARAM;
   }
@@ -181,8 +187,10 @@ chirp::common::ErrorCode ValidateTradeMetadata(const SendMessageRequest& req) {
 }
 
 chirp::common::ErrorCode ValidateRecruitMetadata(const SendMessageRequest& req) {
-  // 公会/组队招募同门：各自按对应 Metadata 解析且 id 非空（空判同时覆盖
-  // 「没带 metadata」与「解析不出」），其余 msg_type 原样透传。
+  // Guild/party recruits share the gate: each parses against its own
+  // Metadata with a non-empty id (the emptiness check covers both "no
+  // metadata" and "could not be parsed"); other msg_type values pass
+  // through untouched.
   if (req.msg_type() == GUILD_RECRUIT) {
     GuildRecruitMetadata guild;
     if (!guild.ParseFromString(req.metadata()) || guild.guild_id().empty()) {
@@ -202,7 +210,8 @@ chirp::common::ErrorCode ValidateSkillMetadata(const SendMessageRequest& req) {
     return chirp::common::OK;
   }
   SkillMetadata skill;
-  // 空串同上：skill_id 空判同时覆盖「没带 metadata」与「解析不出」。
+  // Same for an empty string: the skill_id emptiness check covers both "no
+  // metadata" and "could not be parsed".
   if (!skill.ParseFromString(req.metadata()) || skill.skill_id().empty()) {
     return chirp::common::INVALID_PARAM;
   }
@@ -221,38 +230,44 @@ chirp::common::ErrorCode ValidateSendMessageRequest(const SendMessageRequest& re
       length_code != chirp::common::OK) {
     return length_code;
   }
-  // 坐标链接的载荷校验与正文长度同层：垃圾/缺 map_id 的 metadata 在落任何
-  // 存储之前就拦下，不留「坐标卡片但坐标是空的」幽灵消息。
+  // Coordinate-link payload validation sits at the same layer as body
+  // length: garbage metadata or a missing map_id is stopped before anything
+  // is stored, leaving no ghost message of "a coordinate card with empty
+  // coordinates".
   if (const chirp::common::ErrorCode coord_code = ValidateCoordMetadata(req);
       coord_code != chirp::common::OK) {
     return coord_code;
   }
-  // 物品链接（P0 ITEM_LINK）与坐标链接同层：垃圾/缺 item_id 的 metadata
-  // 同样在落任何存储之前拦下。
+  // The item link (P0 ITEM_LINK) sits at the same layer as the coordinate
+  // link: garbage metadata or a missing item_id is likewise stopped before
+  // anything is stored.
   if (const chirp::common::ErrorCode item_code = ValidateItemMetadata(req);
       item_code != chirp::common::OK) {
     return item_code;
   }
-  // 成就分享（P1 ACHIEVEMENT）与坐标/物品链接同层：垃圾/缺 achievement_id
-  // 的 metadata 同样在落任何存储之前拦下。
+  // The achievement share (P1 ACHIEVEMENT) sits at the same layer as the
+  // coordinate/item links: garbage metadata or a missing achievement_id is
+  // likewise stopped before anything is stored.
   if (const chirp::common::ErrorCode achievement_code = ValidateAchievementMetadata(req);
       achievement_code != chirp::common::OK) {
     return achievement_code;
   }
-  // 交易状态（P1 TRADE_STATUS）与成就分享同层：垃圾/缺 trade_id 的 metadata
-  // 同样在落任何存储之前拦下。
+  // The trade status (P1 TRADE_STATUS) sits at the same layer as the
+  // achievement share: garbage metadata or a missing trade_id is likewise
+  // stopped before anything is stored.
   if (const chirp::common::ErrorCode trade_code = ValidateTradeMetadata(req);
       trade_code != chirp::common::OK) {
     return trade_code;
   }
-  // 招募卡片（P1 GUILD_RECRUIT/PARTY_RECRUIT）同层：垃圾/缺 id 的 metadata
-  // 同样在落任何存储之前拦下。
+  // The recruit cards (P1 GUILD_RECRUIT/PARTY_RECRUIT) sit at the same
+  // layer: garbage metadata or a missing id is likewise stopped before
+  // anything is stored.
   if (const chirp::common::ErrorCode recruit_code = ValidateRecruitMetadata(req);
       recruit_code != chirp::common::OK) {
     return recruit_code;
   }
-  // 技能链接（P1 SKILL_LINK）同层：垃圾/缺 skill_id 的 metadata 同样在落
-  // 任何存储之前拦下。
+  // The skill link (P1 SKILL_LINK) sits at the same layer: garbage metadata
+  // or a missing skill_id is likewise stopped before anything is stored.
   if (const chirp::common::ErrorCode skill_code = ValidateSkillMetadata(req);
       skill_code != chirp::common::OK) {
     return skill_code;

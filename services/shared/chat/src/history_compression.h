@@ -4,7 +4,8 @@
 
 namespace chirp::chat {
 
-/// History-readback compression (game_chat_features P2 消息压缩,
+/// History-readback compression (game_chat_features P2 message
+/// compression,
 /// 2026-10-15): switches a filled GetHistoryResponse to the gzip form for
 /// sessions that declared LoginRequest.supports_gzip at login. The
 /// messages list is swapped into a GetHistoryResponse-shaped payload that

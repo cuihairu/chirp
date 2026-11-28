@@ -1,7 +1,7 @@
 /**
- * Chat 视图映射层：把 wire 形态（proto 消息 / metadata / 反应）翻成 UI
- * store 的视图对象。纯函数、无框架、无副作用；连接与 store 编排留在
- * chat_api.ts，这里只做解析。
+ * Chat view mapping layer: turns wire shapes (proto messages / metadata / reactions) into
+ * UI store view objects. Pure functions, framework-free, side-effect-free; connection and
+ * store orchestration stays in chat_api.ts, this module only does decoding.
  */
 import {
   AchievementMetadata,
@@ -39,14 +39,15 @@ export interface ChannelRef {
 export const decodeText = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
 /**
- * 系统级消息面（P0 消息展示）：走马灯 = PRIORITY_URGENT 且 ttl_seconds > 0
- * （屏幕顶部滚动，新的替换旧的）；系统弹窗 = PRIORITY_HIGH（维护通知、全服
- * 奖励）。其余优先级按普通气泡渲染，不产生系统面事件。
+ * System-level message surfaces (P0 message display): marquee = PRIORITY_URGENT with
+ * ttl_seconds > 0 (scrolling at the top of the screen, new replaces old); system popup =
+ * PRIORITY_HIGH (maintenance notices, server-wide rewards). Other priorities render as
+ * ordinary bubbles and produce no system surface events.
  */
 export interface SystemSurface {
   type: 'marquee' | 'announce';
   content: string;
-  /** 走马灯展示时长（秒）；announce 无时长语义，恒 0。 */
+  /** Marquee display duration (seconds); announce has no duration semantics, always 0. */
   ttlSeconds: number;
   messageId: string;
 }
@@ -66,8 +67,9 @@ export const systemSurfaceOf = (msg: ChatMessage): SystemSurface | null => {
   return null;
 };
 
-// 坐标卡片解析：非 COORD_LINK 或 metadata 解析不出 / 缺 map_id 一律 undefined
-// （气泡当普通文本渲染），与服务端 ValidateCoordMetadata 的拒绝口径一致。
+// Coordinate card decoding: non-COORD_LINK, or metadata that fails to decode / lacks map_id,
+// always yields undefined (the bubble renders as plain text), matching the server's
+// ValidateCoordMetadata rejection contract.
 const coordViewOf = (msg: ChatMessage): CoordView | undefined => {
   if (msg.msgType !== MsgType.COORD_LINK || msg.metadata.length === 0) return undefined;
   let coord: CoordMetadata;
@@ -80,8 +82,9 @@ const coordViewOf = (msg: ChatMessage): CoordView | undefined => {
   return { mapId: coord.mapId, x: coord.x, y: coord.y, z: coord.z, label: coord.label };
 };
 
-// 物品卡片解析：非 ITEM_LINK 或 metadata 解析不出 / 缺 item_id 一律 undefined
-// （气泡当普通文本渲染），与服务端 ValidateItemMetadata 的拒绝口径一致。
+// Item card decoding: non-ITEM_LINK, or metadata that fails to decode / lacks item_id,
+// always yields undefined (the bubble renders as plain text), matching the server's
+// ValidateItemMetadata rejection contract.
 const itemViewOf = (msg: ChatMessage): ItemView | undefined => {
   if (msg.msgType !== MsgType.ITEM_LINK || msg.metadata.length === 0) return undefined;
   let item: ItemMetadata;
@@ -101,8 +104,9 @@ const itemViewOf = (msg: ChatMessage): ItemView | undefined => {
   };
 };
 
-// 成就卡片解析：非 ACHIEVEMENT 或 metadata 解析不出 / 缺 achievement_id 一律
-// undefined（气泡当普通文本渲染），与服务端 ValidateAchievementMetadata 的拒绝口径一致。
+// Achievement card decoding: non-ACHIEVEMENT, or metadata that fails to decode / lacks
+// achievement_id, always yields undefined (the bubble renders as plain text), matching the
+// server's ValidateAchievementMetadata rejection contract.
 const achievementViewOf = (msg: ChatMessage): AchievementView | undefined => {
   if (msg.msgType !== MsgType.ACHIEVEMENT || msg.metadata.length === 0) return undefined;
   let achievement: AchievementMetadata;
@@ -121,8 +125,9 @@ const achievementViewOf = (msg: ChatMessage): AchievementView | undefined => {
   };
 };
 
-// 交易卡片解析：非 TRADE_STATUS 或 metadata 解析不出 / 缺 trade_id 一律
-// undefined（气泡当普通文本渲染），与服务端 ValidateTradeMetadata 的拒绝口径一致。
+// Trade card decoding: non-TRADE_STATUS, or metadata that fails to decode / lacks trade_id,
+// always yields undefined (the bubble renders as plain text), matching the server's
+// ValidateTradeMetadata rejection contract.
 const tradeViewOf = (msg: ChatMessage): TradeView | undefined => {
   if (msg.msgType !== MsgType.TRADE_STATUS || msg.metadata.length === 0) return undefined;
   let trade: TradeMetadata;
@@ -141,8 +146,9 @@ const tradeViewOf = (msg: ChatMessage): TradeView | undefined => {
   };
 };
 
-// 招募卡片解析（P1 GUILD_RECRUIT/PARTY_RECRUIT）：解析口径与服务端校验门
-// 一致——非对应类型或 metadata 空/解析不出/缺 id 的不当卡片。
+// Recruit card decoding (P1 GUILD_RECRUIT/PARTY_RECRUIT): the decoding contract matches the
+// server validation gate — a wrong msg type or metadata that is empty / fails to decode / lacks
+// an id does not produce a card.
 const guildRecruitViewOf = (msg: ChatMessage): GuildRecruitView | undefined => {
   if (msg.msgType !== MsgType.GUILD_RECRUIT || msg.metadata.length === 0) return undefined;
   let guild: GuildRecruitMetadata;
@@ -180,8 +186,9 @@ const partyRecruitViewOf = (msg: ChatMessage): PartyRecruitView | undefined => {
   };
 };
 
-// 技能卡片解析（P1 SKILL_LINK）：解析口径与服务端校验门一致——非
-// SKILL_LINK 或 metadata 空/解析不出/缺 skill_id 的不当卡片。
+// Skill card decoding (P1 SKILL_LINK): the decoding contract matches the server validation
+// gate — a non-SKILL_LINK message, or metadata that is empty / fails to decode / lacks
+// skill_id, does not produce a card.
 const skillViewOf = (msg: ChatMessage): SkillView | undefined => {
   if (msg.msgType !== MsgType.SKILL_LINK || msg.metadata.length === 0) return undefined;
   let skill: SkillMetadata;

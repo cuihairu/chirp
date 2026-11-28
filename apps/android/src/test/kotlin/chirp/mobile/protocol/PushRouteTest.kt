@@ -6,9 +6,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * FCM 接收面（P5）：data → 会话键路由与前台呈现裁决。向量与 iOS
- * `PushRouteTests` 同组对拍；载荷形状逆读自服务端 `NotifyNewMessage`/
- * `NotifyMention`（data 平铺、不带 channel_type、click_action 不进载荷）。
+ * FCM receive face (P5): data → session-key routing and the
+ * foreground-presentation verdict. Vectors cross-check the same group as iOS
+ * `PushRouteTests`; payload shapes are read back from the server's
+ * `NotifyNewMessage`/`NotifyMention` (data flattened, no channel_type,
+ * click_action stays out of the payload).
  */
 class PushRouteTest {
 
@@ -24,7 +26,7 @@ class PushRouteTest {
         return map
     }
 
-    // ---- 路由：正例 -----------------------------------------------------------
+    // ---- Routing: positive cases ---------------------------------------------
 
     @Test
     fun messageAndMentionRouteToConversationKeys() {
@@ -40,7 +42,8 @@ class PushRouteTest {
         assertEquals(PushRouteParser.Kind.MESSAGE, guild?.kind)
         assertEquals("g:group_1700000000000_1", guild?.channelKey, "群键 = 'g:' + 群 id")
 
-        // mention 与 message 同路由面，只是类别不同（渲染/未读策略无关导航）。
+        // mention shares the same routing surface as message, differing only
+        // in kind (navigation is independent of the render/unread policy).
         val mention = PushRouteParser.route(
             data(type = "mention", channelId = "alice|bob", channelType = "private"),
         )
@@ -50,12 +53,14 @@ class PushRouteTest {
 
     @Test
     fun missingChannelTypeDerivesDmFromPairMarker() {
-        // 服务端全部 emitter（NotifyNewMessage/NotifyMention）只带 type +
-        // channel_id 不带 channel_type：DM 键恒含 '|'，据此反推。
+        // All server emitters (NotifyNewMessage/NotifyMention) carry only type +
+        // channel_id, never channel_type: a DM key always contains '|', which
+        // is the signal to reverse-derive from.
         val dm = PushRouteParser.route(data(type = "message", channelId = "alice|bob"))
         assertEquals("p:alice|bob", dm?.channelKey)
 
-        // 群 id（group_<ms>_<n>）不含 '|'：拿不准就不跳，不按前缀猜 'g:'。
+        // A group id (group_<ms>_<n>) contains no '|': when unsure, don't
+        // jump, and don't guess 'g:' from a prefix.
         val bare = PushRouteParser.route(
             data(type = "message", channelId = "group_1700000000000_1"),
         )
@@ -64,7 +69,8 @@ class PushRouteTest {
 
     @Test
     fun realServerEmitterShapeRoutesDm() {
-        // 生产 FCM data 的真实形状（NotifyNewMessage 全部键），钉死跨端契约。
+        // The real shape of production FCM data (every NotifyNewMessage key),
+        // pinning the cross-platform contract.
         val route = PushRouteParser.route(
             mapOf(
                 "type" to "message",
@@ -76,12 +82,13 @@ class PushRouteTest {
         assertEquals("p:alice|bob", route?.channelKey)
     }
 
-    // ---- 路由：类型面拒收 ------------------------------------------------------
+    // ---- Routing: rejected on the type surface --------------------------------
 
     @Test
     fun nonConversationTypesNotRouted() {
-        // call/badge_update 即便带足频道字段也不路由（点了没有会话面）；
-        // badge_update 是通知服务的角标同步（type+badge 键），更不能当消息跳。
+        // call/badge_update are not routed even with full channel fields
+        // (tapping lands nowhere); badge_update is the notification service's
+        // badge sync (type+badge keys) and must not be jumped to as a message.
         val call = PushRouteParser.route(
             data(type = "call", channelId = "alice|bob", channelType = "private"),
         )
@@ -111,7 +118,8 @@ class PushRouteTest {
 
     @Test
     fun unsupportedChannelTypesNotRouted() {
-        // 游戏平面频道（team/world）在伴侣面没有会话行，跳过去只会开空面。
+        // Game-plane channels (team/world) have no session row in the
+        // companion; jumping there would only open an empty surface.
         assertNull(
             PushRouteParser.route(data(type = "message", channelId = "t1", channelType = "team")),
         )
@@ -141,7 +149,8 @@ class PushRouteTest {
 
     @Test
     fun malformedChannelIdNotRouted() {
-        // 键形态结构门：三段对与空段对进导航栈只会开空聊天面。
+        // Key-shape structural gate: a three-segment pair or an empty-segment
+        // pair pushed onto the nav stack would only open an empty chat screen.
         assertNull(
             PushRouteParser.route(
                 data(type = "message", channelId = "a|b|c", channelType = "private"),
@@ -162,20 +171,21 @@ class PushRouteTest {
         )
     }
 
-    // ---- 前台呈现裁决 ----------------------------------------------------------
+    // ---- Foreground-presentation verdict --------------------------------------
 
     @Test
     fun policySuppressesOnlyWhileViewingThatConversation() {
-        // 正在看这条消息所属会话 → 抑制横幅（web ChatPage 同款）。
+        // Viewing the session this message belongs to → suppress the banner
+        // (same as web ChatPage).
         assertTrue(
             !PushForegroundPolicy.shouldPresent("p:alice|bob", "p:alice|bob"),
             "正在看该会话抑制",
         )
-        // 正在看别的会话 → 照常呈现。
+        // Viewing a different session → present as usual.
         assertTrue(PushForegroundPolicy.shouldPresent("p:alice|carol", "p:alice|bob"))
-        // 不在会话里（会话列表/登录面）→ 照常呈现。
+        // Not in any session (session list/login screen) → present as usual.
         assertTrue(PushForegroundPolicy.shouldPresent(null, "p:alice|bob"))
-        // 路由不出（call/badge_update 等）→ 照常呈现，只不导航。
+        // Unrouteable (call/badge_update etc.) → present as usual, just no navigation.
         assertTrue(PushForegroundPolicy.shouldPresent("p:alice|bob", null))
         assertTrue(PushForegroundPolicy.shouldPresent(null, null))
     }

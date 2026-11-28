@@ -7273,8 +7273,8 @@ namespace Chirp.Social {
 
   /// <summary>
   /// ---------------------------------------------------------------------------
-  /// 好友上线通知偏好（P1，可关闭）。按用户存，缺省全开——只显式关掉的用户
-  /// 不再收到 FRIEND_ONLINE_NOTIFY(3029)；花名册 PRESENCE_NOTIFY 不受影响。
+  /// Friend-online notification preference (P1, can be turned off). Stored per user, all on by default—only users who explicitly turn it off
+  /// no longer receive FRIEND_ONLINE_NOTIFY(3029); roster PRESENCE_NOTIFY is unaffected.
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class NotifyPrefs : pb::IMessage<NotifyPrefs>
@@ -7781,7 +7781,7 @@ namespace Chirp.Social {
     public const int PrefsFieldNumber = 2;
     private global::Chirp.Social.NotifyPrefs prefs_;
     /// <summary>
-    /// 回显生效值
+    /// Echoed effective value
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

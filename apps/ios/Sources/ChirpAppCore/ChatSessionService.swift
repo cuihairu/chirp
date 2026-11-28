@@ -2,8 +2,10 @@ import ChirpProtos
 import ChirpProtocol
 import Foundation
 
-/// 壳层可见的服务事件。`emit` 在连接/调度线程上回调(协议包锁内),壳层
-/// 自行跳主线程;**不得**在 emit 里同步回呼连接——与接收侧钩子同一契约。
+/// Service events visible to the shell. `emit` fires on the connection /
+/// scheduler thread (inside the protocol-package lock), so the shell must
+/// hop to the main thread itself; it must **never** synchronously call back
+/// into the connection inside emit — same contract as the receive-side hooks.
 public enum ChatServiceEvent {
     case connectionStateChanged(ConnState)
     case loginSucceeded
@@ -12,37 +14,41 @@ public enum ChatServiceEvent {
     case messageReceived(Chirp_Chat_ChatMessage)
     case offlineQueued(content: String)
     case offlineReplayed(count: Int)
-    /// 反应计数变化(通知或自己的应答;数据在 service.reactions)。
+    /// Reaction counts changed (a notify or my own response; data in service.reactions).
     case reactionChanged(messageId: String)
-    /// 有人开始/停止输入(数据在 service.typists)。
+    /// Someone started/stopped typing (data in service.typists).
     case typing(channelId: String, userId: String, isTyping: Bool)
-    /// 多端在线变化(登录清单或 notify 批次;数据在 service.devices)。
+    /// Multi-device presence changed (login list or a notify batch; data in service.devices).
     case devicesChanged
-    /// 好友名册变化(整表拉取或 request/accepted/removed notify;
-    /// 数据在 service.friends)。
+    /// Friend roster changed (full-table pull or a request/accepted/removed notify;
+    /// data in service.friends).
     case friendsChanged
-    /// 对端在线状态变化(PRESENCE_NOTIFY 或 GET_PRESENCE 批量拉;
-    /// 数据在 service.presence)。
+    /// Peer presence changed (PRESENCE_NOTIFY or a GET_PRESENCE batch pull;
+    /// data in service.presence).
     case presenceChanged
-    /// 群名单变化(整表拉取、群 notify 或退群/被踢的本地移除;
-    /// 数据在 service.groups)。
+    /// Group roster changed (full-table pull, group notify, or local removal on
+    /// leave/kick; data in service.groups).
     case groupsChanged
-    /// 群昵称快照变化(名册拉取折叠或 2124 notify;数据在 service.aliases)。
+    /// Group alias snapshot changed (roster-pull fold or a 2124 notify; data in
+    /// service.aliases).
     case groupAliasChanged(groupId: String)
-    /// 一个会话已被移出(退群成功或自己被踢;数据面已清)。壳层据此关
-    /// 打开中的聊天面并刷新列表。
+    /// A conversation was dropped (successful leave or being kicked; data plane
+    /// already cleared). The shell closes any open chat surface and refreshes
+    /// the list on this.
     case sessionDropped(key: String, reason: SessionDropReason)
-    /// 好友申请到达(04 通知中心 feed;与 .friendsChanged 并行,后者只刷名册)。
+    /// A friend request arrived (draft 04 notification-center feed; runs in
+    /// parallel with .friendsChanged, which only refreshes the roster).
     case friendRequestArrived(fromUserId: String, fromUsername: String, message: String, timestampMs: Int64)
 }
 
-/// 会话被移出的原因(壳层文案分流)。
+/// Why a conversation was dropped (the shell branches its message text on this).
 public enum SessionDropReason: Equatable {
     case left
     case kicked
 }
 
-/// 一次发送的终态(离线入队/拦截/服务端拒绝各有独立分支,壳层据此渲染)。
+/// Terminal state of a send (offline queueing, blocking, and server rejection
+/// each have a separate branch for the shell to render).
 public enum SendOutcome {
     case sent
     case queuedOffline
@@ -51,10 +57,12 @@ public enum SendOutcome {
     case failed(String)
 }
 
-/// 登录+收发最小闭环的接线对象(蓝本 MainActivity.kt,UI-free 进包):
+/// The wiring object for the minimal login + send/receive loop (blueprint:
+/// MainActivity.kt, UI-free inside the package):
 /// ChatConnection + ChatPipeline + MemoryMessageStore + WordFilterSync
-/// (拦截器)+ OfflineSendQueue + MESSAGE_ACK 回执 + 会话索引。一次登录
- /// 一个实例——壳层每次登录新建,失败即弃;logout 幂等。
+/// (interceptor) + OfflineSendQueue + MESSAGE_ACK receipt + session index.
+/// One instance per login — the shell creates a fresh one on each login and
+/// discards it on failure; logout is idempotent.
 public final class ChatSessionService {
     public let userId: String
     private let deviceId: String
@@ -69,13 +77,16 @@ public final class ChatSessionService {
     private let lock = NSRecursiveLock()
     private var sendSeq = 0
     private var stateBox: ConnState = .idle
-    /// 自有订阅(管线监听/回执/重放钩子)的退订令牌,logout 反注册。
+    /// Unsubscribe tokens for our own subscriptions (pipeline listener / ACK /
+    /// replay hook), deregistered on logout.
     private var unsubs: [() -> Void] = []
 
-    /// 词库过滤只读展示(05 我的):服务端下发的词条数;未下发=0。
+    /// Read-only display of word filtering (draft 05 profile): the number of
+    /// terms delivered by the server; 0 if none was delivered.
     public var wordFilterCount: Int { sync.wordCount }
 
-    /// 壳层轮询用;事件流里的 connectionStateChanged 同步给它。
+    /// For shell polling; the event stream's connectionStateChanged feeds it
+    /// synchronously.
     public var connectionState: ConnState {
         lock.lock()
         defer { lock.unlock() }
@@ -99,8 +110,10 @@ public final class ChatSessionService {
         self.emit = emit
         self.now = now
 
-        // 全部部件先以局部量成形(对象图内互引不带 self,满足确定初始化),
-        // 再落属性、最后挂 self 参与的订阅。
+        // Build all components as locals first (mutual references inside the
+        // object graph avoid `self`, satisfying definite initialization),
+        // then assign properties, and finally attach the subscriptions that
+        // involve self.
         let connection = ChatConnection(
             url: chatUrl, transportFactory: transportFactory,
             random: random, scheduler: scheduler)
@@ -110,13 +123,16 @@ public final class ChatSessionService {
 
         let filterSync = WordFilterSync(conn: connection)
         if let fallbackLexicon = fallbackLexicon {
-            // 无文件=空词库放行,服务端仍强制自有过滤(词库下发批次语义)。
+            // No file = empty lexicon lets everything through; the server
+            // still enforces its own filtering (lexicon-delivery batch
+            // semantics).
             filterSync.loadLocal(text: fallbackLexicon)
         }
         filterSync.start()
         pipe.interceptor = filterSync
 
-        // 会话索引带快照缝(P6):构造即回灌上次的预览/未读,变更即落盘。
+        // The session index has a snapshot seam (P6): construction replays
+        // the previous previews / unread counts, and every change persists.
         let index = SessionIndex(selfId: userId, snapshotIO: sessionSnapshot)
         let reactionIndex = ReactionIndex()
         let typingIndex = TypingIndex()
@@ -125,9 +141,12 @@ public final class ChatSessionService {
         let presenceIndex = PresenceIndex()
         let groupIndex = GroupIndex()
         let aliasIndex = GroupAliasIndex()
-        // 队列重放不经过 service.send(),成功记账在这里补——会话预览对直发
-        // 与重放一致(存档侧管线已落,索引侧是应用态)。按 options 的频道
-        // 形态折键:私聊走接收方折 'p:' 键,群走频道 id 折 'g:' 键。
+        // Queue replay does not go through service.send(), so successful
+        // bookkeeping is added here — session previews stay consistent for
+        // direct sends and replays (the archive side is handled by the
+        // pipeline; the index side is application state). Fold the key by
+        // the options' channel shape: private uses the receiver for a 'p:'
+        // key, group uses the channel id for a 'g:' key.
         let offlineQueue = OfflineSendQueue { options, content in
             pipe.send(options: options, content: content).map { response in
                 if response.code == .ok {
@@ -174,9 +193,10 @@ public final class ChatSessionService {
         ]
     }
 
-    /// start(订阅先于 connect,否则错过 .connecting/.connected 状态事件)
-    /// → connect → 管线登录(dev 阶段用户名即 token)。终态经 onLoginResult
-    /// 事件广播;这里只回传 code。
+    /// start (subscribe before connect, otherwise .connecting/.connected state
+    /// events are missed) → connect → pipeline login (in dev the username is
+    /// the token). The terminal state is broadcast via onLoginResult; here
+    /// only the code is returned.
     public func login() -> Promise<Chirp_Common_ErrorCode> {
         pipeline.start()
         return conn.connect().flatMap { [pipeline, userId] in
@@ -184,7 +204,7 @@ public final class ChatSessionService {
         }
     }
 
-    /// 断开并退订;幂等,之后实例弃用。
+    /// Disconnect and unsubscribe; idempotent, then the instance is abandoned.
     public func logout() {
         let tokens: [() -> Void] = {
             lock.lock()
@@ -204,17 +224,20 @@ public final class ChatSessionService {
         conn.disconnect()
     }
 
-    // ---- 收发 ---------------------------------------------------------------
+    // ---- Send / receive -----------------------------------------------------
 
-    /// 发 DM(send(channel:) 的私聊便捷面)。
+    /// Send a DM (the private-chat convenience facade over send(channel:)).
     public func send(peerId: String, content: String) -> Promise<SendOutcome> {
         send(channel: .dm(selfId: userId, peerId: peerId), content: content)
     }
 
-    /// 向任意会话频道发一条(DM/群共用的唯一发送入口)。断线(CLOSED)进
-    /// 离线队列、重连后自动重放;返回终态 Promise(管线回调线程上 settle)。
-    /// `replyToMessageId` 非空时按引用消息上行(消息引用 P1);离线重放
-    /// 同携——队列条目存的就是 options 本体。空串=非引用(proto3 缺省)。
+    /// Send one message to any conversation channel (the single send entry
+    /// shared by DM and group). On disconnect (CLOSED) it enters the offline
+    /// queue and is auto-replayed after reconnect; returns a terminal-state
+    /// Promise (settles on the pipeline callback thread). A non-empty
+    /// `replyToMessageId` rides up as a quoted message (message quoting P1);
+    /// offline replay carries it too — the queue entry stores the options
+    /// themselves. Empty string = not a quote (proto3 default).
     public func send(
         channel: SessionChannel,
         content: String,
@@ -227,7 +250,8 @@ public final class ChatSessionService {
                 channelType: .private, receiverId: channel.peerId,
                 replyToMessageId: replyToMessageId)
         case .group:
-            // 群发送只带频道,receiver 留空(chat_validation 对群的要求)。
+            // Group sends carry only the channel; receiver stays empty
+            // (chat_validation's requirement for groups).
             options = SendOptions(
                 channelType: .guild, channelId: channel.channelId,
                 replyToMessageId: replyToMessageId)
@@ -236,8 +260,10 @@ public final class ChatSessionService {
         sendSeq += 1
         let seq = sendSeq
         lock.unlock()
-        // 逐条唯一(进程内单调):队列的 clientId 去重只兜重复入队,不再像
-        // 蓝本那样按内容哈希(同内容连发两条会被误判重)。
+        // Unique per message (monotonic within the process): the queue's
+        // clientId dedupe only covers duplicate enqueues; no content hash as
+        // in the blueprint (two consecutive identical messages would be
+        // falsely treated as duplicates).
         let clientId = "\(userId)#\(seq)"
         return pipeline.send(options: options, content: content)
             .handle { [weak self] resp, err in
@@ -275,8 +301,9 @@ public final class ChatSessionService {
             }
     }
 
-    /// 该频道的本地历史(管线 store,最新在前;含发送侧存档副本)。坏键
-    /// (登出竞态/结构破损)返回空,不猜频道。
+    /// Local history for the channel (pipeline store, newest first; includes
+    /// the archive copy on the send side). A bad key (logout race / broken
+    /// structure) returns empty rather than guessing a channel.
     public func history(key: String, limit: Int = 200) -> [Chirp_Chat_ChatMessage] {
         guard let channel = SessionChannel(key: key, selfId: userId) else { return [] }
         return pipeline.loadHistory(
@@ -285,7 +312,8 @@ public final class ChatSessionService {
             limit: limit)
     }
 
-    /// 打开会话:store 面与索引面一起清未读。坏键 no-op。
+    /// Open the conversation: clear unread on both the store surface and the
+    /// index surface. Bad key is a no-op.
     public func markRead(key: String) {
         guard let channel = SessionChannel(key: key, selfId: userId) else { return }
         pipeline.markRead(
@@ -294,27 +322,29 @@ public final class ChatSessionService {
         sessions.markRead(key: key)
     }
 
-    /// 会话索引(壳层列表/未读的数据面)。
+    /// Session index (data plane for the shell's list / unread).
     public let sessions: SessionIndex
-    /// 快捷反应与输入状态的数据面(P4a)。
+    /// Data plane for quick reactions and typing state (P4a).
     public let reactions: ReactionIndex
     public let typists: TypingIndex
-    /// 多端在线数据面(P4b):登录清单 + DEVICES_PRESENCE_NOTIFY 同槽。
+    /// Multi-device presence data plane (P4b): login list + DEVICES_PRESENCE_NOTIFY in the same slot.
     public let devices: OnlineDeviceIndex
-    /// 好友名册数据面(P4c):服务端权威,GET_FRIEND_LIST 整表 + 三条 notify。
+    /// Friend roster data plane (P4c): server-authoritative, GET_FRIEND_LIST full table + three notifies.
     public let friends: FriendIndex
-    /// 对端在线状态数据面(P4c):PRESENCE_NOTIFY 增量 + GET_PRESENCE 批量。
+    /// Peer presence data plane (P4c): PRESENCE_NOTIFY increments + GET_PRESENCE batches.
     public let presence: PresenceIndex
-    /// 群名单数据面(P4e):服务端权威,GET_USER_GROUPS 整表 + 群 notify 重拉。
+    /// Group roster data plane (P4e): server-authoritative, GET_USER_GROUPS full table + group-notify re-pull.
     public let groups: GroupIndex
-    /// 群昵称快照(alias 批):名册行整群重建 + 2124 notify 单点折叠;
-    /// 成员行与群聊发送者名两处渲染消费。
+    /// Group alias snapshot (alias batch): whole-group rebuild from roster
+    /// rows + single-point folds from 2124 notifies; rendered by both the
+    /// member rows and group-chat sender names.
     public let aliases: GroupAliasIndex
 
-    // ---- 反应/输入状态/服务端历史(P4a)--------------------------------------
+    // ---- Reactions / typing / server history (P4a) ---------------------------
 
-    /// 给消息加一枚反应(请求 userID 必须是登录身份——服务端 SameUser 守卫)。
-    /// ok 且带聚合时用聚合覆盖本地槽;失败原样透传 code。
+    /// Add a reaction to a message (the request userID must be the logged-in
+    /// identity — the server's SameUser guard). On ok with an aggregate, the
+    /// aggregate overwrites the local slot; failures pass the code through.
     public func addReaction(
         messageId: String, emoji: String
     ) -> Promise<Chirp_Common_ErrorCode> {
@@ -333,8 +363,9 @@ public final class ChatSessionService {
             }
     }
 
-    /// 撤自己的反应。RESP 不带聚合、notify 对操作者被排除——本地递减
-    /// (web removeReaction 同款);失败原样透传 code。
+    /// Withdraw my own reaction. The RESP carries no aggregate and the notify
+    /// excludes the operator — decrement locally (same as web removeReaction);
+    /// failures pass the code through.
     public func removeReaction(
         messageId: String, emoji: String
     ) -> Promise<Chirp_Common_ErrorCode> {
@@ -354,9 +385,11 @@ public final class ChatSessionService {
             }
     }
 
-    /// 上报输入状态(fire-and-forget,2208 无 REQ/RESP 配对;起始节流由
-    /// 壳层做——web 同款 3s 首报间隔,发送/清空即补一条 stop)。频道类型
-    /// 由调用方给——群输入指示要带 GUILD(web sendTyping 同款)。
+    /// Report typing state (fire-and-forget; 2208 has no REQ/RESP pairing;
+    /// start throttling is the shell's job — same 3s first-report interval as
+    /// the web, with an extra stop when sending or clearing). The channel type
+    /// is provided by the caller — group typing indicators must carry GUILD
+    /// (same as web sendTyping).
     public func sendTyping(
         channelType: Chirp_Chat_ChannelType, channelId: String, isTyping: Bool
     ) {
@@ -364,17 +397,21 @@ public final class ChatSessionService {
         indicator.channelID = channelId
         indicator.channelType = channelType
         indicator.userID = userId
-        // dev 阶段无昵称面,展示名=userId(web sendTyping 同款)。
+        // In dev there is no nickname surface, so the display name = userId
+        // (same as web sendTyping).
         indicator.username = userId
         indicator.isTyping = isTyping
         indicator.timestamp = now()
         try? conn.send(msgId: .typingIndicatorNotify, body: [UInt8](indicator.serializedData()))
     }
 
-    /// 拉服务端频道历史(跨设备/重装后的真相面;store 面只有本会话内存)。
-    /// `beforeTimestamp` 传更早页最后一条的时间戳即向前翻页(0=最新一页,
-    /// web loadHistory 同款);壳层按 messageID 去重合并进展示列表。
-    /// 坏键(登出竞态/结构破损)直接失败,不猜频道。
+    /// Pull the server-side channel history (the source of truth after a
+    /// cross-device switch or reinstall; the store surface only holds this
+    /// session's memory). Passing the timestamp of the last message of an
+    /// earlier page as `beforeTimestamp` pages further back (0 = the newest
+    /// page, same as web loadHistory); the shell dedupes by messageID and
+    /// merges into the display list. A bad key (logout race / broken
+    /// structure) fails outright rather than guessing a channel.
     public func loadServerHistory(
         key: String, limit: Int32 = 50, beforeTimestamp: Int64 = 0
     ) -> Promise<Chirp_Chat_GetHistoryResponse> {
@@ -390,10 +427,11 @@ public final class ChatSessionService {
         return conn.request(spec: MsgSpecs.getHistory, body: request)
     }
 
-    // ---- 内部接线 -----------------------------------------------------------
+    // ---- Internal wiring ------------------------------------------------------
 
-    /// 反应/输入状态的服务端通知(P4a,对齐 web 的纯 notify 驱动口径——
-    /// 历史消息不回填反应)。坏 body 丢弃不伤链路。
+    /// Server notifies for reactions/typing (P4a, aligned with the web's
+    /// pure-notify-driven contract — history messages are not backfilled
+    /// with reactions). Bad bodies are dropped without harming the link.
     private func wireReactionNotifies(
         reactions: ReactionIndex, typists: TypingIndex
     ) -> () -> Void {
@@ -433,8 +471,9 @@ public final class ChatSessionService {
         }
     }
 
-    /// DEVICES_PRESENCE_NOTIFY → 在线索引(服务端推给本账号的其他在线
-    /// 会话;登录清单在 onLoginDevices)。坏 body 丢弃不伤链路。
+    /// DEVICES_PRESENCE_NOTIFY → presence index (the server pushes this to
+    /// the account's other online sessions; the login list is in
+    /// onLoginDevices). Bad bodies are dropped without harming the link.
     private func wireDevicesNotifies(devices: OnlineDeviceIndex) -> () -> Void {
         conn.onNotify(msgId: .devicesPresenceNotify) { [weak self] body in
             guard let self = self,
@@ -445,10 +484,12 @@ public final class ChatSessionService {
         }
     }
 
-    /// PRESENCE_NOTIFY / FRIEND_*_NOTIFY → social 两个索引。服务端把
-    /// PRESENCE_NOTIFY 广播给好友,FRIEND_REQUEST/ACCEPTED/REMOVED 定向发给
-    /// 涉及方;坏 body 丢弃不伤链路。ACCEPTED 携带的是**对方** id(双方对称),
-    /// 与 web 同款——本地接受后靠这条通知补名册,不在应答里写。
+    /// PRESENCE_NOTIFY / FRIEND_*_NOTIFY → the two social indexes. The server
+    /// broadcasts PRESENCE_NOTIFY to friends and targets
+    /// FRIEND_REQUEST/ACCEPTED/REMOVED at the parties involved; bad bodies are
+    /// dropped without harming the link. ACCEPTED carries the **other** side's
+    /// id (symmetric for both parties), same as the web — locally accepting
+    /// relies on this notify to fill the roster, not on the response.
     private func wireSocialNotifies(
         friends: FriendIndex, presence: PresenceIndex
     ) -> () -> Void {
@@ -486,7 +527,8 @@ public final class ChatSessionService {
                 let notify = try? Chirp_Social_FriendRemovedNotify(serializedBytes: Data(body))
             else { return }
             friends.removeFriend(notify.userID)
-            // 名册已无此人,其 presence 快照一并作废(留着只会陈旧)。
+            // The person is gone from the roster, so their presence snapshot
+            // is invalidated too (keeping it would only go stale).
             presence.remove(notify.userID)
             self.emit(.friendsChanged)
         }
@@ -498,10 +540,13 @@ public final class ChatSessionService {
         }
     }
 
-    /// 群名单/成员变动的服务端通知(P4e,对齐 web 的 notify→重拉口径:
-    /// JOINED/LEFT/UPDATED 整表重拉,2120 只有「被踢的是我」才本地双删)。
-    /// 从 notify 里再发一条请求是安全的——连接锁是递归的,应答异步落位,
-    /// web notify 处理器同款 fire-and-forget。坏 body 丢弃不伤链路。
+    /// Server notifies for roster/member changes (P4e, aligned with the web's
+    /// notify → re-pull contract: JOINED/LEFT/UPDATED re-pull the full table,
+    /// and 2120 only does a local double removal when **I** am the one kicked).
+    /// Issuing another request from a notify is safe — the connection lock is
+    /// recursive and the response lands asynchronously, same fire-and-forget
+    /// as the web notify handler. Bad bodies are dropped without harming the
+    /// link.
     private func wireGroupNotifies() -> () -> Void {
         let offJoined = conn.onNotify(msgId: .groupMemberJoinedNotify) { [weak self] _ in
             _ = self?.refreshGroups()
@@ -517,12 +562,13 @@ public final class ChatSessionService {
                 let notify = try? Chirp_Chat_GroupMemberKickedNotify(serializedBytes: Data(body))
             else { return }
             guard notify.userID == self.userId else {
-                // 别人被踢:名单走重拉(memberCount 变了)。
+                // Someone else was kicked: re-pull the roster (memberCount changed).
                 _ = self.refreshGroups()
                 return
             }
-            // 自己被踢:服务端权威已移除,本地双删并发 dropped 让壳层关
-            // 打开中的聊天面(web onKickedNotify 同款)。
+            // I was kicked: the server has authoritatively removed me, so
+            // remove locally in both places and emit dropped for the shell
+            // to close any open chat surface (same as web onKickedNotify).
             let key = SessionChannel.group(notify.groupID).key
             self.groups.remove(groupId: notify.groupID)
             self.aliases.remove(groupId: notify.groupID)
@@ -530,16 +576,20 @@ public final class ChatSessionService {
             self.emit(.sessionDropped(key: key, reason: .kicked))
             self.emit(.groupsChanged)
         }
-        // 2252 禁言态变更:坏 body 丢弃不伤链路,有效则整表重拉(成员行
-        // mutedUntilTs 随名册下发,web onGroupMemberMutedUpdated 同款)。
+        // 2252 mute-state change: bad bodies are dropped without harming the
+        // link; a valid one re-pulls the full table (the member row's
+        // mutedUntilTs comes with the roster, same as web
+        // onGroupMemberMutedUpdated).
         let offMuted = conn.onNotify(msgId: .groupMemberMutedNotify) { [weak self] body in
             guard let self = self,
                 (try? Chirp_Chat_GroupMemberMutedNotify(serializedBytes: Data(body))) != nil
             else { return }
             _ = self.refreshGroups()
         }
-        // 2124 群昵称变更:坏 body 丢弃;有效则折叠快照(空串 = 清除)发事件,
-        // 再整表重拉成员行(web onGroupMemberAliasUpdated 同款双路)。
+        // 2124 group alias change: bad bodies are dropped; a valid one folds
+        // the snapshot (empty string = clear), emits the event, then
+        // re-pulls the full table for member rows (same dual path as web
+        // onGroupMemberAliasUpdated).
         let offAlias = conn.onNotify(msgId: .groupMemberAliasUpdatedNotify) { [weak self] body in
             guard let self = self,
                 let notify = try? Chirp_Chat_GroupMemberAliasUpdatedNotify(serializedBytes: Data(body))
@@ -558,10 +608,12 @@ public final class ChatSessionService {
         }
     }
 
-    // ---- 好友/在线状态请求面(P4c,web social_api.ts 同款字段)-------------------
+    // ---- Friend / presence request surface (P4c, same fields as web social_api.ts) ----
 
-    /// 拉好友名册(整表换入)并顺带拉待处理申请;返回名册的 code。待处理
-    /// 那一路失败静默——名册可用即面板可用,申请另走一条 .friendsChanged。
+    /// Pull the friend roster (swap in the whole table) and, along the way,
+    /// pending requests; returns the roster's code. Failure on the pending
+    /// path is silent — a usable roster makes the panel usable, and requests
+    /// come through a separate .friendsChanged.
     @discardableResult
     public func refreshFriends() -> Promise<Chirp_Common_ErrorCode> {
         let pending = Chirp_Social_GetPendingRequestsRequest.with { $0.userID = userId }
@@ -579,7 +631,7 @@ public final class ChatSessionService {
 
         let list = Chirp_Social_GetFriendListRequest.with {
             $0.userID = userId
-            $0.limit = 0  // 0 = 不分页,演示栈一次性取全量
+            $0.limit = 0  // 0 = unpaged; the demo stack takes everything at once
             $0.offset = 0
         }
         return conn.request(spec: MsgSpecs.getFriendList, body: list)
@@ -592,8 +644,8 @@ public final class ChatSessionService {
             }
     }
 
-    /// 批量拉对端在线状态(名册/会话列表进面板时调);空名单直接 ok,
-    /// 不发包。
+    /// Batch-pull peer presence (called when the roster / session list enters
+    /// the panel); an empty id list returns ok immediately with no frame sent.
     @discardableResult
     public func pullPresence(of userIds: [String]) -> Promise<Chirp_Common_ErrorCode> {
         let ids = userIds.filter { !$0.isEmpty && $0 != userId }
@@ -616,7 +668,8 @@ public final class ChatSessionService {
             }
     }
 
-    /// 改自己的在线状态(广播给好友)。statusMessage 空串即清空。
+    /// Change my own presence (broadcast to friends). An empty statusMessage
+    /// clears it.
     @discardableResult
     public func setPresence(
         _ status: Chirp_Social_PresenceStatus, statusMessage: String = ""
@@ -630,8 +683,9 @@ public final class ChatSessionService {
             .map { resp in resp.code }
     }
 
-    /// 发起好友申请。成功只记本地出向(对方是否收到由服务端 notify 决定),
-    /// 与 web 同款。
+    /// Send a friend request. Success only records the local outgoing entry
+    /// (whether the other side receives it is decided by the server's notify),
+    /// same as the web.
     @discardableResult
     public func addFriend(
         targetUserId: String, message: String = ""
@@ -658,7 +712,8 @@ public final class ChatSessionService {
             }
     }
 
-    /// 同意/拒绝一条入向申请。应答成功后出队;名册由 ACCEPTED notify 补。
+    /// Accept / decline an incoming request. On a successful response it is
+    /// dequeued; the roster is filled in by the ACCEPTED notify.
     @discardableResult
     public func respondToRequest(
         requestId: String, accept: Bool
@@ -682,7 +737,8 @@ public final class ChatSessionService {
             }
     }
 
-    /// 删好友(服务端对称幂等);本地同步移除,对端走 notify。
+    /// Remove a friend (symmetric and idempotent on the server); remove
+    /// locally in step, and the peer is notified via notify.
     @discardableResult
     public func removeFriend(
         targetUserId: String
@@ -705,15 +761,17 @@ public final class ChatSessionService {
             }
     }
 
-    // ---- 群请求面(P4e,web chat_api.ts 同款字段)---------------------------
+    // ---- Group request surface (P4e, same fields as web chat_api.ts) ---------
 
-    /// 拉群名单(整表换入)并给每个群落无预览的会话行;返回名册 code。
-    /// web refreshGroups 同款:名单先到,预览由消息记账填。
+    /// Pull the group roster (swap in the whole table) and create a
+    /// preview-less session row for each group; returns the roster code.
+    /// Same as web refreshGroups: the roster arrives first, and previews are
+    /// filled in by message bookkeeping.
     @discardableResult
     public func refreshGroups() -> Promise<Chirp_Common_ErrorCode> {
         let request = Chirp_Chat_GetUserGroupsRequest.with {
             $0.userID = userId
-            $0.limit = 0  // 0 = 不分页,演示栈一次性取全量
+            $0.limit = 0  // 0 = unpaged; the demo stack takes everything at once
             $0.offset = 0
         }
         return conn.request(spec: MsgSpecs.getUserGroups, body: request)
@@ -723,8 +781,11 @@ public final class ChatSessionService {
                 let entries = resp.groups.map { GroupIndex.Entry(info: $0) }
                 self.groups.replace(entries)
                 for entry in entries { self.sessions.ensureGroup(groupId: entry.groupId) }
-                // 整表换入后修剪已不在名单的群行——行随名单走(web 会话行派生
-                // 自 group store 同款):被移出/解散的群不留幽灵行(未读一并)。
+                // After swapping in the whole table, prune group rows no
+                // longer in the roster — rows follow the roster (the web
+                // derives session rows from the group store the same way):
+                // groups removed from or dissolved leave no ghost rows
+                // (unread counts included).
                 let liveGroupIds = Set(entries.map(\.groupId))
                 for summary in self.sessions.summaries()
                 where summary.kind == .group && !liveGroupIds.contains(summary.peerId) {
@@ -735,8 +796,10 @@ public final class ChatSessionService {
             }
     }
 
-    /// 建群;成功再刷一次名单(web createGroup 同序)。回群 id——失败
-    /// (含服务端拒绝)回空串,壳层据此给「建群失败」文案。
+    /// Create a group; on success refresh the roster once more (same order as
+    /// web createGroup). Returns the group id — failure (including a server
+    /// rejection) returns an empty string, from which the shell renders its
+    /// group-creation-failed text.
     public func createGroup(name: String, description: String = "") -> Promise<String> {
         guard !name.isEmpty else { return Promise.completed("") }
         let request = Chirp_Chat_CreateGroupRequest.with {
@@ -753,7 +816,8 @@ public final class ChatSessionService {
             }
     }
 
-    /// 邀人进群;成功刷名单(成员数/名单随 notify 双路都到,web 同款)。
+    /// Invite someone to a group; on success refresh the roster (member count
+    /// and roster arrive via both the notify and re-pull paths, same as web).
     @discardableResult
     public func inviteToGroup(
         groupId: String, targetUserId: String
@@ -776,8 +840,9 @@ public final class ChatSessionService {
             }
     }
 
-    /// 群主移出成员(服务端校验 owner);成功刷名单。移出自己不做——
-    /// 被踢走 2120 notify 路径。
+    /// Owner removes a member (the server validates ownership); on success
+    /// refresh the roster. Removing oneself is not done here — that goes
+    /// through the 2120 kick notify path.
     @discardableResult
     public func kickMember(
         groupId: String, targetUserId: String
@@ -800,9 +865,11 @@ public final class ChatSessionService {
             }
     }
 
-    /// 退群。服务端对 actor 不发 MEMBER_LEFT notify(操作者自己知道),
-    /// 成功即本地双删:名单 + 会话行,并发 sessionDropped(.left) 让壳层
-    /// 关打开中的聊天面(web leaveGroup 同款本地清)。
+    /// Leave a group. The server sends no MEMBER_LEFT notify to the actor
+    /// (the operator knows), so on success remove locally in both places:
+    /// the roster and the session row, and emit sessionDropped(.left) for the
+    /// shell to close any open chat surface (same local clear as web
+    /// leaveGroup).
     @discardableResult
     public func leaveGroup(groupId: String) -> Promise<Chirp_Common_ErrorCode> {
         let request = Chirp_Chat_LeaveGroupRequest.with {
@@ -827,10 +894,12 @@ public final class ChatSessionService {
             }
     }
 
-    /// 群禁言(MODERATOR+,2250/2251):seconds=0 解禁,30 天上限由服务端把关。
-    /// 回原始应答——壳层按 code 分流文案(loadGroupMembers 同款);成功后
-    /// 成员行 mutedUntilTs 徽章经 2252 notify→重拉路径刷新,操作者自身也在
-    /// 扇出名里,此处不再重拉(web setGroupMute 同款)。
+    /// Group mute (MODERATOR+, 2250/2251): seconds=0 unmutes; the server
+    /// enforces the 30-day cap. Returns the raw response — the shell branches
+    /// its text on the code (same as loadGroupMembers); on success the
+    /// member row's mutedUntilTs badge refreshes via the 2252 notify → re-pull
+    /// path, and since the operator is excluded from the fan-out there is no
+    /// re-pull here (same as web setGroupMute).
     public func setGroupMute(
         groupId: String, targetUserId: String, seconds: Int64
     ) -> Promise<Chirp_Chat_SetGroupMuteResponse> {
@@ -842,9 +911,11 @@ public final class ChatSessionService {
         return conn.request(spec: MsgSpecs.setGroupMute, body: request)
     }
 
-    /// 群成员名单(面板用;0=不分页同 web)。返回原始应答——壳层按
-    /// code 分流文案。ok 应答顺带以名册为准重建该群昵称快照并发事件
-    /// (web loadGroupMembers 同款折叠;发送者名映射数据在此)。
+    /// Group member list (for the panel; 0 = unpaged, same as web). Returns
+    /// the raw response — the shell branches its text on the code. The ok
+    /// response also rebuilds the group alias snapshot with the roster as the
+    /// authority and emits the event (same fold as web loadGroupMembers;
+    /// sender-name mapping data comes from here).
     public func loadGroupMembers(
         groupId: String
     ) -> Promise<Chirp_Chat_GetGroupMembersResponse> {
@@ -864,9 +935,11 @@ public final class ChatSessionService {
         }
     }
 
-    /// 设置群昵称(2122/2123):operator 设置 target 在群内显示别名,
-    /// 空串 = 清除。回原始应答——成功后快照经 2124 notify 折叠刷新
-    /// (操作者也在扇出名里,此处不本地改,web setMemberAlias 同款)。
+    /// Set a group alias (2122/2123): the operator sets the target's in-group
+    /// display alias; an empty string clears it. Returns the raw response —
+    /// on success the snapshot refreshes via the 2124 notify fold (the
+    /// operator is in the fan-out exclusion, so no local change here, same as
+    /// web setMemberAlias).
     public func setMemberAlias(
         groupId: String, targetUserId: String, alias: String
     ) -> Promise<Chirp_Chat_SetMemberAliasResponse> {
@@ -878,9 +951,11 @@ public final class ChatSessionService {
         return conn.request(spec: MsgSpecs.setMemberAlias, body: request)
     }
 
-    /// 消息搜索(2248/2249):keyword 必填(空串短路 INVALID_PARAM 不发帧,
-    /// web 同款);channelId 空 = 请求者全可见面;limit 0/缺省 = 20 服务端
-    /// 钳 [1,50]。回原始应答(matches/hasMore 供壳层分页渲染)。
+    /// Message search (2248/2249): keyword is required (an empty string
+    /// short-circuits to INVALID_PARAM with no frame sent, same as web);
+    /// an empty channelId = everything visible to the requester; limit 0 /
+    /// omitted = 20, server-clamped to [1,50]. Returns the raw response
+    /// (matches/hasMore for the shell's paged rendering).
     public func searchMessages(
         keyword: String,
         channelId: String = "",
@@ -905,9 +980,12 @@ public final class ChatSessionService {
         return conn.request(spec: MsgSpecs.searchMessages, body: request)
     }
 
-    /// CHAT_MESSAGE_NOTIFY → MESSAGE_ACK(服务端 10s 收不到回执会把投递
-    /// 回滚进离线滞留)。本订阅先于管线的渲染订阅注册,故回执先于渲染——
-    /// 与蓝本 wireMessageAcks 同序。坏 body 丢弃不伤链路。
+    /// CHAT_MESSAGE_NOTIFY → MESSAGE_ACK (if the server gets no receipt
+    /// within 10s it rolls the delivery back into offline hold). This
+    /// subscription is registered before the pipeline's rendering
+    /// subscription, so the receipt lands before rendering — same order as
+    /// the blueprint's wireMessageAcks. Bad bodies are dropped without
+    /// harming the link.
     private func wireMessageAcks() -> () -> Void {
         conn.onNotify(msgId: .chatMessageNotify) { [weak self] body in
             guard let self = self else { return }
@@ -941,18 +1019,23 @@ extension ChatSessionService: ChatEventListener {
 
     public func onLoginResult(_ code: Chirp_Common_ErrorCode, userId: String) throws {
         if code == .ok {
-            // 词库下发:登录成功即拉一次;失败静默,回退词库继续生效,
-            // 后续热更走 UPDATE_NOTIFY(sync 已 start)。
+            // Lexicon delivery: fetch once right after a successful login;
+            // failure is silent, the fallback lexicon stays in effect, and
+            // later hot updates arrive via UPDATE_NOTIFY (sync already started).
             _ = sync.fetch()
-            // 好友名册 + 在线状态:登录即整表拉一次(与 web friend_store
-            // 同款)。名册先到再按名册批量拉 presence;两路失败静默——
-            // 面板不可用不该影响登录终态,notify 后续会补。
+            // Friend roster + presence: pull the full table once on login
+            // (same as web friend_store). The roster arrives first, then
+            // presence is batch-pulled per the roster; failures on both
+            // paths are silent — an unavailable panel must not affect the
+            // login terminal state, and notifies will catch up later.
             _ = refreshFriends().flatMap { [weak self] _ -> Promise<Chirp_Common_ErrorCode> in
                 guard let self = self else { return Promise.completed(.ok) }
                 return self.pullPresence(of: self.friends.friends())
             }
-            // 群名单引导:登录即整表拉一次——否则重登丢群(web ChatPage 挂载
-            // 同款;只靠建群/受邀 notify 会漏)。失败静默,notify 后续会补。
+            // Group roster bootstrap: pull the full table once on login —
+            // otherwise a re-login loses the groups (same as the web ChatPage
+            // mount; relying only on create/invite notifies would miss some).
+            // Failure is silent, notifies will catch up later.
             _ = refreshGroups()
             emit(.loginSucceeded)
         } else {
@@ -969,7 +1052,8 @@ extension ChatSessionService: ChatEventListener {
         emit(.messageReceived(message))
     }
 
-    /// 登录响应的初始清单(服务端已排除本会话):入索引,与 notify 同槽。
+    /// The login response's initial device list (the server already excluded
+    /// this session): into the index, same slot as a notify.
     public func onLoginDevices(_ devices: [Chirp_Auth_DevicePresence]) throws {
         guard !devices.isEmpty else { return }
         self.devices.apply(devices, nowMs: now())

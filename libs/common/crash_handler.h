@@ -5,31 +5,38 @@
 
 namespace chirp::common::crash {
 
-// 崩溃采集配置(查找序解析结果;见 docs/design-notes/CRASH_COLLECTION.md)。
+// Crash collection options (result of the lookup-order resolution; see
+// docs/design-notes/CRASH_COLLECTION.md).
 struct Options {
-  std::string crash_dir;     // dump 落盘目录(兼作 crashpad 数据库根)
-  std::string upload_url;    // 空 = 不外发(缺省;外发属数据外发决策)
-  std::string handler_path;  // 独立 handler 可执行文件;空 = 未找到(禁用采集)
+  std::string crash_dir;     // directory where dumps are written (also the crashpad database root)
+  std::string upload_url;    // empty = no external upload (default; uploading is a data-egress decision)
+  std::string handler_path;  // standalone handler executable; empty = not found (collection disabled)
 };
 
-// 本进程可执行文件所在目录(/proc/self/exe;失败返回空串)。
+// Directory of this process's executable (/proc/self/exe; returns "" on failure).
 std::string SelfExeDir();
 
-// 解析崩溃目录/上传 URL/handler 路径(可测面)。
+// Resolve the crash dir / upload URL / handler path (testable surface).
 //   crash_dir:   --crash_dir= > $CHIRP_CRASH_DIR > ./crash_dumps
 //   upload_url:  --crash_upload_url= > $CHIRP_CRASH_UPLOAD_URL > ""
-//   handler:     $CHIRP_CRASH_HANDLER > exe_dir/crashpad_handler > 向上至多 4 级
-// argv 只做逐参 peek,不消费、不接管各服务自己的 flag 解析。
+//   handler:     $CHIRP_CRASH_HANDLER > exe_dir/crashpad_handler > up to 4 levels upward
+// argv is only peeked at argument by argument; it neither consumes nor takes
+// over each service's own flag parsing.
 Options ResolveOptions(int argc, char** argv, const std::string& exe_dir);
 
-// 扫描数据库遗留 dump(上一会话未处理),返回相对 crash_dir 的路径列表。
-// 目录不存在返回空;结果按字典序稳定输出。
+// Scan the database for leftover dumps (unprocessed from a previous session)
+// and return paths relative to crash_dir.
+// Returns empty when the directory does not exist; results are emitted in
+// stable lexicographic order.
 std::vector<std::string> PendingReports(const std::string& crash_dir);
 
-// 服务 main() 的首条语句调用:建目录 → 遗留 dump 打 Warn(日志/监控接入点)
-// → 拉起独立 handler 进程。返回 true = handler 已就位。未编译 crashpad
-// (覆盖率构建/平台不支持)、目录不可用、handler 缺失或 StartHandler 失败时
-// 返回 false,服务照常运行(无崩溃采集降级)。
+// Called as the first statement of a service's main(): create the directory
+// → log leftover dumps at Warn (log/monitoring hook point)
+// → launch the standalone handler process. Returns true = handler is in
+// place. When crashpad is not compiled in (coverage builds / unsupported
+// platform), the directory is unusable, the handler is missing, or
+// StartHandler fails, returns false and the service keeps running
+// (degraded to no crash collection).
 bool Initialize(int argc, char** argv);
 
 }  // namespace chirp::common::crash

@@ -14,12 +14,12 @@ struct Args {
   std::string host = "localhost";
   int port = 7000;
   std::string user = "user123";
-  std::string peer;        // 非空:登录后向该用户发消息
-  std::string message;     // 发送内容(默认 "hello from <user>")
-  std::string expect;      // 非空:等待收到内容包含该子串的消息
-  std::string expect_from; // 可选:要求消息来自该发送者
-  int timeout_ms = 10000;  // 连接/登录/等待消息的统一超时
-  int settle_ms = 500;     // 无 expect 时发送后停留时间(等待包 flush)
+  std::string peer;        // non-empty: after login, send a message to that user
+  std::string message;     // message body (default "hello from <user>")
+  std::string expect;      // non-empty: wait for a message whose content contains this substring
+  std::string expect_from; // optional: require the message to come from that sender
+  int timeout_ms = 10000;  // unified timeout for connect/login/waiting for the message
+  int settle_ms = 500;     // how long to linger after sending when there is no expect (to wait for the packet flush)
 };
 
 void PrintUsage(const char* argv0) {
@@ -74,7 +74,7 @@ bool ParseArgs(int argc, char** argv, Args& args) {
 int main(int argc, char** argv) {
   Args args;
   if (argc == 1) {
-    // 保持原有 demo 行为
+    // Preserve the original demo behavior
     args.peer = "user_2";
     args.settle_ms = 5000;
   } else if (!ParseArgs(argc, argv, args)) {
@@ -153,10 +153,13 @@ int main(int argc, char** argv) {
 
   int rc = 0;
   if (!args.peer.empty()) {
-    // 回执式发送:等到 SEND_MESSAGE_RESP 再继续。fire-and-forget 版本把发送
-    // post 到 io 线程,若发送后立刻 Disconnect() 停掉 io_context,排在队列里
-    // 的发送 lambda 会被直接丢弃——消息在客户端侧无声消失。回执等待让
-    // "发送完成"变成确定性的,这正是 integration-pitfalls.md 记录的坑。
+    // Receipt-style send: wait for SEND_MESSAGE_RESP before continuing. The
+    // fire-and-forget version posts the send onto the io thread; if
+    // Disconnect() is called right after sending and stops the io_context, the
+    // queued send lambda is dropped outright - the message silently vanishes on
+    // the client side. Waiting for the receipt makes "send complete"
+    // deterministic, which is exactly the pitfall recorded in
+    // integration-pitfalls.md.
     std::cout << "发送消息 -> " << args.peer << ": " << args.message << std::endl;
     std::atomic<bool> send_done{false};
     std::atomic<bool> send_ok{false};
@@ -172,8 +175,10 @@ int main(int argc, char** argv) {
                            std::cout << "发送回执: code=OK message_id=" << resp.message_id()
                                      << std::endl;
                          } else if (resp.code() == chirp::common::TARGET_OFFLINE) {
-                           // 接收方不在线:消息已入离线队列,登录后补投递
-                           // (basic 形态返回 6;enhanced 形态直接返回 OK)。
+                           // Receiver offline: the message is queued for
+                           // offline delivery and redelivered after login
+                           // (basic profile returns 6; enhanced profile
+                           // returns OK directly).
                            send_ok = true;
                            std::cout << "发送回执: code=TARGET_OFFLINE 已入离线队列" << std::endl;
                          } else {

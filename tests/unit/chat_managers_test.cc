@@ -1765,7 +1765,8 @@ TEST_F(DistributedInternalsTest, HandleSendMessageReplyToUnknownTargetRejected) 
   req.set_receiver_id("bob");
   req.set_channel_type(chirp::chat::PRIVATE);
   req.set_content("a dangling reply");
-  // store_ 未接 Redis（redis 为空）→ HasMessage 恒 false → 引用悬空。
+  // store_ has no Redis wired (redis is null) -> HasMessage is always false
+  // -> the reference dangles.
   req.set_reply_to_message_id("m-missing");
 
   HandleSendMessage(req, sender, state_, store_, router, push_, nullptr, /*seq=*/5);
@@ -1776,7 +1777,7 @@ TEST_F(DistributedInternalsTest, HandleSendMessageReplyToUnknownTargetRejected) 
   chirp::chat::SendMessageResponse resp;
   ASSERT_TRUE(resp.ParseFromString(pkt.body()));
   EXPECT_EQ(resp.code(), chirp::common::INVALID_PARAM);
-  // 拒绝发生在投递之前：接收方一条消息都不该收到。
+  // Rejection happens before delivery: the receiver must receive nothing.
   EXPECT_TRUE(receiver->sent.empty());
 }
 
@@ -1814,7 +1815,8 @@ TEST_F(DistributedInternalsTest, HandleSendMessageReplyToKnownTargetKeepsReferen
   ASSERT_TRUE(resp.ParseFromString(pkt.body()));
   EXPECT_EQ(resp.code(), chirp::common::OK);
 
-  // 接收方通知里的消息带回引用 ID，客户端才能渲染被引用消息的摘要。
+  // The message in the receiver's notify carries the reply ID back so the
+  // client can render a snippet of the referenced message.
   Packet notify;
   ASSERT_TRUE(DecodeFramed(receiver->sent[0], &notify));
   EXPECT_EQ(notify.msg_id(), chirp::gateway::CHAT_MESSAGE_NOTIFY);
@@ -1885,8 +1887,10 @@ TEST_F(DistributedInternalsTest, MessageStoreCallsRedis) {
 }
 
 TEST_F(DistributedInternalsTest, OfflineQueueSplitsByDeviceSlot) {
-  // P1-5 余项第二块(per-device 拆分,分布式形态):default 共享桶保持遗留
-  // 键形(零迁移),设备桶 = 遗留键 + ":slot";补投弹本端桶 ∪ default。
+  // P1-5 remainder, part 2 (per-device split, distributed variant): the
+  // default shared bucket keeps the legacy key shape (zero migration);
+  // device bucket = legacy key + ":slot"; replay pops the local bucket union
+  // default.
   chirp_test::InMemoryRedis redis;
   chirp_test::FakeRedisServer fake([&](const std::vector<std::string>& args) {
     return redis.Handle(args);
@@ -1896,11 +1900,13 @@ TEST_F(DistributedInternalsTest, OfflineQueueSplitsByDeviceSlot) {
   store_->AddOffline("bob", chirp::chat::kDefaultOfflineSlot, "shared");
   store_->AddOffline("bob", "ios", "ios-only");
 
-  // ios 登录补投:本端桶 + default 共享桶都弹空。
+  // iOS login replay: both the local bucket and the shared default bucket
+  // are popped empty.
   auto ios_popped = store_->PopOffline("bob", "ios");
   ASSERT_EQ(ios_popped.size(), 2u);
 
-  // 设备桶键形:web 端补投碰不到 ios 桶里新落的回队副本。
+  // Device bucket key shape: a web-side replay cannot touch a requeued
+  // copy newly landed in the iOS bucket.
   store_->AddOffline("bob", "web", "web-requeue");
   EXPECT_TRUE(store_->PopOffline("bob", "ios").empty());
   auto web_popped = store_->PopOffline("bob", "web");
@@ -2003,7 +2009,8 @@ TEST_F(DistributedInternalsTest, HandleGetHistoryFiltersBadEntries) {
 }
 
 TEST_F(DistributedInternalsTest, HandleGetHistoryGzipForCapableSession) {
-  // 消息压缩（game_chat_features P2）：声明能力的会话收 gzip 形态。
+  // Message compression (game_chat_features P2): sessions that advertise
+  // the capability receive the gzip form.
   chirp::chat::ChatMessage good;
   good.set_message_id("g1");
   good.set_content("valid");
@@ -2038,7 +2045,8 @@ TEST_F(DistributedInternalsTest, HandleGetHistoryGzipForCapableSession) {
   ASSERT_EQ(inflated.messages_size(), 1);
   EXPECT_EQ(inflated.messages(0).content(), "valid");
 
-  // 登录改口清声明（指针复用不继承旧声明），之后回到明文形态。
+  // Re-login clears the declaration (pointer reuse does not inherit the
+  // old capability), so plaintext form resumes afterward.
   state_->SetGzipCapable(session.get(), false);
   EXPECT_FALSE(state_->IsGzipCapable(session.get()));
 }
@@ -2769,8 +2777,9 @@ TEST_F(ReactionManagerTest, GetReactionsForMessagesOmitsUserIdsWhenCrossingTen) 
 TEST(DistributedMainTest, AckTimeoutLateAckGuardsAndDisconnectArms) {
   constexpr int kMaxBindAttempts = 5;
   for (int attempt = 0; attempt < kMaxBindAttempts; ++attempt) {
-    // 分布式形态的离线队列只落 Redis（PopOffline 无内存兜底）：正向补投臂
-    // 需要一个活的 Redis，这里用进程内 fake（internals 套件同款）。
+    // The distributed variant's offline queue lives only in Redis
+    // (PopOffline has no in-memory backstop): the positive replay arm needs
+    // a live Redis, so use the in-process fake (same as the internals suite).
     chirp_test::InMemoryRedis redis;
     chirp_test::FakeRedisServer fake([&](const std::vector<std::string>& args) {
       return redis.Handle(args);
@@ -2888,8 +2897,9 @@ TEST(DistributedMainTest, AckTimeoutLateAckGuardsAndDisconnectArms) {
     send.set_channel_type(chirp::chat::PRIVATE);
     send.set_content("ack me late");
     send_frame(bob, chirp::gateway::SEND_MESSAGE_REQ, 2, send);
-    // Session::Send 只是 post 到 strand：bob 的帧必须靠 bob_io 的 poll 才真正
-    // 落到线上，等待期间两个 io 都要泵。
+    // Session::Send only posts to the strand: bob's frame reaches the wire
+    // only when bob_io polls, so both io contexts must be pumped while
+    // waiting.
     ASSERT_TRUE(wait_for(alice_io, [&] {
       pump(bob_io);
       return count_of(alice_rx, alice_mu, chirp::gateway::CHAT_MESSAGE_NOTIFY) >= 1;
@@ -2954,7 +2964,7 @@ TEST(DistributedMainTest, AckTimeoutLateAckGuardsAndDisconnectArms) {
     chirp::chat::SendMessageRequest send2 = send;
     send2.set_content("requeue me");
     send_frame(bob, chirp::gateway::SEND_MESSAGE_REQ, 3, send2);
-    // 同上：bob 的发送要靠 bob_io 泵出去。
+    // Same as above: bob's send needs bob_io to be pumped out.
     ASSERT_TRUE(wait_for(alice2_io, [&] {
       pump(bob_io);
       return count_of(alice2_rx, alice2_mu, chirp::gateway::CHAT_MESSAGE_NOTIFY) >= 1;

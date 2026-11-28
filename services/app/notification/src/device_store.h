@@ -1,7 +1,7 @@
 #ifndef CHIRP_SERVICES_NOTIFICATION_DEVICE_STORE_H_
 #define CHIRP_SERVICES_NOTIFICATION_DEVICE_STORE_H_
 
-// File-backed persistence for the registered-device registry (audit 表一
+// File-backed persistence for the registered-device registry (audit table 1
 // P1-5): devices_ used to live only in memory, so a restart dropped every
 // registration until each client happened to re-register.
 //

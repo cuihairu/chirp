@@ -1,9 +1,11 @@
 import ChirpAppCore
 import SwiftUI
 
-/// 登录面(06 稿 token 化):dev 阶段用户名即 token;host 承载模拟器默认
-/// 并保持可编辑(真机联调配 LAN 地址)。品牌区为几何声波占位,非真实 logo
-/// (logo 是用户资产,不自行替换)。
+/// Login surface (tokenized per draft 06): in dev, the username is the
+/// token; host carries the simulator default and stays editable (use a LAN
+/// address when debugging on a real device). The brand area is a geometric
+/// waveform placeholder, not a real logo (the logo is a user asset and is
+/// not replaced here).
 struct LoginView: View {
     @EnvironmentObject private var model: AppModel
     @FocusState private var userIdFocused: Bool
@@ -27,7 +29,8 @@ struct LoginView: View {
         .toolbarBackground(.visible, for: .navigationBar)
     }
 
-    /// 品牌区(06 稿):56 圆角声波占位 + display 标题 + 次行副标题。
+    /// Brand area (draft 06): 56pt rounded waveform placeholder + display
+    /// title + subtitle line.
     private var brand: some View {
         VStack(spacing: 12) {
             RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
@@ -114,7 +117,8 @@ struct LoginView: View {
     }
 }
 
-/// 声波占位标识(几何四条竖线,与 android/ic_wave、harmony 入口同形)。
+/// Waveform placeholder mark (four geometric vertical bars, same shape as
+/// android/ic_wave and the HarmonyOS entry).
 struct ChirpWaveMark: View {
     var body: some View {
         Canvas { context, size in

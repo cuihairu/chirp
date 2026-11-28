@@ -53,8 +53,9 @@ void SendPacketAndClose(const std::shared_ptr<network::Session>& session,
       std::string(reinterpret_cast<const char*>(framed.data()), framed.size()));
 }
 
-// 会话 id 只在应答里回显（bridge 只认 code；search 不进 SessionRegistry，
-// 无顶号语义），进程内单调即可。
+// The session id is only echoed in the response (the bridge only looks at
+// code; search does not enter SessionRegistry and has no takeover
+// semantics), so a process-wide monotonic value is enough.
 std::string GenerateSearchSessionId() {
   static std::atomic<uint64_t> counter{1};
   return "search_" + std::to_string(NowMs()) + "_" +
@@ -64,8 +65,9 @@ std::string GenerateSearchSessionId() {
 constexpr int32_t kDefaultLimit = 20;
 constexpr int32_t kMaxLimit = 50;
 
-// PRIVATE 频道门槛：请求者必须是 "userA|userB" 两端之一（与
-// ValidateGetHistoryRequest 同一判据，直接复用 chat_validation）。
+// PRIVATE channel gate: the requester must be one of the two ends of
+// "userA|userB" (the same predicate as ValidateGetHistoryRequest, reused
+// directly from chat_validation).
 bool PrivateChannelVisible(const std::string& channel_id,
                            const std::string& authenticated_user_id) {
   return chirp::chat::PrivateChannelContainsUser(channel_id, authenticated_user_id);
@@ -107,7 +109,8 @@ void SearchServer::HandleFrame(const std::shared_ptr<network::Session>& session,
     HandleSearch(session, pkt);
     break;
   default:
-    break;  // 未知/不相关消息一律忽略：次级管道只服务检索面
+    break;  // Ignore unknown/irrelevant messages: the secondary pipe serves
+            // only the search surface
   }
 }
 
@@ -118,8 +121,9 @@ void SearchServer::HandleClose(const std::shared_ptr<network::Session>& session)
 
 void SearchServer::HandleServerAuth(const std::shared_ptr<network::Session>& session,
                                     const gateway::Packet& pkt) {
-  // 与 chat 同门：无 secret 配置时帧被忽略（仅本地调试直连），有 secret 时
-  // 校验失败即回 AUTH_FAILED 并断开（pipe 不可信，没有降级空间）。
+  // Same gate as chat: with no secret configured the frame is ignored
+  // (local direct debugging only); with a secret, a verification failure
+  // returns AUTH_FAILED and closes (the pipe is untrusted, no fallback).
   if (options_.service_secret.empty()) {
     return;
   }
@@ -151,7 +155,8 @@ void SearchServer::HandleLogin(const std::shared_ptr<network::Session>& session,
   }
 
   std::string user_id;
-  // verifier_ 只在有 secret 时构造（enabled 恒真），判空即判形态。
+  // verifier_ is only constructed when a secret exists (enabled is then
+  // always true), so a null check identifies the mode.
   if (verifier_ != nullptr) {
     std::string verify_err;
     if (!verifier_->Verify(login_req.token(), NowMs(), &user_id, &verify_err)) {
@@ -161,7 +166,7 @@ void SearchServer::HandleLogin(const std::shared_ptr<network::Session>& session,
       return;
     }
   } else {
-    // 脚手架登录：token 即 user_id（本地/烟测）。
+    // Scaffolding login: the token is the user_id (local/smoke tests).
     user_id = login_req.token();
   }
 
@@ -171,8 +176,9 @@ void SearchServer::HandleLogin(const std::shared_ptr<network::Session>& session,
     return;
   }
 
-  // 不进 SessionRegistry：同用户多端各持一条管道并存（bridge 的次级连接
-  // 语义），本地映射记身份，断开由 HandleClose 清理。
+  // Does not enter SessionRegistry: multiple endpoints of the same user each
+  // hold a coexisting pipe (the bridge's secondary-connection semantics), a
+  // local map records the identity, and HandleClose cleans up on disconnect.
   user_of_[session.get()] = user_id;
   CHIRP_COUNTER("chirp_search_logins_total", 1);
 
@@ -188,7 +194,8 @@ void SearchServer::HandleSearch(const std::shared_ptr<network::Session>& session
 
   const auto user_it = user_of_.find(session.get());
   if (user_it == user_of_.end()) {
-    // 未登录的检索一律拒绝：身份只来自 LOGIN，不来自请求体。
+    // Reject all searches before login: identity comes only from LOGIN,
+    // never from the request body.
     chirp::chat::SearchMessageResponse resp;
     resp.set_code(chirp::common::AUTH_FAILED);
     SendPacket(session, gateway::SEARCH_MESSAGE_RESP, pkt.sequence(),
@@ -226,7 +233,8 @@ void SearchServer::HandleSearch(const std::shared_ptr<network::Session>& session
     return;
   }
 
-  // MySQL 不可用即失败关闭：索引可能滞后，宁给错误不给错结果。
+  // Fail closed when MySQL is unavailable: the index may be stale, so an
+  // error is preferable to a wrong result.
   if (sync_ == nullptr) {
     resp.set_code(chirp::common::INTERNAL_ERROR);
     resp.set_has_more(false);
@@ -238,18 +246,23 @@ void SearchServer::HandleSearch(const std::shared_ptr<network::Session>& session
   std::string search_err;
   resp.set_code(chirp::common::OK);
 
-  // 过滤语义：撤回/陈旧命中剔除（自愈删索引），PRIVATE 只对两端之一可见。
-  // 关键点——游标按「返回的命中」推进，若一页命中全被过滤，客户端没有游标
-  // 可推进（重发同查询=原地打转）。所以服务端在内部翻页：直到攒满 limit 条
-  // 可见命中或索引扫尽。has_more = 原始命中未扫尽（下一页至少还有原始候选，
-  // 客户端用它推进（ts,id）复合游标必然单调前进，天然有终）。
+  // Filtering semantics: drop recalled/stale hits (self-heal by deleting
+  // the index entry); PRIVATE is visible to only one of the two ends.
+  // Key point -- the cursor advances by "returned hits", so if an entire
+  // page is filtered the client has no cursor to advance (resending the
+  // same query spins in place). The server therefore pages internally
+  // until it has collected limit visible hits or exhausted the index.
+  // has_more = raw hits not exhausted (the next page still has at least
+  // raw candidates; advancing the (ts,id) compound cursor with it is
+  // necessarily monotonic, so termination is guaranteed).
   size_t visible = 0;
   bool exhausted = false;
   int64_t cursor_ts = query.before_timestamp;
   std::string cursor_id = query.before_message_id;
   while (visible < static_cast<size_t>(query.limit) && !exhausted) {
     MessageSearchIndex::Query page = query;
-    page.limit = query.limit;  // 每页多捞一条判定扫尽（Search 内部 +1）
+    page.limit = query.limit;  // fetch one extra per page to detect
+                               // exhaustion (Search adds +1 internally)
     page.before_timestamp = cursor_ts;
     page.before_message_id = cursor_id;
     const MessageSearchIndex::QueryResult result = index_.Search(page, &search_err);
@@ -269,7 +282,8 @@ void SearchServer::HandleSearch(const std::shared_ptr<network::Session>& session
     cursor_ts = result.hits.back().timestamp;
     cursor_id = result.hits.back().message_id;
 
-    // 批量取权威事实：撤回剔除（自愈删索引）+ PRIVATE 门槛 + 展示字段。
+    // Batch-fetch the authoritative facts: recall dropping (self-heal by
+    // deleting the index entry) + the PRIVATE gate + display fields.
     std::vector<std::string> ids;
     ids.reserve(result.hits.size());
     for (const auto& hit : result.hits) {
@@ -290,7 +304,8 @@ void SearchServer::HandleSearch(const std::shared_ptr<network::Session>& session
     for (auto& hit : result.hits) {
       const auto fact_it = facts.find(hit.message_id);
       if (fact_it == facts.end()) {
-        // 索引有、库里没有：陈旧条目，顺手自愈（与撤回同路径）。
+        // In the index but not in MySQL: a stale entry, self-heal it on
+        // the spot (same path as a recall).
         std::string del_err;
         if (!index_.DeleteMessage(hit.message_id, &del_err)) {
           Logger::Instance().Warn("search self-heal delete failed: " + del_err);
@@ -305,7 +320,8 @@ void SearchServer::HandleSearch(const std::shared_ptr<network::Session>& session
         }
         continue;
       }
-      // PRIVATE 可见性（其余频道与 GET_HISTORY 同基线：登录即可见）。
+      // PRIVATE visibility (other channels share the GET_HISTORY baseline:
+      // visible once logged in).
       if (hit.channel_type == static_cast<int>(chirp::chat::ChannelType::PRIVATE) &&
           !PrivateChannelVisible(hit.channel_id, user_id)) {
         continue;
@@ -319,14 +335,18 @@ void SearchServer::HandleSearch(const std::shared_ptr<network::Session>& session
         match->set_sender_kind(static_cast<chirp::chat::SenderKind>(fact.sender_kind));
         match->set_msg_type(hit.msg_type);
         match->set_timestamp(hit.timestamp);
-        // 正文回权威值：索引里的 content 只用于匹配，编辑后的正文以库为准。
+        // Take the body from the authoritative source: the index content is
+        // only for matching, and the MySQL row is authoritative for the
+        // edited body.
         match->set_content(fact.content);
         ++visible;
       }
     }
   }
-  // 原始命中未扫尽即还有下一页（哪怕余下候选可能全被过滤——下一页内部
-  // 继续扫，最终会给出可见命中或 has_more=false，客户端侧必然收敛）。
+  // Raw hits not exhausted means another page exists (even if the remaining
+  // candidates may all be filtered -- the next page keeps scanning
+  // internally and will eventually yield visible hits or has_more=false,
+  // so the client side necessarily converges).
   resp.set_has_more(!exhausted);
 
   SendPacket(session, gateway::SEARCH_MESSAGE_RESP, pkt.sequence(),

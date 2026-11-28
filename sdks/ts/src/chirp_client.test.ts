@@ -199,7 +199,7 @@ describe('request/response', () => {
 
   it('stamps a monotonically increasing requestId on outbound packets', async () => {
     const { client, ws } = await connectedClient();
-    // connect() 本身不发请求包;两笔 request 的 requestId 必须连接内单调。
+    // connect() itself sends no request packets; the two requests' requestIds must increase monotonically within the connection.
     const pending1 = client.request(LOGIN, { token: 't1' });
     const first = ws.lastSentPacket();
     expect(first.requestId).toBeGreaterThan(0);

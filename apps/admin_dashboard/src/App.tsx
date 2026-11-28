@@ -26,7 +26,7 @@ const drawerWidth = 240;
 const theme = createTheme({
   palette: {
     mode: 'dark',
-    // CHIRP-UX-001 §4.6:与全端同一色板(indigo 主色/§2.1 深色底/三档文本)。
+    // CHIRP-UX-001 §4.6: same palette as all clients (indigo primary / §2.1 dark base / three text tiers).
     primary: {
       main: '#6366f1',
       contrastText: '#ffffff',

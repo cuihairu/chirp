@@ -15,7 +15,7 @@
 
 #ifdef _WIN32
 #include <process.h>
-#define getpid _getpid  // MSVC 的 unistd.h 等价物是 process.h 的 _getpid
+#define getpid _getpid  // MSVC's unistd.h equivalent is _getpid from process.h
 #else
 #include <unistd.h>
 #endif
@@ -75,15 +75,19 @@ class SessionPeerSender : public chirp::game_server_gateway::PeerSender {
     chirp::gateway::Packet pkt;
     pkt.set_msg_id(msg_id);
     pkt.set_sequence(0);  // server-initiated frames carry no request sequence
-    // request_id:「连接内生成」兜底(Packet 缺省=0)——服务面出站包没有上
-    // 游请求可透传,按连接自增填单调值,供接收侧跨进程日志关联;业务侧
-    // 请求若自带 request_id,应在构造出站包时显式 set(见 HandleInject)。
+    // request_id: backstop for "generated within a connection" (Packet
+    // defaults to 0) -- service-plane outbound packets carry no upstream
+    // request to pass through, so fill a per-connection monotonic value for
+    // cross-process log correlation on the receiving side; if a business-side
+    // request carries its own request_id, it should be set explicitly when
+    // constructing the outbound packet (see HandleInject).
     const int64_t request_id = next_request_id_++;
     pkt.set_request_id(request_id);
     pkt.set_body(body.SerializeAsString());
     auto framed = chirp::network::ProtobufFraming::Encode(pkt);
-    // 注入出站记 req,与 chat 侧「inject received ... req=" 日志互相
-    // 关联,跨进程追踪请求出自哪条服务连接。
+    // Log the request id for outbound injections, correlating with the chat
+    // side's "inject received ... req=" log to trace across processes which
+    // service connection a request came from.
     if (msg_id == chirp::gateway::INJECT_MESSAGE_NOTIFY) {
       chirp::common::Logger::Instance().Info(
           "inject forwarded req=" + std::to_string(request_id) + " to chat");
@@ -93,7 +97,8 @@ class SessionPeerSender : public chirp::game_server_gateway::PeerSender {
   }
 
  private:
-  // 单连接内单调(仅主 io 线程回调链访问,无需原子)。
+  // Monotonic within a single connection (accessed only from the main io
+  // thread callback chain, no atomics needed).
   int64_t next_request_id_{1};
   std::weak_ptr<Session> session_;
 };
@@ -324,7 +329,8 @@ struct GatewayRuntime {
 }  // namespace
 
 int main(int argc, char** argv) {
-  // 崩溃采集:main 首条语句,早于一切 flag/日志初始化(见 CRASH_COLLECTION.md)。
+  // Crash collection: the first statement in main, before any flag/log
+  // initialization (see CRASH_COLLECTION.md).
   chirp::common::crash::Initialize(argc, argv);
   Logger::Instance().SetLevel(Logger::Level::kInfo);
 

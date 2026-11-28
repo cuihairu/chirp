@@ -8,9 +8,10 @@ export interface MarqueeStripProps {
 }
 
 /**
- * 走马灯（P0 消息展示）：PRIORITY_URGENT + ttl_seconds > 0 的消息在屏幕顶部
- * 滚动，同时只显示一条，新的替换旧的（父层单槽 state 直接换 props）；到点
- * 自动收起。
+ * Marquee (P0 message display): messages with PRIORITY_URGENT + ttl_seconds > 0
+ * scroll across the top of the screen; only one shows at a time and a new one
+ * replaces the old (parent's single-slot state swaps props directly). It
+ * self-collapses when the ttl expires.
  */
 export default function MarqueeStrip({ content, ttlSeconds, onExpire }: MarqueeStripProps) {
   useEffect(() => {

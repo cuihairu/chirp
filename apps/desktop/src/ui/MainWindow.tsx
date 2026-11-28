@@ -31,9 +31,10 @@ import {
 import { ensureNotifyPermission, fireNotify, shouldNotifyFor } from './notify';
 
 /**
- * 主窗口：左栏（会话/好友/入口）+ 右侧聊天面板 + 功能对话框。登录后
- * social/party/voice 三个实验平面各自尽力登录（宕机静默降级，与
- * web_companion 同一契约）。
+ * Main window: left rail (conversations/friends/entries) + chat panel on the
+ * right + feature dialogs. After login, the three experimental planes
+ * social/party/voice each best-effort log in (silent degrade when down, same
+ * contract as web_companion).
  */
 export default function MainWindow(props: {
   services: Services;
@@ -51,8 +52,9 @@ export default function MainWindow(props: {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  // P0 消息展示：走马灯（URGENT+ttl）与系统弹窗（HIGH），单槽展示——
-  // 新事件替换当前槽位，不叠加；不依赖通知权限、与当前打开会话无关。
+  // P0 message display: marquee (URGENT+ttl) and system announce dialog (HIGH),
+  // single-slot display — a new event replaces the current slot, no stacking;
+  // independent of notification permission and of the currently open conversation.
   const [marquee, setMarquee] = useState<SystemSurface | null>(null);
   const [announce, setAnnounce] = useState<SystemSurface | null>(null);
   useEffect(() => {
@@ -64,21 +66,24 @@ export default function MainWindow(props: {
   const [planeUp, setPlaneUp] = useState({ social: false, party: false, voice: false });
   const friends = useStoreValue(services.friends);
 
-  // presence 只向好友广播：登录后才结识的好友错过此前的广播，名单一变
-  // 就主动拉一次批量在线状态补齐。
+  // presence broadcasts to friends only: friends met after login missed the
+  // earlier broadcasts, so whenever the roster changes, actively pull batch
+  // online status to fill the gap.
   useEffect(() => {
     if (!socialApi || friends.friends.length === 0) return;
     void socialApi.pullPresence(friends.friends);
   }, [socialApi, friends.friends]);
 
-  // 登录引导：拉一次群名单。会话列表的群入口不能只靠建群/受邀 notify——
-  // 重登后 notify 都错过了，不主动拉就丢群。
+  // Login bootstrap: pull the group list once. Group entries in the conversation
+  // list can't rely only on create/invite notifications — after a re-login those
+  // notifications were missed, so without an active pull groups go missing.
   useEffect(() => {
     void api.refreshGroups();
   }, [api]);
 
-  // 好友上线 toast(3029)与开关(3025/3027)：api 层已做自己/名册外去重，
-  // 这里单槽展示——新事件替换当前 toast，不叠加。
+  // Friend-online toast (3029) and toggle (3025/3027): the api layer already
+  // de-dupes self/outside-roster cases; single-slot display here — a new event
+  // replaces the current toast, no stacking.
   const [friendToast, setFriendToast] = useState<{
     userId: string;
     status: PresenceStatus;
@@ -99,8 +104,10 @@ export default function MainWindow(props: {
     });
   }, [socialApi, planeUp.social]);
 
-  // 防骚扰私聊限制(2255-2257)：顶栏开关，与上线通知同形态——登录拉当前值
-  // (不可用回 null 按缺省关渲染、按钮置灰)，点击即 SET(失败静默)。
+  // Anti-harassment DM restriction (2255-2257): top-bar toggle, same shape as
+  // the online-notification toggle — fetch current value on login (unavailable
+  // returns null, render as default off with a disabled button), clicking issues
+  // SET (silently fails).
   const [dmRestrictionOn, setDmRestrictionOn] = useState<boolean | null>(null);
   useEffect(() => {
     void api.getDmRestriction().then((value) => {
@@ -115,7 +122,8 @@ export default function MainWindow(props: {
     void api.setDmRestriction(next);
   };
 
-  // 实验平面登录：各平面独立降级（unreachable → 隐藏对应功能面）。
+  // Experimental plane logins: each plane degrades independently (unreachable →
+  // hide the corresponding feature surface).
   useEffect(() => {
     const userId = services.auth.get().userId;
     if (!userId) return;
@@ -139,8 +147,9 @@ export default function MainWindow(props: {
     }
   }, [socialApi, partyApi, voiceApi]);
 
-  // 桌面通知：用户点一次授权（不自动弹）；之后对「不在屏幕上」的实时
-  // 消息发系统通知。
+  // Desktop notifications: user grants permission once (no auto-prompt); after
+  // that, send system notifications for live messages that come in while the
+  // window is not on screen.
   const [notifyOn, setNotifyOn] = useState(false);
   useEffect(() => {
     return api.onMessage((message) => {
@@ -179,8 +188,9 @@ export default function MainWindow(props: {
     setActiveKey(key);
   };
 
-  // 点好友/输入用户 ID 开私聊：本地 upsert（服务端无私聊清单语义），
-  // 历史在打开频道时从服务端分页拉。
+  // Clicking a friend / entering a user id opens a DM: local upsert (the server
+  // has no DM-list semantics); history is pulled from the server in pages when
+  // the channel opens.
   const startPrivate = (peer: string): void => {
     if (!peer || peer === selfId) return;
     upsertConversation(services.conversations, {
@@ -387,7 +397,7 @@ export default function MainWindow(props: {
   );
 }
 
-/** conversations store 的当前清单（通知标题用）。 */
+/** The conversations store's current list (used for notification titles). */
 function conversationsOf(services: Services): Conversation[] {
   return services.conversations.get().conversations;
 }

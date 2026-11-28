@@ -39,8 +39,9 @@ public enum MsgSpecs {
     public static let getHistory = MessageSpec(
         .getHistoryReq, .getHistoryResp
     ) { body in
-        // 消息压缩消费面：明文形态直读；压缩形态（同型载荷装在 messagesGzip）
-        // 在这里拆封回明文清单，上层只见统一形态。
+        // Message-compression consumer side: the plain form is read directly;
+        // the compressed form (same-shape payload in messagesGzip) is unwrapped
+        // here back into a plain list, so callers see one uniform shape.
         try Gzip.inflateHistory(try Chirp_Chat_GetHistoryResponse(serializedBytes: body))
     }
     public static let markRead = MessageSpec(
@@ -167,7 +168,8 @@ public enum MsgSpecs {
 
     // Voice plane (WS 9001): room roster signalling only — the SDP/ICE relay
     // (4007-4009) and SPEAKING_NOTIFY (4021) are a WebRTC media plane the
-    // companion does not ship; join carries an empty sdp_offer (web 同口径).
+    // companion does not ship; join carries an empty sdp_offer (matching the
+    // web contract).
     public static let createRoom = MessageSpec(
         .createRoomReq, .createRoomResp
     ) { try Chirp_Voice_CreateRoomResponse(serializedBytes: $0) }
@@ -204,7 +206,7 @@ public enum MsgSpecs {
         .getUserDevicesReq, .getUserDevicesResp
     ) { try Chirp_AppNotification_GetUserDevicesResponse(serializedBytes: $0) }
 
-    // 游戏在线状态（app_gateway self-service）: the per-player switch for the
+    // Game presence (app_gateway self-service): the per-player switch for the
     // friend-facing "in game X" status and the friend-DM relay into the game
     // plane. Binding opts in by default (the switch reads true when never
     // set); the server pins player_id.
@@ -215,8 +217,9 @@ public enum MsgSpecs {
         .getGamePresenceReq, .getGamePresenceResp
     ) { try Chirp_GameServerGateway_GetGamePresenceResponse(serializedBytes: $0) }
 
-    /// 词库下发（2245-2246，docs/design-notes/word_filter.md「词库下发协议」）。
-    /// 2247 UPDATE_NOTIFY 是服务器单向推送，无 REQ/RESP 配对，走 onNotify。
+    /// Word-filter delivery (2245-2246, docs/design-notes/word_filter.md, "word
+    /// filter delivery protocol"). 2247 UPDATE_NOTIFY is a one-way server push
+    /// with no REQ/RESP pair; it arrives via onNotify.
     public static let wordFilterFetch = MessageSpec(
         .wordFilterFetchReq, .wordFilterFetchResp
     ) { try Chirp_Chat_WordFilterFetchResponse(serializedBytes: $0) }

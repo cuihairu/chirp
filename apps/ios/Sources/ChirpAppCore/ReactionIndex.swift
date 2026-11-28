@@ -1,13 +1,16 @@
 import ChirpProtos
 import Foundation
 
-/// 第一阶段固定快捷反应集(web QUICK_REACTIONS 同款八枚)。
+/// Fixed quick-reaction set for phase one (the same eight as the web's
+/// QUICK_REACTIONS).
 public enum QuickReactions {
     public static let all: [String] = ["👍", "❤️", "😂", "😮", "😢", "😡", "🎉", "👀"]
 }
 
-/// 消息快捷反应的数据面(对齐 web:纯 notify 驱动——历史消息不回填反应,
-/// REACTION_ADDED/REMOVED_NOTIFY 与自己的 add/remove 应答共同维护)。
+/// Data plane for message reactions (aligned with the web: purely notify-
+/// driven — history is not backfilled with reactions;
+/// REACTION_ADDED/REMOVED_NOTIFY plus my own add/remove responses maintain
+/// it).
 public final class ReactionIndex {
     public struct Tally: Equatable {
         public let emoji: String
@@ -21,8 +24,9 @@ public final class ReactionIndex {
         }
     }
 
-    /// 单 emoji 槽位;数组序=首次到达序(Swift 字典不保序,反应集八枚封顶,
-    /// 线性查找无碍)。
+    /// One emoji slot; array order = first-arrival order (Swift dictionaries
+    /// do not preserve order; the reaction set is capped at eight, so linear
+    /// lookup is fine).
     private struct Slot {
         var emoji: String
         var count: Int
@@ -30,12 +34,13 @@ public final class ReactionIndex {
     }
 
     private let lock = NSLock()
-    /// messageId → 槽位数组(首达序即展示序)。
+    /// messageId → slot array (first-arrival order is the display order).
     private var byMessage: [String: [Slot]] = [:]
 
     public init() {}
 
-    /// 一条反应事件(服务端 notify 或自己的应答)。count 钳到 0,清零即删槽。
+    /// One reaction event (server notify or my own response). count is
+    /// clamped to 0 and a zeroed slot is removed.
     public func record(
         messageId: String, emoji: String, userId: String, added: Bool, selfId: String
     ) {
@@ -44,7 +49,8 @@ public final class ReactionIndex {
         defer { lock.unlock() }
         var slots = byMessage[messageId] ?? []
         guard let at = slots.firstIndex(where: { $0.emoji == emoji }) else {
-            // remove 不引入新槽;add 首达即插入。
+            // remove does not introduce a new slot; add inserts on first
+            // arrival.
             if added { slots.append(Slot(emoji: emoji, count: 1, mine: userId == selfId)) }
             if !slots.isEmpty { byMessage[messageId] = slots }
             return
@@ -64,9 +70,11 @@ public final class ReactionIndex {
         }
     }
 
-    /// 用服务端聚合覆盖该槽(ADD_REACTION_RESP 的 reaction 是真相——
-    /// 服务端把 notify 只扇给频道其他成员,操作者不在扇出面,自己的加
-    /// 反应只能靠应答聚合落地;web setReaction 同款)。
+    /// Overwrite that slot with the server's aggregate (the reaction from
+    /// ADD_REACTION_RESP is the truth — the server fans notifies out only
+    /// to the other channel members, the operator is not in the fan-out,
+    /// so my own reaction can only land via the response aggregate; same as
+    /// the web's setReaction).
     public func applyAggregate(
         messageId: String, reaction: Chirp_Chat_MessageReaction, selfId: String
     ) {
@@ -84,7 +92,7 @@ public final class ReactionIndex {
         byMessage[messageId] = slots
     }
 
-    /// 该消息的反应计数(首达序)。
+    /// Reaction count for that message (first-arrival order).
     public func tallies(messageId: String) -> [Tally] {
         lock.lock()
         defer { lock.unlock() }

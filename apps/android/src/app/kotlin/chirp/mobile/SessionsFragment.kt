@@ -20,7 +20,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * Sessions tab (design 01): conversations grouped into 私聊 and 群聊
+ * Sessions tab (design 01): conversations grouped into private and group
  * sections, most recent first, unread pills on the right. Rows open the
  * chat screen when it lands (next commit). Content comes from the live
  * conversation registry — an empty registry shows the empty state, never
@@ -63,7 +63,7 @@ class SessionsFragment : Fragment() {
         })
     }
 
-    /** 新的私聊: by-id DM, same sorted-pair channel id the registry keys on. */
+    /** New private chat: by-id DM, same sorted-pair channel id the registry keys on. */
     private fun showNewChatDialog() {
         val input = textField(requireContext(), getString(R.string.sessions_chat_target), "")
         AlertDialog.Builder(requireContext())

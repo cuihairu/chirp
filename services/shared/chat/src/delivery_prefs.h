@@ -11,7 +11,7 @@
 
 namespace chirp::chat {
 
-// Channel types a player may mute (game_chat_features P0 频道屏蔽): world,
+// Channel types a player may mute (game_chat_features P0 channel block): world,
 // guild and team. Marquee and SYSTEM_CHANNEL are service broadcasts — the
 // player cannot opt out of those; "never hear from this person" on private
 // chat belongs to the block-list feature, not here. Order is the stable
@@ -38,9 +38,10 @@ class DeliveryPrefs {
   std::vector<std::pair<ChannelType, bool>> GetChannelMutes(
       const std::string& user_id) const;
 
-  // 黑名单维度（game_chat_features P0）：拉黑后对方的频道消息按成员过滤、
-  // 私聊静默丢弃且不入离线队列。BlockUser refuses an empty target and
-  // self-blocks (the handler turns false into INVALID_PARAM);
+  // Blocklist dimension (game_chat_features P0): after blocking, the other
+  // party's channel messages are filtered by member, DMs are silently
+  // dropped and never enter the offline queue. BlockUser refuses an empty
+  // target and self-blocks (the handler turns false into INVALID_PARAM);
   // UnblockUser is idempotent — unblocking someone never blocked still
   // reports true, only an empty target is refused. IsUserBlocked is the
   // hot path (one lookup per group member per broadcast), so it stays a
@@ -53,9 +54,11 @@ class DeliveryPrefs {
   // callers that show a list sort for themselves.
   std::vector<std::string> GetBlockedUsers(const std::string& user_id) const;
 
-  // 防骚扰维度（game_chat_features P2，2255-2258）：接收方私聊限制开关，
-  // 缺省关。开启后陌生人（非好友且无共同群）的私聊在发送门被拒
-  // （DM_RESTRICTED）。Set 回显生效后的状态；IsDmRestricted 缺省 false。
+  // Anti-harassment dimension (game_chat_features P2, 2255-2258): the
+  // receiver's DM-restriction switch, off by default. When on, DMs from
+  // strangers (not friends and no shared group) are rejected at the send
+  // gate (DM_RESTRICTED). Set echoes the effective state; IsDmRestricted
+  // defaults to false.
   void SetDmRestricted(const std::string& user_id, bool enabled);
   bool IsDmRestricted(const std::string& user_id) const;
 

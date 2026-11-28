@@ -66,14 +66,17 @@ class GroupHandlers {
       const chirp::chat::InviteToGroupRequest& req,
       std::string_view authenticated_user_id);
 
-  // 群昵称（2122）：本人改自己的，或 MODERATOR+ 改他人的；超 64 码点回
-  // INVALID_PARAM，空串清除。成功后向全群推 GROUP_MEMBER_ALIAS_UPDATED_NOTIFY。
+  // Group nickname (2122): the user edits their own, or MODERATOR+ edits
+  // another member's; more than 64 code points returns INVALID_PARAM, an
+  // empty string clears the alias. On success the whole group is pushed
+  // GROUP_MEMBER_ALIAS_UPDATED_NOTIFY.
   chirp::chat::SetMemberAliasResponse HandleSetMemberAlias(
       const chirp::chat::SetMemberAliasRequest& req,
       std::string_view authenticated_user_id);
 
-  // 群禁言（2250）：MODERATOR+ 禁言/解禁本群成员；duration_sec 上限 30 天，
-  // 0 = 解禁。成功后向全群推 GROUP_MEMBER_MUTED_NOTIFY(2252)。
+  // Group mute (2250): MODERATOR+ mutes/unmutes a member of this group;
+  // duration_sec is capped at 30 days, 0 = unmute. On success the whole
+  // group is pushed GROUP_MEMBER_MUTED_NOTIFY (2252).
   chirp::chat::SetGroupMuteResponse HandleSetGroupMute(
       const chirp::chat::SetGroupMuteRequest& req,
       std::string_view authenticated_user_id);
@@ -90,21 +93,23 @@ class GroupHandlers {
     return groups_.IsMember(group_id, user_id);
   }
 
-  // 发送门（SEND_MESSAGE 的 GUILD 分支）用：频道是否命中群台账。台账外频道
-  // （Redis 扇出路径）不经成员门。
+  // Used by the send gate (GUILD branch of SEND_MESSAGE): whether the
+  // channel matches a group in the ledger. Channels outside the ledger
+  // (Redis fan-out path) skip the membership gate.
   bool HasGroup(const std::string& group_id) {
     return groups_.HasGroup(group_id);
   }
 
-  // 发送门（SEND_MESSAGE 的 GUILD 分支）用：成员在 now_ms 时刻是否处于
-  // 禁言中。false = 未禁言/已到点/不在台账。
+  // Used by the send gate (GUILD branch of SEND_MESSAGE): whether the
+  // member is muted at now_ms. false = not muted/expired/not in the ledger.
   bool IsMuted(const std::string& group_id, const std::string& user_id,
                int64_t now_ms) {
     return groups_.MutedUntil(group_id, user_id, now_ms) > 0;
   }
 
-  // 防骚扰私聊门（game_chat_features P2，2255-2258）用：两用户是否共享
-  // 至少一个存活群（到点临时群不算）。
+  // Used by the anti-harassment direct-message gate (game_chat_features
+  // P2, 2255-2258): whether two users share at least one live group
+  // (expired temporary groups do not count).
   bool ShareAnyGroup(const std::string& user_a, const std::string& user_b) {
     return groups_.ShareAnyGroup(user_a, user_b);
   }

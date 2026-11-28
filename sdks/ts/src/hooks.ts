@@ -138,21 +138,24 @@ export interface ChatEventListener {
   onReconnected?(): void;
   onMessageReceived?(msg: ChatMessage): void;
   /**
-   * 多端在线（P0）：某端上线/下线/被顶时的清单变更（DEVICES_PRESENCE_NOTIFY，
-   * 风格对齐 onKicked 的 KICK_NOTIFY）。每个设备的 online 标志区分上线/下线。
+   * Multi-device presence (P0): list changes when a device comes online, goes
+   * offline, or is taken over (DEVICES_PRESENCE_NOTIFY, styled after onKicked's
+   * KICK_NOTIFY). Each device's online flag distinguishes online from offline.
    */
   onDevicesPresence?(devices: DevicePresence[]): void;
-  /** 多端在线（P0）：登录成功时该用户其他在线端的初始清单。 */
+  /** Multi-device presence (P0): the initial list of the user's other online devices at successful login. */
   onLoginDevices?(devices: DevicePresence[]): void;
   /**
-   * 群昵称别名变更通知(GROUP_MEMBER_ALIAS_UPDATED_NOTIFY 2124)：
-   * groupId, userId, alias(空串=已清除)。渲染两处消费：成员列表行 + 群聊消息发送者名。
+   * Group nickname alias change notification (GROUP_MEMBER_ALIAS_UPDATED_NOTIFY
+   * 2124): groupId, userId, alias (empty string = cleared). Consumed in two
+   * rendering spots: member-list rows and group-chat message sender names.
    */
   onGroupMemberAliasUpdated?(groupId: string, userId: string, alias: string): void;
   /**
-   * 群禁言态变更通知(GROUP_MEMBER_MUTED_NOTIFY 2252)：groupId, userId,
-   * mutedUntilTs(epoch 毫秒,0=已解禁), operatorId。消费：成员列表徽章 +
-   * 群聊发送被拒(MUTED)时的提示态。
+   * Group mute-state change notification (GROUP_MEMBER_MUTED_NOTIFY 2252):
+   * groupId, userId, mutedUntilTs (epoch milliseconds, 0 = unmuted), operatorId.
+   * Consumed by: member-list badge + the prompt state when sending in a group is
+   * rejected with MUTED.
    */
   onGroupMemberMutedUpdated?(
     groupId: string,
@@ -161,9 +164,11 @@ export interface ChatEventListener {
     operatorId: string,
   ): void;
   /**
-   * 好友上线通知(FRIEND_ONLINE_NOTIFY 3029):好友有效状态 OFFLINE→非 OFFLINE
-   * 跃迁时的显式上线事件,逐收件人过对方 SET_NOTIFY_PREFS 开关(缺省开)。
-   * 花名册 PRESENCE_NOTIFY(3021)不经此钩子——那是名册快照链路,不受开关影响。
+   * Friend-online notification (FRIEND_ONLINE_NOTIFY 3029): an explicit online
+   * event on a valid-state transition OFFLINE -> non-OFFLINE, filtered per
+   * recipient through the other user's SET_NOTIFY_PREFS switch (on by default).
+   * The roster's PRESENCE_NOTIFY (3021) does not go through this hook — that is
+   * a roster-snapshot chain and is unaffected by the switch.
    */
   onFriendOnline?(userId: string, status: number, statusMessage: string): void;
 }

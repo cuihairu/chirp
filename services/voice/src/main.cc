@@ -48,8 +48,9 @@ uint16_t ParseU16Arg(int argc, char** argv, const std::string& key, uint16_t def
   return static_cast<uint16_t>(std::atoi(GetArg(argc, argv, key, std::to_string(def)).c_str()));
 }
 
-// 拆分:包处理与房间/心跳状态在 voice_dispatch.{h,cc}(chirp::voice::direct);
-// 这里 re-export 供 main 与直驱单测使用。
+// Split: packet handling and room/heartbeat state live in
+// voice_dispatch.{h,cc} (chirp::voice::direct); re-exported here for main
+// and the direct-driver unit tests.
 using chirp::voice::direct::HandleDisconnect;
 using chirp::voice::direct::HandlePacket;
 using chirp::voice::direct::Base64Encode;
@@ -71,7 +72,8 @@ namespace asr = chirp::voice::asr;
 }  // namespace
 
 int main(int argc, char** argv) {
-  // 崩溃采集:main 首条语句,早于一切 flag/日志初始化(见 CRASH_COLLECTION.md)。
+  // Crash collection: first statement in main, before any flag/log
+  // initialization (see CRASH_COLLECTION.md).
   chirp::common::crash::Initialize(argc, argv);
   using chirp::common::Logger;
 

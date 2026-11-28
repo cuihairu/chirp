@@ -1,6 +1,6 @@
 // Enhanced chat build (app_chat) session semantics: DistributedChatState
 // must share the basic build's (user, device) mutual-kick kernel from
-// libs/network/session_registry (TODO: enhanced 会话语义修复) and fan local
+// libs/network/session_registry (TODO: enhanced session semantics fix) and fan local
 // delivery out to every healthy device instead of one user-dimension slot.
 
 #include <gtest/gtest.h>
@@ -230,14 +230,16 @@ class EnhancedSessionTest : public ::testing::Test {
     store_ = std::make_shared<HybridMessageStore>(io_, store_config_);
     tracker_ = std::make_shared<MessageDeliveryTracker>(io_, store_);
     router_ = std::make_shared<chirp::network::MessageRouter>(io_, "127.0.0.1", 1);
-    // 生产同一份的撤回装配（MakeEnhancedRecallRuntime 在 main_enhanced.cc 里，
-    // 测试经 #include 直驱）：默认窗口 2 分钟、可撤回频道 private+guild。
+    // The very recall runtime production uses (MakeEnhancedRecallRuntime in
+    // main_enhanced.cc, driven directly by the test via #include): default
+    // window 2 minutes, recallable channels private+guild.
     recall_ = MakeEnhancedRecallRuntime(state_, store_, edit_config_);
   }
 
   // Scaffold private send through the real send path; returns the response
   // code, and message_id (optional) receives the server-minted id. store/edits
-  // 覆盖默认装配：撤回端到端用例会换成带真历史层的那一套。
+  // Overrides the default wiring: recall end-to-end cases swap in the variant
+  // backed by a live history layer.
   chirp::common::ErrorCode SendPrivate(const std::shared_ptr<MockSession>& sender_session,
                                        const std::string& sender, const std::string& receiver,
                                        const std::string& content, std::string* message_id,
@@ -255,7 +257,8 @@ class EnhancedSessionTest : public ::testing::Test {
                       edits_override ? edits_override : recall_.handlers.get(),
                       /*directory=*/nullptr, /*hub=*/nullptr, /*groups=*/nullptr,
                       /*reactions=*/nullptr, &friend_graph_, /*seq=*/1);
-    // 同会话多次发送会累积历史帧，这里只断言"有响应"并取最新一帧。
+    // Multiple sends in one session accumulate history frames, so this only
+    // asserts "there was a response" and takes the latest frame.
     const auto resps = FramesOf(*sender_session, chirp::gateway::SEND_MESSAGE_RESP);
     EXPECT_FALSE(resps.empty());
     if (resps.empty()) {
@@ -287,19 +290,23 @@ class EnhancedSessionTest : public ::testing::Test {
                         edits_override ? *edits_override : *recall_.handlers, /*seq=*/9);
     const auto resps = FramesOf(*session, chirp::gateway::DELETE_MESSAGE_RESP);
     chirp::chat::DeleteMessageResponse resp;
-    // 哨兵回码：没响应/解析不了都暴露成 SERVER_UNAVAILABLE，调用方的具体
-    // 回码断言会立刻失败，不会把"没回包"误读成 OK。
+    // Sentinel code: no response / unparseable both surface as
+    // SERVER_UNAVAILABLE, so the caller's specific code assertion fails
+    // immediately and "no reply" is never misread as OK.
     if (resps.empty() || !resp.ParseFromString(resps.back().body())) {
       resp.set_code(chirp::common::SERVER_UNAVAILABLE);
     }
     return resp;
   }
 
-  // 撤回端到端的墓碑/历史断言需要真历史层：主 fixture 的 Redis 端口是死的，
-  // HybridMessageStore 只有离线队列有内存回退，历史层没有。这几个用例自带
-  // InMemoryRedis + store + 召回装配（仍是生产同一个 MakeEnhancedRecallRuntime，
-  // 只是绑到活历史层的 store 上）。通过出参在调用方栈上构造，避免把
-  // FakeRedisServer 的 handler 引用悬垂在返回值移动上。
+  // Tombstone/history assertions for recall end-to-end need a live history
+  // layer: the main fixture's Redis port is dead, and HybridMessageStore has
+  // an in-memory fallback only for the offline queue, not the history layer.
+  // These cases bring their own InMemoryRedis + store + recall runtime (still
+  // the production MakeEnhancedRecallRuntime, merely bound to a store with a
+  // live history layer). Built on the caller's stack via out-params so the
+  // FakeRedisServer handler reference never dangles across a move of the
+  // return value.
   struct LiveHistoryRecall {
     chirp_test::InMemoryRedis redis;
     std::unique_ptr<chirp_test::FakeRedisServer> fake;
@@ -381,10 +388,13 @@ class EnhancedSessionTest : public ::testing::Test {
   // form drops it (the in-flight one dereferences it per delivery, with no
   // null guard), so hand them a real, empty instance either way.
   chirp::chat::DeliveryPrefs delivery_prefs_;
-  // 防骚扰好友判定：空 Redis 站桩（AreFriends 恒 false），私聊限制用例经
-  // delivery_prefs_ 开关只验拒绝语义；好友半边由 basic 形态带真快照覆盖。
+  // Anti-harassment friend check: an empty Redis stub (AreFriends always
+  // false); DM-restriction cases only verify rejection semantics via the
+  // delivery_prefs_ toggle, and the friend half is covered by the basic
+  // variant with real snapshots.
   chirp::chat::FriendGraph friend_graph_{nullptr};
-  // 撤回装配：默认 EditConfig（窗口 2 分钟、private+guild 可撤回）。
+  // Recall wiring: the default EditConfig (2-minute window, private+guild
+  // recallable).
   chirp::chat::EditConfig edit_config_;
   EnhancedRecallRuntime recall_;
 };
@@ -398,9 +408,11 @@ TEST_F(EnhancedSessionTest, AddSessionSamePlatformReturnsPreviousSession) {
   EXPECT_EQ(state_->AddSession("alice", "phone", "s1", first, "web"), nullptr);
   auto kicked = state_->AddSession("alice", "tablet", "s2", second, "web");
 
-  // 多端在线（P0）：同一个 (user, platform) 槽位被新登录接管，旧会话交还给
-  // 调用方去顶（KICK_NOTIFY）——绝不静默覆盖把旧连接变成孤儿。同 device_id
-  // 断线重连走的也是这条路（同 platform → 同槽位，幂等重绑）。
+  // Multi-device presence (P0): a new login takes over the same (user,
+  // platform) slot and the old session is handed back to the caller to kick
+  // (KICK_NOTIFY) -- never silently overwritten into an orphan. A same
+  // device_id reconnect follows this path too (same platform -> same slot,
+  // idempotent rebinding).
   ASSERT_TRUE(kicked);
   EXPECT_EQ(kicked, first);
   EXPECT_EQ(state_->GetUserId(second), "alice");
@@ -499,7 +511,7 @@ TEST_F(EnhancedSessionTest, LoginSamePlatformKicksPreviousSession) {
     ASSERT_TRUE(resp.ParseFromString(first_logins[0].body()));
     EXPECT_EQ(resp.code(), chirp::common::OK);
     EXPECT_EQ(resp.user_id(), "alice");
-    // 首个登录：没有其他在线端，初始清单为空。
+    // First login: no other endpoints online, the initial list is empty.
     EXPECT_EQ(resp.online_devices_size(), 0);
   }
 
@@ -535,7 +547,7 @@ TEST_F(EnhancedSessionTest, LoginOtherPlatformKeepsBothSessionsAndAnnounces) {
   Login(web, "alice", "tab-1", 1, "web");
   Login(phone, "alice", "p1", 2, "ios");
 
-  // 跨 platform 共存：谁也不顶谁。
+  // Cross-platform coexistence: nobody kicks anybody.
   EXPECT_EQ(FramesOf(*web, chirp::gateway::KICK_NOTIFY).size(), 0u);
   EXPECT_EQ(FramesOf(*phone, chirp::gateway::KICK_NOTIFY).size(), 0u);
 
@@ -543,7 +555,8 @@ TEST_F(EnhancedSessionTest, LoginOtherPlatformKeepsBothSessionsAndAnnounces) {
   EXPECT_EQ(state_->GetUserId(phone), "alice");
   EXPECT_EQ(HealthyLocalSessions(state_, "alice").size(), 2u);
 
-  // 先登录的 web 端只收到 ios 上线事件（多端清单变更，风格对齐 KICK_NOTIFY）。
+  // The earlier web endpoint only receives the ios online event (multi-device
+  // list change, styled after KICK_NOTIFY).
   auto announces = FramesOf(*web, chirp::gateway::DEVICES_PRESENCE_NOTIFY);
   ASSERT_EQ(announces.size(), 1u);
   chirp::auth::DevicesPresenceNotify notify;
@@ -554,7 +567,8 @@ TEST_F(EnhancedSessionTest, LoginOtherPlatformKeepsBothSessionsAndAnnounces) {
   EXPECT_TRUE(notify.devices(0).online());
   EXPECT_GT(notify.devices(0).ts(), 0);
 
-  // 后登录的 ios 端在登录响应里拿到其他在线端的初始清单（不含自己）。
+  // The later ios endpoint gets the initial list of other online endpoints in
+  // its login response (excluding itself).
   auto phone_logins = FramesOf(*phone, chirp::gateway::LOGIN_RESP);
   ASSERT_EQ(phone_logins.size(), 1u);
   chirp::auth::LoginResponse resp;
@@ -565,19 +579,21 @@ TEST_F(EnhancedSessionTest, LoginOtherPlatformKeepsBothSessionsAndAnnounces) {
   EXPECT_TRUE(resp.online_devices(0).online());
 }
 
-// --- 多端在线：断开下线的清单变更（login 建立的槽位经 RemoveSession 释放）-
+// --- Multi-device presence: list changes on disconnect (slots created by login are released via RemoveSession) ---
 
 TEST_F(EnhancedSessionTest, DisconnectAnnouncesOfflineToRemainingDevices) {
   auto web = std::make_shared<MockSession>();
   auto phone = std::make_shared<MockSession>();
   Login(web, "alice", "tab-1", 1, "web");
   Login(phone, "alice", "p1", 2, "ios");
-  // FramesOf 是累计快照：先记下 web 已收到的清单变更数，之后只看增量。
+  // FramesOf is a cumulative snapshot: record the list-change count web has
+  // already received, then watch only the delta.
   const size_t announces_before = FramesOf(*web, chirp::gateway::DEVICES_PRESENCE_NOTIFY).size();
 
   state_->RemoveSession(phone);
 
-  // 剩余端收到 ios 下线；下线的会话自己不需要（也不该）收到。
+  // Remaining endpoints receive the ios offline event; the disconnecting
+  // session itself does not need to (and must not) receive one.
   auto announces = FramesOf(*web, chirp::gateway::DEVICES_PRESENCE_NOTIFY);
   ASSERT_EQ(announces.size(), announces_before + 1u);
   chirp::auth::DevicesPresenceNotify notify;
@@ -588,9 +604,11 @@ TEST_F(EnhancedSessionTest, DisconnectAnnouncesOfflineToRemainingDevices) {
   EXPECT_FALSE(notify.devices(0).online());
   EXPECT_EQ(FramesOf(*phone, chirp::gateway::DEVICES_PRESENCE_NOTIFY).size(), 0u);
 
-  // 被顶的旧会话断开不广播（它没有赢得这个槽位）：web 先下线再重新登录，
-  // 旧连接的 stale 断开不应产生 ios→offline 的假事件。web2 登录本身会让
-  // phone 收到一条 web 上线事件（合法），所以这里也只看增量。
+  // A kicked old session does not broadcast on disconnect (it never won the
+  // slot): web goes offline then logs back in, and the stale disconnect of the
+  // old connection must not produce a fake ios->offline event. web2's login
+  // itself makes phone receive a web online event (legitimate), so watch only
+  // the delta here as well.
   auto web2 = std::make_shared<MockSession>();
   Login(web2, "alice", "tab-2", 3, "web");
   const size_t phone_before = FramesOf(*phone, chirp::gateway::DEVICES_PRESENCE_NOTIFY).size();
@@ -683,7 +701,7 @@ TEST_F(EnhancedSessionTest, TrackAckIfCapableHoldsWhenAnyDeviceIsCapable) {
   EXPECT_EQ(acks.pending_count(), 1u);
 }
 
-// --- 撤回（DELETE_MESSAGE，game_chat_features P0）：enhanced 形态端到端 -----
+// --- Recall (DELETE_MESSAGE, game_chat_features P0): enhanced variant end-to-end ---
 
 TEST_F(EnhancedSessionTest, RecallNotifiesEveryDeviceAndErasesHistory) {
   LiveHistoryRecall live;
@@ -693,7 +711,8 @@ TEST_F(EnhancedSessionTest, RecallNotifiesEveryDeviceAndErasesHistory) {
   auto bob_phone = std::make_shared<MockSession>();
   auto bob_tablet = std::make_shared<MockSession>();
   Login(alice, "alice", "a1", 1);
-  // bob 的两条设备会话必须跨 platform 才能共存（多端在线：同型互顶）。
+  // Bob's two device sessions must differ in platform to coexist
+  // (multi-device: same type kicks same type).
   Login(bob_phone, "bob", "p1", 2, "ios");
   Login(bob_tablet, "bob", "p2", 3, "android");
 
@@ -708,7 +727,8 @@ TEST_F(EnhancedSessionTest, RecallNotifiesEveryDeviceAndErasesHistory) {
   EXPECT_EQ(resp.code(), chirp::common::OK);
   EXPECT_FALSE(resp.was_permanently_deleted());
 
-  // 撤回广播到达 bob 的每一条设备会话（多端共存语义）。
+  // The recall broadcast reaches each of bob's device sessions (multi-device
+  // coexistence semantics).
   for (const auto& device : {bob_phone, bob_tablet}) {
     const auto notifies = FramesOf(*device, chirp::gateway::MESSAGE_DELETED_NOTIFY);
     ASSERT_EQ(notifies.size(), 1u);
@@ -720,7 +740,7 @@ TEST_F(EnhancedSessionTest, RecallNotifiesEveryDeviceAndErasesHistory) {
     EXPECT_EQ(notify.deleted_by(), "alice");
   }
 
-  // 历史存档只剩墓碑：is_recalled 置位、正文抹除。
+  // History keeps only the tombstone: is_recalled set, body wiped.
   const auto page = live.store->GetHistory("alice|bob", 0, 0, 10);
   ASSERT_EQ(page.size(), 1u);
   EXPECT_EQ(page[0].message_id, mid);
@@ -734,8 +754,9 @@ TEST_F(EnhancedSessionTest, RecallPurgesOfflineCopyOfAbsentReceiver) {
 
   auto alice = std::make_shared<MockSession>();
   Login(alice, "alice", "a1", 1);
-  // bob 不登录：消息进离线队列，撤回时他收不到 notify，副本必须被回收，
-  // 否则下次登录会把原文补投出去。
+  // Bob never logs in: the message enters the offline queue, he receives no
+  // notify on recall, and the copy must be purged -- otherwise the next login
+  // would replay the original text.
   std::string mid;
   EXPECT_EQ(SendPrivate(alice, "alice", "bob", "offline secret", &mid, live.store,
                         live.recall.handlers.get()),
@@ -767,19 +788,21 @@ TEST_F(EnhancedSessionTest, RecallRejectsNonSenderUnknownWorldChannelAndHardDele
                         live.recall.handlers.get()),
             chirp::common::OK);
 
-  // 非发送者：回码 AUTH_FAILED（版主请走治理路径，这里没有版主）。
+  // Not the sender: AUTH_FAILED (moderators belong on the governance path;
+  // there are no moderators here).
   EXPECT_EQ(Recall(bob, mid, "bob", /*hard_delete=*/false, live.recall.handlers.get())
                 .code(),
             chirp::common::AUTH_FAILED);
 
-  // 未知消息（台账里没有）：USER_NOT_FOUND。
+  // Unknown message (not in the ledger): USER_NOT_FOUND.
   EXPECT_EQ(
       Recall(alice, "no-such-message", "alice", /*hard_delete=*/false,
              live.recall.handlers.get())
           .code(),
       chirp::common::USER_NOT_FOUND);
 
-  // 世界频道不在默认可撤回名单（private,guild）：INVALID_PARAM。
+  // The world channel is not in the default recallable list (private,guild):
+  // INVALID_PARAM.
   chirp::chat::SendMessageRequest world_req;
   world_req.set_sender_id("alice");
   world_req.set_channel_type(chirp::chat::WORLD);
@@ -804,7 +827,8 @@ TEST_F(EnhancedSessionTest, RecallRejectsNonSenderUnknownWorldChannelAndHardDele
           .code(),
       chirp::common::INVALID_PARAM);
 
-  // is_hard_delete 是版主治理路径；enhanced 无角色体系恒非版主 → fail-closed。
+  // is_hard_delete is the moderator governance path; enhanced has no role
+  // system and is never a moderator -> fail-closed.
   std::string mid2;
   ASSERT_EQ(SendPrivate(alice, "alice", "bob", "hard target", &mid2, live.store,
                         live.recall.handlers.get()),
@@ -812,7 +836,7 @@ TEST_F(EnhancedSessionTest, RecallRejectsNonSenderUnknownWorldChannelAndHardDele
   EXPECT_EQ(
       Recall(alice, mid2, "alice", /*hard_delete=*/true, live.recall.handlers.get()).code(),
       chirp::common::AUTH_FAILED);
-  // 被拒的硬删不动历史。
+  // A rejected hard delete leaves history untouched.
   const auto page = live.store->GetHistory("alice|bob", 0, 0, 10);
   EXPECT_EQ(page.size(), 2u);
 }
@@ -840,7 +864,8 @@ TEST_F(EnhancedSessionTest, DispatchRoutesDeleteMessageAndRejectsGarbage) {
   EXPECT_EQ(calls, 1);
   EXPECT_EQ(seen_id, "m-1");
 
-  // 解析失败的 body：不进 handler，但必须回 INVALID_PARAM（撤回请求不许悬着）。
+  // Unparseable body: never reaches the handler, but must still return
+  // INVALID_PARAM (a recall request must never hang).
   pkt.set_body(std::string("\xde\xad\xbe\xef", 4));
   chirp::chat::runtime::DispatchDistributedPacket(session, pkt, handlers);
   EXPECT_EQ(calls, 1);
@@ -850,13 +875,14 @@ TEST_F(EnhancedSessionTest, DispatchRoutesDeleteMessageAndRejectsGarbage) {
   ASSERT_TRUE(resp.ParseFromString(resps[0].body()));
   EXPECT_EQ(resp.code(), chirp::common::INVALID_PARAM);
 
-  // 没接 handler（比如旧进程/新客户端）同样不崩，只回 INVALID_PARAM。
+  // No handler attached (e.g. old process / new client) likewise does not
+  // crash and simply returns INVALID_PARAM.
   chirp::chat::runtime::DistributedDispatchHandlers bare;
   chirp::chat::runtime::DispatchDistributedPacket(session, pkt, bare);
   EXPECT_EQ(FramesOf(*session, chirp::gateway::DELETE_MESSAGE_RESP).size(), 2u);
 }
 
-// --- 发送侧回码边界：空接收方 / 悬空引用（协议面校验臂） -------------------
+// --- Send-side code boundaries: empty receiver / dangling reply (protocol-surface validation arms) ---
 
 TEST_F(EnhancedSessionTest, PrivateSendRejectsEmptyReceiverAndDanglingReply) {
   LiveHistoryRecall live;
@@ -867,18 +893,19 @@ TEST_F(EnhancedSessionTest, PrivateSendRejectsEmptyReceiverAndDanglingReply) {
   req.set_sender_id("alice");
   req.set_channel_type(chirp::chat::PRIVATE);
   req.set_content("to nobody");
-  // 私聊缺接收方：INVALID_PARAM，消息不落库。
+  // Private chat missing receiver: INVALID_PARAM, message not stored.
   EXPECT_EQ(SendReq(req, alice, live.store, live.recall.handlers.get()),
             chirp::common::INVALID_PARAM);
 
-  // 悬空引用：reply_to 不在同一会话（热层/冷层都查不到）→ INVALID_PARAM。
+  // Dangling reply: reply_to not in the same session (missing from both the
+  // hot and cold layers) -> INVALID_PARAM.
   req.set_receiver_id("bob");
   req.set_reply_to_message_id("no-such-message");
   EXPECT_EQ(SendReq(req, alice, live.store, live.recall.handlers.get()),
             chirp::common::INVALID_PARAM);
   EXPECT_TRUE(live.store->GetHistory("alice|bob", 0, 0, 10).empty());
 
-  // 引用存在的消息：放行（引用校验的通过臂）。
+  // Reply to an existing message: allowed (the pass arm of reply validation).
   std::string first_id;
   ASSERT_EQ(SendPrivate(alice, "alice", "bob", "first", &first_id, live.store,
                         live.recall.handlers.get()),
@@ -888,9 +915,11 @@ TEST_F(EnhancedSessionTest, PrivateSendRejectsEmptyReceiverAndDanglingReply) {
   EXPECT_EQ(SendReq(req, alice, live.store, live.recall.handlers.get()), chirp::common::OK);
 }
 
-// --- 坐标链接（COORD_LINK，game_chat_features P1）：enhanced 形态端到端 ----
-// enhanced 发送路径逐字段重建 ChatMessage（补投 + 历史读回两处），metadata
-// 只在 proto 层存在、重建臂漏拷就等于丢坐标；这里经生产派发把三条臂钉住。
+// --- Coord links (COORD_LINK, game_chat_features P1): enhanced variant end-to-end ---
+// The enhanced send path rebuilds ChatMessage field by field (for replay and
+// history read-back); metadata exists only at the proto layer, so a missed
+// copy in a rebuild arm means a lost coordinate. Production dispatch pins all
+// three arms here.
 
 TEST_F(EnhancedSessionTest, CoordLinkCarriesMetadataThroughNotifyHistoryAndRefill) {
   LiveHistoryRecall live;
@@ -926,7 +955,8 @@ TEST_F(EnhancedSessionTest, CoordLinkCarriesMetadataThroughNotifyHistoryAndRefil
             chirp::common::OK);
   ASSERT_FALSE(mid.empty());
 
-  // 在线投递臂：notify 帧带出 msg_type 与坐标字节。
+  // Online delivery arm: the notify frame carries msg_type and the coordinate
+  // bytes.
   const auto notifies = FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY);
   ASSERT_EQ(notifies.size(), 1u);
   chirp::chat::ChatMessage notify;
@@ -939,7 +969,8 @@ TEST_F(EnhancedSessionTest, CoordLinkCarriesMetadataThroughNotifyHistoryAndRefil
   EXPECT_EQ(live_coord.z(), 3);
   EXPECT_EQ(live_coord.label(), "BOSS 刷新点");
 
-  // 历史读回臂：HandleGetHistory 逐字段重建，坐标不能丢。
+  // History read-back arm: HandleGetHistory rebuilds field by field; the
+  // coordinate must survive.
   auto retriever = std::make_shared<chirp::chat::PaginatedHistoryRetriever>(live.store);
   chirp::chat::GetHistoryRequest history_req;
   history_req.set_channel_id("alice|bob");
@@ -957,9 +988,10 @@ TEST_F(EnhancedSessionTest, CoordLinkCarriesMetadataThroughNotifyHistoryAndRefil
   EXPECT_EQ(hist_coord.map_id(), "field-7");
   EXPECT_EQ(hist_coord.x(), 120);
 
-  // 离线补投臂：carol 从未在线 → 入离线队列；carol 登录回填的消息带出坐标。
-  // 换一枚独立坐标（mine-3）：断言 map_id 不同即证明补投携带的是本条消息的
-  // metadata，而非上一条（field-7）的残留。
+  // Offline replay arm: carol is never online -> offline queue; the message
+  // backfilled on her login carries the coordinate. A different coordinate
+  // (mine-3) is used: asserting a different map_id proves the replay carries
+  // this message's metadata, not residue from the previous one (field-7).
   chirp::chat::CoordMetadata mine_coord;
   mine_coord.set_map_id("mine-3");
   mine_coord.set_x(9);
@@ -1009,26 +1041,29 @@ TEST_F(EnhancedSessionTest, CoordLinkRejectsGarbageMetadataAndEmptyMapId) {
                    nullptr, "", nullptr, nullptr, nullptr);
   };
 
-  // 截断的长度分隔字段：解析即失败，不能静默落库成空坐标消息。
+  // Truncated length-delimited field: parsing fails outright; it must not be
+  // silently stored as an empty-coordinate message.
   EXPECT_EQ(SendCoord(std::string("\x0A" "\x05" "ab")), chirp::common::INVALID_PARAM);
 
-  // 空 map_id：坐标没有落点，客户端渲染不出卡片。
+  // Empty map_id: the coordinate has no destination and the client cannot
+  // render a card.
   chirp::chat::CoordMetadata no_map;
   no_map.set_x(1);
   no_map.set_y(2);
   EXPECT_EQ(SendCoord(no_map.SerializeAsString()), chirp::common::INVALID_PARAM);
 
-  // 拒绝的消息零投递、零落库。
+  // A rejected message: zero delivery, zero storage.
   EXPECT_EQ(FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY).size(), 0u);
   EXPECT_TRUE(live.store->GetHistory("alice|bob", 0, 0, 10).empty());
 
-  // 合法坐标放行（校验门的通过臂）。
+  // A valid coordinate is allowed (the pass arm of the validation gate).
   chirp::chat::CoordMetadata ok;
   ok.set_map_id("m-1");
   ok.set_x(5);
   EXPECT_EQ(SendCoord(ok.SerializeAsString()), chirp::common::OK);
 
-  // 门只针对 COORD_LINK：TEXT 消息带任意字节 metadata 照样放行。
+  // The gate applies only to COORD_LINK: a TEXT message with arbitrary byte
+  // metadata still passes.
   chirp::chat::SendMessageRequest plain;
   plain.set_sender_id("alice");
   plain.set_receiver_id("bob");
@@ -1040,9 +1075,9 @@ TEST_F(EnhancedSessionTest, CoordLinkRejectsGarbageMetadataAndEmptyMapId) {
             chirp::common::OK);
 }
 
-// --- 物品链接（ITEM_LINK，P0）：enhanced 形态端到端 -------------------------
-// 与 COORD_LINK 同理：enhanced 逐字段重建的三条臂（notify/历史/补投）都不能
-// 丢 metadata；校验门与 basic 同口径。
+// --- Item links (ITEM_LINK, P0): enhanced variant end-to-end ----------------
+// Same story as COORD_LINK: none of the three rebuild arms (notify / history /
+// replay) may drop metadata; the validation gate matches basic's contract.
 
 TEST_F(EnhancedSessionTest, ItemLinkCarriesMetadataThroughNotifyHistoryAndRefill) {
   LiveHistoryRecall live;
@@ -1078,7 +1113,8 @@ TEST_F(EnhancedSessionTest, ItemLinkCarriesMetadataThroughNotifyHistoryAndRefill
             chirp::common::OK);
   ASSERT_FALSE(mid.empty());
 
-  // 在线投递臂：notify 帧带出 msg_type 与物品字节。
+  // Online delivery arm: the notify frame carries msg_type and the item
+  // bytes.
   const auto notifies = FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY);
   ASSERT_EQ(notifies.size(), 1u);
   chirp::chat::ChatMessage notify;
@@ -1091,7 +1127,8 @@ TEST_F(EnhancedSessionTest, ItemLinkCarriesMetadataThroughNotifyHistoryAndRefill
   EXPECT_EQ(live_item.count(), 2);
   EXPECT_EQ(live_item.attrs().at("攻击力"), "120");
 
-  // 历史读回臂：HandleGetHistory 逐字段重建，物品不能丢。
+  // History read-back arm: HandleGetHistory rebuilds field by field; the
+  // item must survive.
   auto retriever = std::make_shared<chirp::chat::PaginatedHistoryRetriever>(live.store);
   chirp::chat::GetHistoryRequest history_req;
   history_req.set_channel_id("alice|bob");
@@ -1109,8 +1146,9 @@ TEST_F(EnhancedSessionTest, ItemLinkCarriesMetadataThroughNotifyHistoryAndRefill
   EXPECT_EQ(hist_item.item_id(), "item-9001");
   EXPECT_EQ(hist_item.quality(), 4);
 
-  // 离线补投臂：carol 从未在线 → 入离线队列；登录回填的消息带出本条物品
-  // （换一枚独立 item_id 证明不是上一条的残留）。
+  // Offline replay arm: carol is never online -> offline queue; the message
+  // backfilled on login carries this item (a separate item_id proves it is
+  // not residue from the previous message).
   chirp::chat::ItemMetadata mine_item;
   mine_item.set_item_id("item-42");
   mine_item.set_item_name("铁矿");
@@ -1159,24 +1197,26 @@ TEST_F(EnhancedSessionTest, ItemLinkRejectsGarbageMetadataAndEmptyItemId) {
                    nullptr, "", nullptr, nullptr, nullptr);
   };
 
-  // 截断的长度分隔字段：解析即失败，不能静默落库成空物品消息。
+  // Truncated length-delimited field: parsing fails outright; it must not be
+  // silently stored as an empty-item message.
   EXPECT_EQ(SendItem(std::string("\x0A" "\x05" "ab")), chirp::common::INVALID_PARAM);
 
-  // 空 item_id：卡片没有可查详情的落点。
+  // Empty item_id: the card has nowhere to look up details.
   chirp::chat::ItemMetadata no_id;
   no_id.set_item_name("无名之物");
   EXPECT_EQ(SendItem(no_id.SerializeAsString()), chirp::common::INVALID_PARAM);
 
-  // 拒绝的消息零投递、零落库。
+  // A rejected message: zero delivery, zero storage.
   EXPECT_EQ(FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY).size(), 0u);
   EXPECT_TRUE(live.store->GetHistory("alice|bob", 0, 0, 10).empty());
 
-  // 合法物品放行（校验门的通过臂）。
+  // A valid item is allowed (the pass arm of the validation gate).
   chirp::chat::ItemMetadata ok;
   ok.set_item_id("item-1");
   EXPECT_EQ(SendItem(ok.SerializeAsString()), chirp::common::OK);
 
-  // 门只针对 ITEM_LINK：TEXT 消息带任意字节 metadata 照样放行（与坐标门同款）。
+  // The gate applies only to ITEM_LINK: a TEXT message with arbitrary byte
+  // metadata still passes (same as the coordinate gate).
   chirp::chat::SendMessageRequest plain;
   plain.set_sender_id("alice");
   plain.set_receiver_id("bob");
@@ -1221,7 +1261,8 @@ TEST_F(EnhancedSessionTest, AchievementShareCarriesMetadataThroughNotifyHistoryA
             chirp::common::OK);
   ASSERT_FALSE(mid.empty());
 
-  // 在线投递臂：notify 帧带出 msg_type 与成就字节。
+  // Online delivery arm: the notify frame carries msg_type and the
+  // achievement bytes.
   const auto notifies = FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY);
   ASSERT_EQ(notifies.size(), 1u);
   chirp::chat::ChatMessage notify;
@@ -1232,7 +1273,8 @@ TEST_F(EnhancedSessionTest, AchievementShareCarriesMetadataThroughNotifyHistoryA
   EXPECT_EQ(live_achievement.achievement_name(), "全服首杀·烈焰巨龙");
   EXPECT_EQ(live_achievement.rarity(), 3);
 
-  // 历史读回臂：HandleGetHistory 逐字段重建，成就不能丢。
+  // History read-back arm: HandleGetHistory rebuilds field by field; the
+  // achievement must survive.
   auto retriever = std::make_shared<chirp::chat::PaginatedHistoryRetriever>(live.store);
   chirp::chat::GetHistoryRequest history_req;
   history_req.set_channel_id("alice|bob");
@@ -1250,8 +1292,9 @@ TEST_F(EnhancedSessionTest, AchievementShareCarriesMetadataThroughNotifyHistoryA
   EXPECT_EQ(hist_achievement.achievement_id(), "achievement-7001");
   EXPECT_EQ(hist_achievement.rarity(), 3);
 
-  // 离线补投臂：carol 从未在线 → 入离线队列；登录回填的消息带出本条成就
-  // （换一枚独立 achievement_id 证明不是上一条的残留）。
+  // Offline replay arm: carol is never online -> offline queue; the message
+  // backfilled on login carries this achievement (a separate achievement_id
+  // proves it is not residue from the previous message).
   chirp::chat::AchievementMetadata mine_achievement;
   mine_achievement.set_achievement_id("achievement-42");
   mine_achievement.set_achievement_name("铁矿大亨");
@@ -1300,24 +1343,26 @@ TEST_F(EnhancedSessionTest, AchievementShareRejectsGarbageMetadataAndEmptyAchiev
                    nullptr, "", nullptr, nullptr, nullptr);
   };
 
-  // 截断的长度分隔字段：解析即失败，不能静默落库成空成就消息。
+  // Truncated length-delimited field: parsing fails outright; it must not be
+  // silently stored as an empty-achievement message.
   EXPECT_EQ(SendAchievement(std::string("\x0A" "\x05" "ab")), chirp::common::INVALID_PARAM);
 
-  // 空 achievement_id：卡片没有可查详情的落点。
+  // Empty achievement_id: the card has nowhere to look up details.
   chirp::chat::AchievementMetadata no_id;
   no_id.set_achievement_name("无名成就");
   EXPECT_EQ(SendAchievement(no_id.SerializeAsString()), chirp::common::INVALID_PARAM);
 
-  // 拒绝的消息零投递、零落库。
+  // A rejected message: zero delivery, zero storage.
   EXPECT_EQ(FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY).size(), 0u);
   EXPECT_TRUE(live.store->GetHistory("alice|bob", 0, 0, 10).empty());
 
-  // 合法成就放行（校验门的通过臂）。
+  // A valid achievement is allowed (the pass arm of the validation gate).
   chirp::chat::AchievementMetadata ok;
   ok.set_achievement_id("achievement-1");
   EXPECT_EQ(SendAchievement(ok.SerializeAsString()), chirp::common::OK);
 
-  // 门只针对 ACHIEVEMENT：TEXT 消息带任意字节 metadata 照样放行（与坐标门同款）。
+  // The gate applies only to ACHIEVEMENT: a TEXT message with arbitrary byte
+  // metadata still passes (same as the coordinate gate).
   chirp::chat::SendMessageRequest plain;
   plain.set_sender_id("alice");
   plain.set_receiver_id("bob");
@@ -1363,7 +1408,8 @@ TEST_F(EnhancedSessionTest, TradeStatusCarriesMetadataThroughNotifyHistoryAndRef
             chirp::common::OK);
   ASSERT_FALSE(mid.empty());
 
-  // 在线投递臂：notify 帧带出 msg_type 与交易字节。
+  // Online delivery arm: the notify frame carries msg_type and the trade
+  // bytes.
   const auto notifies = FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY);
   ASSERT_EQ(notifies.size(), 1u);
   chirp::chat::ChatMessage notify;
@@ -1376,7 +1422,8 @@ TEST_F(EnhancedSessionTest, TradeStatusCarriesMetadataThroughNotifyHistoryAndRef
   EXPECT_EQ(live_trade.item_name(), "烈焰剑");
   EXPECT_EQ(live_trade.item_count(), 2);
 
-  // 历史读回臂：HandleGetHistory 逐字段重建，交易不能丢。
+  // History read-back arm: HandleGetHistory rebuilds field by field; the
+  // trade must survive.
   auto retriever = std::make_shared<chirp::chat::PaginatedHistoryRetriever>(live.store);
   chirp::chat::GetHistoryRequest history_req;
   history_req.set_channel_id("alice|bob");
@@ -1394,8 +1441,9 @@ TEST_F(EnhancedSessionTest, TradeStatusCarriesMetadataThroughNotifyHistoryAndRef
   EXPECT_EQ(hist_trade.trade_id(), "trade-9001");
   EXPECT_EQ(hist_trade.status(), "COMPLETED");
 
-  // 离线补投臂：carol 从未在线 → 入离线队列；登录回填的消息带出本条交易
-  // （换一枚独立 trade_id 证明不是上一条的残留）。
+  // Offline replay arm: carol is never online -> offline queue; the message
+  // backfilled on login carries this trade (a separate trade_id proves it is
+  // not residue from the previous message).
   chirp::chat::TradeMetadata mine_trade;
   mine_trade.set_trade_id("trade-42");
   mine_trade.set_status("ACCEPTED");
@@ -1445,25 +1493,27 @@ TEST_F(EnhancedSessionTest, TradeStatusRejectsGarbageMetadataAndEmptyTradeId) {
                    nullptr, "", nullptr, nullptr, nullptr);
   };
 
-  // 截断的长度分隔字段：解析即失败，不能静默落库成空交易消息。
+  // Truncated length-delimited field: parsing fails outright; it must not be
+  // silently stored as an empty-trade message.
   EXPECT_EQ(SendTrade(std::string("\x0A" "\x05" "ab")), chirp::common::INVALID_PARAM);
 
-  // 空 trade_id：卡片没有可回查的落点。
+  // Empty trade_id: the card has nowhere to look back up.
   chirp::chat::TradeMetadata no_id;
   no_id.set_status("CREATED");
   no_id.set_amount(100);
   EXPECT_EQ(SendTrade(no_id.SerializeAsString()), chirp::common::INVALID_PARAM);
 
-  // 拒绝的消息零投递、零落库。
+  // A rejected message: zero delivery, zero storage.
   EXPECT_EQ(FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY).size(), 0u);
   EXPECT_TRUE(live.store->GetHistory("alice|bob", 0, 0, 10).empty());
 
-  // 合法交易放行（校验门的通过臂）。
+  // A valid trade is allowed (the pass arm of the validation gate).
   chirp::chat::TradeMetadata ok;
   ok.set_trade_id("trade-1");
   EXPECT_EQ(SendTrade(ok.SerializeAsString()), chirp::common::OK);
 
-  // 门只针对 TRADE_STATUS：TEXT 消息带任意字节 metadata 照样放行（与坐标门同款）。
+  // The gate applies only to TRADE_STATUS: a TEXT message with arbitrary byte
+  // metadata still passes (same as the coordinate gate).
   chirp::chat::SendMessageRequest plain;
   plain.set_sender_id("alice");
   plain.set_receiver_id("bob");
@@ -1475,7 +1525,7 @@ TEST_F(EnhancedSessionTest, TradeStatusRejectsGarbageMetadataAndEmptyTradeId) {
             chirp::common::OK);
 }
 
-// --- 招募卡片（公会/组队）：notify/历史/离线补投三臂透传 + 校验拒绝 --------------
+// --- Recruitment cards (guild/party): passthrough of the notify/history/offline-replay arms + validation rejection ---
 
 TEST_F(EnhancedSessionTest, RecruitCardsCarryMetadataThroughNotifyHistoryAndRefill) {
   LiveHistoryRecall live;
@@ -1505,7 +1555,8 @@ TEST_F(EnhancedSessionTest, RecruitCardsCarryMetadataThroughNotifyHistoryAndRefi
             chirp::common::OK);
   ASSERT_FALSE(mid.empty());
 
-  // 在线投递臂：notify 帧带出 msg_type 与公会招募字节。
+  // Online delivery arm: the notify frame carries msg_type and the guild
+  // recruitment bytes.
   const auto notifies = FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY);
   ASSERT_EQ(notifies.size(), 1u);
   chirp::chat::ChatMessage notify;
@@ -1517,7 +1568,8 @@ TEST_F(EnhancedSessionTest, RecruitCardsCarryMetadataThroughNotifyHistoryAndRefi
   EXPECT_EQ(live_guild.guild_name(), "烈焰军团");
   EXPECT_EQ(live_guild.level(), 7);
 
-  // 历史读回臂：HandleGetHistory 逐字段重建，招募不能丢。
+  // History read-back arm: HandleGetHistory rebuilds field by field; the
+  // recruitment must survive.
   auto retriever = std::make_shared<chirp::chat::PaginatedHistoryRetriever>(live.store);
   chirp::chat::GetHistoryRequest history_req;
   history_req.set_channel_id("alice|bob");
@@ -1535,8 +1587,9 @@ TEST_F(EnhancedSessionTest, RecruitCardsCarryMetadataThroughNotifyHistoryAndRefi
   ASSERT_TRUE(hist_guild.ParseFromString(history_resp.messages(0).metadata()));
   EXPECT_EQ(hist_guild.guild_id(), "guild-3001");
 
-  // 离线补投臂：carol 从未在线 → 入离线队列；组队招募换独立 party_id 证明
-  // 不是上一条的残留。
+  // Offline replay arm: carol is never online -> offline queue; the party
+  // recruitment uses a separate party_id to prove it is not residue from the
+  // previous message.
   chirp::chat::PartyRecruitMetadata party;
   party.set_party_id("party-42");
   party.set_dungeon_name("熔岩之心");
@@ -1589,13 +1642,14 @@ TEST_F(EnhancedSessionTest, RecruitCardsRejectGarbageMetadataAndEmptyIds) {
                    nullptr, "", nullptr, nullptr, nullptr);
   };
 
-  // 截断的长度分隔字段：解析即失败，不能静默落库成空招募消息。
+  // Truncated length-delimited field: parsing fails outright; it must not be
+  // silently stored as an empty-recruitment message.
   EXPECT_EQ(SendTyped(chirp::chat::GUILD_RECRUIT, std::string("\x0A" "\x05" "ab")),
             chirp::common::INVALID_PARAM);
   EXPECT_EQ(SendTyped(chirp::chat::PARTY_RECRUIT, std::string("\x0A" "\x05" "ab")),
             chirp::common::INVALID_PARAM);
 
-  // 空 guild_id / party_id：卡片没有可回查的落点。
+  // Empty guild_id / party_id: the card has nowhere to look back up.
   chirp::chat::GuildRecruitMetadata no_guild;
   no_guild.set_guild_name("无名公会");
   EXPECT_EQ(SendTyped(chirp::chat::GUILD_RECRUIT, no_guild.SerializeAsString()),
@@ -1605,11 +1659,11 @@ TEST_F(EnhancedSessionTest, RecruitCardsRejectGarbageMetadataAndEmptyIds) {
   EXPECT_EQ(SendTyped(chirp::chat::PARTY_RECRUIT, no_party.SerializeAsString()),
             chirp::common::INVALID_PARAM);
 
-  // 拒绝的消息零投递、零落库。
+  // A rejected message: zero delivery, zero storage.
   EXPECT_EQ(FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY).size(), 0u);
   EXPECT_TRUE(live.store->GetHistory("alice|bob", 0, 0, 10).empty());
 
-  // 合法招募放行（校验门的通过臂）。
+  // A valid recruitment is allowed (the pass arm of the validation gate).
   chirp::chat::GuildRecruitMetadata ok;
   ok.set_guild_id("guild-1");
   EXPECT_EQ(SendTyped(chirp::chat::GUILD_RECRUIT, ok.SerializeAsString()),
@@ -1619,7 +1673,8 @@ TEST_F(EnhancedSessionTest, RecruitCardsRejectGarbageMetadataAndEmptyIds) {
   EXPECT_EQ(SendTyped(chirp::chat::PARTY_RECRUIT, ok_party.SerializeAsString()),
             chirp::common::OK);
 
-  // 门只针对招募类型：TEXT 消息带任意字节 metadata 照样放行（与坐标门同款）。
+  // The gate applies only to recruitment types: a TEXT message with arbitrary
+  // byte metadata still passes (same as the coordinate gate).
   chirp::chat::SendMessageRequest plain;
   plain.set_sender_id("alice");
   plain.set_receiver_id("bob");
@@ -1650,7 +1705,8 @@ TEST_F(EnhancedSessionTest, SkillCardCarriesMetadataAndRejectsGarbage) {
                    nullptr, "", nullptr, nullptr, nullptr);
   };
 
-  // 截断的长度分隔字段与空 skill_id：不落任何存储、零投递。
+  // Truncated length-delimited field and empty skill_id: nothing stored,
+  // zero delivery.
   EXPECT_EQ(SendSkill(std::string("\x0A" "\x05" "ab")), chirp::common::INVALID_PARAM);
   chirp::chat::SkillMetadata no_skill;
   no_skill.set_skill_name("无名技能");
@@ -1658,7 +1714,8 @@ TEST_F(EnhancedSessionTest, SkillCardCarriesMetadataAndRejectsGarbage) {
   EXPECT_EQ(FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY).size(), 0u);
   EXPECT_TRUE(live.store->GetHistory("alice|bob", 0, 0, 10).empty());
 
-  // 合法技能链接：notify 带出 msg_type 与技能字节，历史读回保真。
+  // A valid skill link: the notify carries msg_type and the skill bytes, and
+  // history read-back preserves them.
   chirp::chat::SkillMetadata skill;
   skill.set_skill_id("skill-5001");
   skill.set_skill_name("烈焰斩");
@@ -1678,7 +1735,7 @@ TEST_F(EnhancedSessionTest, SkillCardCarriesMetadataAndRejectsGarbage) {
   EXPECT_EQ(live_skill.level(), 10);
 }
 
-// --- 黑名单：私聊静默成功，两端都不送、不入离线队列 -------------------------
+// --- Blocklist: private chat succeeds silently, delivered to neither side, never offline-queued ---
 
 TEST_F(EnhancedSessionTest, PrivateSendSilentlyDropsBlockedReceiver) {
   auto alice = std::make_shared<MockSession>();
@@ -1687,25 +1744,30 @@ TEST_F(EnhancedSessionTest, PrivateSendSilentlyDropsBlockedReceiver) {
 
   ASSERT_TRUE(delivery_prefs_.BlockUser("bob", "alice"));
 
-  // 拉黑不暴露：发送方照拿 OK，接收端零投递。
+  // The block is not exposed: the sender still gets OK, the receiver gets
+  // zero delivery.
   EXPECT_EQ(SendPrivate(alice, "alice", "bob", "shadowed", nullptr), chirp::common::OK);
   EXPECT_EQ(FramesOf(*bob, chirp::gateway::CHAT_MESSAGE_NOTIFY).size(), 0u);
-  // 「已投递」的回话阻止离线入队：补投路径也没有副本。
+  // The "delivered" reply prevents offline enqueue: no copy on the replay
+  // path either.
   EXPECT_TRUE(store_->GetOfflineMessages("bob", chirp::chat::kDefaultOfflineSlot).empty());
 
-  // 排空的 io 走到 MySQL 写回调：注入失败（scripted fake 拒 INSERT）时
-  // 异步存储的失败分支只留 Warn，不影响发送结果。
+  // Draining the io reaches the MySQL write callback: when the injection
+  // fails (the scripted fake refuses the INSERT) the async store's failure
+  // branch leaves only a Warn and does not affect the send result.
   chirp_test::fake_mysql::FailQueriesMatching("INSERT INTO messages");
   io_.poll();
 }
 
-// --- NPC 接收方：私聊改道上行为事件，玩家投递路径整体跳过 -------------------
+// --- NPC receivers: private chat rerouted to an upstream behavior event, player delivery path skipped entirely ---
 
 TEST_F(EnhancedSessionTest, NpcReceiverPublishesUtteranceEvent) {
   chirp::common::Logger::Instance().SetLevel(chirp::common::Logger::Level::kError);
-  // 未 Start 的 hub peer：SendEventPublish 在 strand 上快速失败（SERVER_
-  // UNAVAILABLE），发布回调走失败告警臂——事件上行的可达性由 npc 链路
-  // 冒烟（--smoke-npc）另行证明，这里锁的是改道语义本身。
+  // A hub peer that was never Started: SendEventPublish fails fast on the
+  // strand (SERVER_UNAVAILABLE) and the publish callback takes the failure-
+  // alert arm -- reachability of the event uplink is proven separately by the
+  // npc smoke path (--smoke-npc); what is locked here is the rerouting
+  // semantics itself.
   auto npc_peer = chirp::network::ServerGatewayPeer::Create(
       io_, chirp::network::ServerGatewayPeer::Options{}, nullptr);
 
@@ -1719,12 +1781,13 @@ TEST_F(EnhancedSessionTest, NpcReceiverPublishesUtteranceEvent) {
                     /*npc_service_id=*/"npc-dialog"),
             chirp::common::OK);
 
-  // 回复 OK = 事件受理，NPC 不是用户：本地无投递、离线队列也不留副本。
-  io_.poll();  // strand 上排队的发布回调（fail-fast 臂）
+  // OK reply = event accepted; an NPC is not a user: no local delivery and no
+  // copy left in the offline queue.
+  io_.poll();  // Publish callbacks queued on the strand (fail-fast arm)
   EXPECT_TRUE(store_->GetOfflineMessages("npc:merchant", chirp::chat::kDefaultOfflineSlot).empty());
 }
 
-// --- 内部面信任门（SERVER_AUTH_REQ）：无密钥忽略 / 坏密钥拒绝并关 --------
+// --- Internal-plane trust gate (SERVER_AUTH_REQ): ignore without secret / reject and close on bad secret ---
 
 TEST_F(EnhancedSessionTest, ServerAuthGateIgnoresWithoutSecretAndRejectsBad) {
   auto session = std::make_shared<MockSession>();
@@ -1737,12 +1800,14 @@ TEST_F(EnhancedSessionTest, ServerAuthGateIgnoresWithoutSecretAndRejectsBad) {
   pkt.set_sequence(11);
   pkt.set_body(auth.SerializeAsString());
 
-  // 无 secret 配置：直连模式忽略该帧（历史 enhanced 行为）。
+  // No secret configured: the frame is ignored (historical enhanced
+  // behavior).
   EXPECT_FALSE(HandleServerAuth(pkt, session, "", &trusted));
   EXPECT_TRUE(session->sent.empty());
   EXPECT_TRUE(trusted.empty());
 
-  // 正确 secret：进信任集 + OK 应答，sequence 原样回带。
+  // Correct secret: enters the trust set + OK reply, sequence carried back
+  // unchanged.
   EXPECT_TRUE(HandleServerAuth(pkt, session, "shh", &trusted));
   EXPECT_EQ(trusted.count(session.get()), 1u);
   const auto resps = FramesOf(*session, chirp::gateway::SERVER_AUTH_RESP);
@@ -1754,7 +1819,8 @@ TEST_F(EnhancedSessionTest, ServerAuthGateIgnoresWithoutSecretAndRejectsBad) {
   EXPECT_EQ(resps[0].sequence(), 11);
   EXPECT_FALSE(session->close_after_send);
 
-  // 错误 secret：AUTH_FAILED，回完即关（网关管道不许滞留），不进信任集。
+  // Wrong secret: AUTH_FAILED, close right after replying (nothing may linger
+  // in the gateway pipe), not added to the trust set.
   auto stranger = std::make_shared<MockSession>();
   auth.set_secret("nope");
   pkt.set_body(auth.SerializeAsString());
@@ -1766,7 +1832,8 @@ TEST_F(EnhancedSessionTest, ServerAuthGateIgnoresWithoutSecretAndRejectsBad) {
   EXPECT_EQ(resp.code(), chirp::common::AUTH_FAILED);
   EXPECT_TRUE(stranger->close_after_send);
 
-  // 垃圾 body：解析失败同款 AUTH_FAILED；trusted 为空的调用方形态也走过。
+  // Garbage body: parse failure gives the same AUTH_FAILED; the caller shape
+  // with an empty trusted set is exercised too.
   auto garbage = std::make_shared<MockSession>();
   pkt.set_body(std::string("\xde\xad\xbe\xef", 4));
   EXPECT_TRUE(HandleServerAuth(pkt, garbage, "shh", nullptr));
@@ -1776,7 +1843,7 @@ TEST_F(EnhancedSessionTest, ServerAuthGateIgnoresWithoutSecretAndRejectsBad) {
   EXPECT_EQ(resp.code(), chirp::common::AUTH_FAILED);
 }
 
-// --- 登录契约：JWT 验签双向 + scaffold 空 token 拒收 -----------------------
+// --- Login contract: JWT verification both ways + scaffold rejects empty token ---
 
 TEST_F(EnhancedSessionTest, LoginVerifiesJwtBothWays) {
   const int64_t now_s = std::chrono::duration_cast<std::chrono::seconds>(
@@ -1784,7 +1851,7 @@ TEST_F(EnhancedSessionTest, LoginVerifiesJwtBothWays) {
                             .count();
   chirp::common::LoginTokenVerifier verifier("jwt-s3cret");
 
-  // 有效 HS256（sub=alice，exp 在未来）：按 sub 登录。
+  // Valid HS256 (sub=alice, exp in the future): logged in by sub.
   auto session = std::make_shared<MockSession>();
   chirp::auth::LoginRequest req;
   req.set_token(chirp::common::JwtSignHS256("alice", now_s - 10, "jwt-s3cret", now_s + 600));
@@ -1798,7 +1865,7 @@ TEST_F(EnhancedSessionTest, LoginVerifiesJwtBothWays) {
   EXPECT_EQ(ok_resp.code(), chirp::common::OK);
   EXPECT_EQ(ok_resp.user_id(), "alice");
 
-  // 坏 token：AUTH_FAILED，绝不把 token 本身当身份。
+  // Bad token: AUTH_FAILED; the token itself is never taken as identity.
   auto denied = std::make_shared<MockSession>();
   req.set_token("not-a-jwt");
   LoginReq(req, denied, nullptr, &verifier);
@@ -1810,7 +1877,8 @@ TEST_F(EnhancedSessionTest, LoginVerifiesJwtBothWays) {
   EXPECT_TRUE(deny.user_id().empty());
   EXPECT_EQ(state_->GetUserId(denied), "");
 
-  // scaffold 模式（无 verifier）下空 token 是空身份：INVALID_PARAM。
+  // In scaffold mode (no verifier) an empty token is an empty identity:
+  // INVALID_PARAM.
   auto scaffold = std::make_shared<MockSession>();
   req.set_token("");
   LoginReq(req, scaffold);
@@ -1821,7 +1889,7 @@ TEST_F(EnhancedSessionTest, LoginVerifiesJwtBothWays) {
   EXPECT_EQ(empty.code(), chirp::common::INVALID_PARAM);
 }
 
-// --- 登录补投：离线消息在 LOGIN_RESP 之后回放，ack-capable 端挂起追踪 ------
+// --- Login replay: offline messages replay after LOGIN_RESP, ack-capable endpoints track pending ---
 
 TEST_F(EnhancedSessionTest, LoginMarksAckCapableAndRefillsOfflineTracked) {
   DeliveryAckManager::Config cfg;
@@ -1831,12 +1899,14 @@ TEST_F(EnhancedSessionTest, LoginMarksAckCapableAndRefillsOfflineTracked) {
   auto alice = std::make_shared<MockSession>();
   auto bob = std::make_shared<MockSession>();
 
-  // bob 不在线：私聊进离线队列。
+  // Bob is offline: the private chat enters the offline queue.
   ASSERT_EQ(SendPrivate(alice, "alice", "bob", "offline refill", nullptr), chirp::common::OK);
   ASSERT_EQ(store_->GetOfflineMessages("bob", chirp::chat::kDefaultOfflineSlot).size(), 1u);
 
-  // supports_message_ack 的登录：会话标为 ack-capable（后续投递可挂起），
-  // 补投副本同样走 Track——未 ack 的补投会回队而不是随连接消失。
+  // A login with supports_message_ack: the session is marked ack-capable
+  // (later deliveries may go pending) and replay copies are Tracked the same
+  // way -- an unacked replay is requeued rather than vanishing with the
+  // connection.
   chirp::auth::LoginRequest req;
   req.set_token("bob");
   req.set_device_id("p1");
@@ -1853,7 +1923,7 @@ TEST_F(EnhancedSessionTest, LoginMarksAckCapableAndRefillsOfflineTracked) {
   EXPECT_TRUE(store_->GetOfflineMessages("bob", chirp::chat::kDefaultOfflineSlot).empty());
 }
 
-// --- 跨实例投递（Redis pub/sub 回调）：坏 body / 拉黑 / 无健康会话 / 扇出 ---
+// --- Cross-instance delivery (Redis pub/sub callback): bad body / blocklist / no healthy session / fan-out ---
 
 TEST_F(EnhancedSessionTest, CrossInstanceDeliveryFiltersAndFansOut) {
   chirp::common::Logger::Instance().SetLevel(chirp::common::Logger::Level::kError);
@@ -1883,13 +1953,15 @@ TEST_F(EnhancedSessionTest, CrossInstanceDeliveryFiltersAndFansOut) {
     msg.set_content(content);
     return msg;
   };
-  // 投递直到谓词成立：订阅者连接建立前的推送会丢，重试兜住连接竞态。
-  // io_ 没有常驻 work，run_for 会立刻返回——poll 排空就绪回调 + 睡眠等
-  // 订阅者线程把消息 post 进来。
+  // Deliver until the predicate holds: pushes made before the subscriber's
+  // connection is established are lost, so retry rides out the connection
+  // race. io_ has no standing work, so run_for returns immediately -- poll to
+  // drain ready handlers plus sleep while waiting for the subscriber thread
+  // to post the message in.
   auto settle = [&](int ms) {
     for (int i = 0; i < ms / 5; ++i) {
       io_.poll();
-      io_.restart();  // 排空后 io 进入 stopped，后续 poll 是 no-op——必须重启
+      io_.restart();  // After draining, the io is stopped and later polls are no-ops -- it must be restarted
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
   };
@@ -1901,22 +1973,25 @@ TEST_F(EnhancedSessionTest, CrossInstanceDeliveryFiltersAndFansOut) {
     return notify_count() == want;
   };
 
-  // 先证明链路活着：合法消息扇出到本实例的每个健康会话。
+  // First prove the link is alive: a valid message fans out to every healthy
+  // session on this instance.
   const auto good = make_msg("dave", "live from dave");
   ASSERT_TRUE(deliver_until(good, 1u));
 
-  // 坏 body：解析失败静默丢弃，链路无恙。
+  // Bad body: parse failure dropped silently, the link is unharmed.
   fake->Publish(channel, std::string("\xde\xad\xbe\xef", 4));
   settle(150);
   EXPECT_EQ(notify_count(), 1u);
 
-  // 黑名单：bob 拉黑了发送方，跨实例投递到此为止（不暴露拉黑态）。
+  // Blocklist: bob blocked the sender, so cross-instance delivery stops here
+  // (the blocked state is not exposed).
   ASSERT_TRUE(delivery_prefs_.BlockUser("bob", "eve"));
   fake->Publish(channel, make_msg("eve", "blocked").SerializeAsString());
   settle(150);
   EXPECT_EQ(notify_count(), 1u);
 
-  // 半关连接不算健康投递目标：无人可送，丢弃。
+  // A half-closed connection is not a healthy delivery target: nobody to
+  // deliver to, dropped.
   bob->half_closed = true;
   fake->Publish(channel, make_msg("cara", "half closed").SerializeAsString());
   settle(150);
@@ -1926,7 +2001,7 @@ TEST_F(EnhancedSessionTest, CrossInstanceDeliveryFiltersAndFansOut) {
   router->Stop();
 }
 
-// --- 历史分页：GetPageBefore 映射回协议（含撤回墓碑与 reply 字段） ---------
+// --- History paging: GetPageBefore mapped back to the protocol (recalled tombstones and reply fields included) ---
 
 TEST_F(EnhancedSessionTest, GetHistoryServesPaginationAndTombstones) {
   LiveHistoryRecall live;
@@ -1938,7 +2013,8 @@ TEST_F(EnhancedSessionTest, GetHistoryServesPaginationAndTombstones) {
   ASSERT_EQ(SendPrivate(alice, "alice", "bob", "one", &m1, live.store,
                         live.recall.handlers.get()),
             chirp::common::OK);
-  // 引用 m1 的消息：历史回读必须带 reply_to_message_id。
+  // A message replying to m1: history read-back must carry
+  // reply_to_message_id.
   chirp::chat::SendMessageRequest req;
   req.set_sender_id("alice");
   req.set_receiver_id("bob");
@@ -1980,19 +2056,19 @@ TEST_F(EnhancedSessionTest, GetHistoryServesPaginationAndTombstones) {
     }
     return nullptr;
   };
-  // 撤回墓碑照常映射：置位 + 正文抹除。
+  // Recalled tombstones map as usual: flag set + body wiped.
   const auto* tomb = by_id(m2);
   ASSERT_TRUE(tomb != nullptr);
   EXPECT_TRUE(tomb->is_recalled());
   EXPECT_TRUE(tomb->content().empty());
   EXPECT_EQ(tomb->sender_id(), "alice");
-  // 常规条目带全部字段（含引用链）。
+  // Regular entries carry all fields (reply chain included).
   const auto* latest = by_id(m3);
   ASSERT_TRUE(latest != nullptr);
   EXPECT_FALSE(latest->is_recalled());
   EXPECT_EQ(latest->content(), "three");
   const auto* reply = by_id(m1);
-  if (reply != nullptr) {  // limit=2 时旧条目可能翻页在外
+  if (reply != nullptr) {  // With limit=2 an older entry may fall outside the page
     EXPECT_EQ(reply->reply_to_message_id(), "");
   }
 }
@@ -2130,7 +2206,7 @@ TEST_F(EnhancedSessionTest, HistoryNamespaceIgnoresReportedChannelType) {
   EXPECT_EQ(after_resp.messages(0).content(), "between alice and bob");
 }
 
-// --- 分页：逐请求断言实际窗口，>200 条数据验证上限 ----------------------------
+// --- Paging: assert the actual window per request, >200 entries verify the cap ---
 
 TEST_F(EnhancedSessionTest, GetHistoryWindowAndPageSizeCapWithLargeHistory) {
   LiveHistoryRecall live;
@@ -2138,9 +2214,11 @@ TEST_F(EnhancedSessionTest, GetHistoryWindowAndPageSizeCapWithLargeHistory) {
   auto alice = std::make_shared<MockSession>();
   Login(alice, "alice", "a1", 1);
 
-  // 确定性种子：250 条错秒时间戳，直灌 Redis 热层（与生产发送同一层；
-  // MySQL 异步写因 io 不运转永不落地）。显式时间戳避免同毫秒并列让
-  // before 分页丢条目。
+  // Deterministic seed: 250 entries with staggered second timestamps pushed
+  // straight into the Redis hot layer (the same layer production sends use;
+  // the MySQL async writes never land because the io does not run). Explicit
+  // timestamps avoid same-millisecond ties dropping entries from before
+  // paging.
   for (int i = 1; i <= 250; ++i) {
     chirp::chat::MessageData seeded;
     seeded.message_id = "s" + std::to_string(i);
@@ -2160,7 +2238,8 @@ TEST_F(EnhancedSessionTest, GetHistoryWindowAndPageSizeCapWithLargeHistory) {
   req.set_channel_type(chirp::chat::PRIVATE);
   req.set_channel_id("alice|bob");
 
-  // 上限：INT32_MAX 钳到 200；返回恰为最新 200 条（s51..s250，时间正序）。
+  // Cap: INT32_MAX clamps to 200; exactly the newest 200 entries come back
+  // (s51..s250, in ascending time order).
   req.set_limit(std::numeric_limits<int32_t>::max());
   HandleGetHistory(req, alice, retriever, /*supports_gzip=*/false, /*seq=*/1, "alice");
   const auto capped = FramesOf(*alice, chirp::gateway::GET_HISTORY_RESP);
@@ -2173,9 +2252,12 @@ TEST_F(EnhancedSessionTest, GetHistoryWindowAndPageSizeCapWithLargeHistory) {
   EXPECT_EQ(resp.messages(0).message_id(), "s51");
   EXPECT_EQ(resp.messages(199).message_id(), "s250");
 
-  // 逐请求实际窗口：热层 Redis 臂只取最新 limit 条尾窗，before 游标在
-  // 窗口内做严格小于过滤；窗口不满 limit 时转投 MySQL 冷层（生产兜底——
-  // 本测试 io 不运转，冷层永不落地，故只钉热层可确定的口径）。
+  // Actual window per request: the Redis hot-layer arm takes only the newest
+  // limit-entry tail window, and the before cursor applies a strict
+  // less-than filter inside it; a window short of limit falls through to the
+  // MySQL cold layer (the production backstop -- this test's io does not run
+  // so the cold layer never lands, hence only the hot layer's determinable
+  // contract is pinned).
   auto read_window = [&](int64_t before, int seq) {
     req.set_before_timestamp(before);
     HandleGetHistory(req, alice, retriever, /*supports_gzip=*/false, seq, "alice");
@@ -2186,7 +2268,8 @@ TEST_F(EnhancedSessionTest, GetHistoryWindowAndPageSizeCapWithLargeHistory) {
     return page_resp;
   };
 
-  // 首页无游标：恰为最新 30 条（s221..s250），时间正序，has_more 如实。
+  // First page with no cursor: exactly the newest 30 entries (s221..s250),
+  // ascending time order, has_more reported truthfully.
   req.set_limit(30);
   const auto first = read_window(0, 2);
   ASSERT_EQ(first.messages_size(), 30);
@@ -2195,21 +2278,24 @@ TEST_F(EnhancedSessionTest, GetHistoryWindowAndPageSizeCapWithLargeHistory) {
   EXPECT_TRUE(first.messages(0).timestamp() < first.messages(29).timestamp());
   EXPECT_TRUE(first.has_more());
 
-  // 窗口内游标：before=1230 过滤掉 ts>=1230 的 s230..s250，恰余 9 条。
+  // Cursor inside the window: before=1230 filters out s230..s250 (ts>=1230),
+  // leaving exactly 9 entries.
   const auto middle = read_window(1230, 3);
   ASSERT_EQ(middle.messages_size(), 9);
   EXPECT_EQ(middle.messages(0).message_id(), "s221");
   EXPECT_EQ(middle.messages(8).message_id(), "s229");
   EXPECT_TRUE(middle.has_more());
 
-  // 游标卡在窗口最老一条（s221 ts=1221）：严格小于全数排除，热层窗口
-  // 空——更老的 s220..s1 只能由冷层接手（生产路径），此处如实钉空窗。
+  // Cursor stuck at the oldest window entry (s221, ts=1221): strict
+  // less-than excludes everything and the hot-layer window is empty -- the
+  // older s220..s1 can only be picked up by the cold layer (the production
+  // path); the empty window is pinned truthfully here.
   const auto exhausted = read_window(1221, 4);
   EXPECT_EQ(exhausted.messages_size(), 0);
   EXPECT_FALSE(exhausted.has_more());
 }
 
-// --- GET_HISTORY_V2：游标面未实现前的显式降级（INVALID_PARAM） --------------
+// --- GET_HISTORY_V2: explicit downgrade (INVALID_PARAM) until the cursor surface is implemented ---
 
 TEST_F(EnhancedSessionTest, GetHistoryV2AlwaysRejects) {
   auto session = std::make_shared<MockSession>();
@@ -2224,11 +2310,12 @@ TEST_F(EnhancedSessionTest, GetHistoryV2AlwaysRejects) {
   EXPECT_EQ(resps[0].sequence(), 3);
 }
 
-// --- 撤回成员解析的三条空表边界（频道不是台账成员的来源时 notify 静默） -----
+// --- Three empty-list boundaries of recall member resolution (notify is silent when the channel has no ledger membership source) ---
 
 TEST_F(EnhancedSessionTest, RecallMemberResolutionEdgesStaySilent) {
   chirp::common::Logger::Instance().SetLevel(chirp::common::Logger::Level::kError);
-  // 放开世界频道撤回：非私聊频道没有成员台账，members 返回空表。
+  // World-channel recall opened up: a non-private channel has no member
+  // ledger, members returns an empty list.
   chirp::chat::EditConfig cfg;
   cfg.recall_channel_types = {chirp::chat::PRIVATE, chirp::chat::GUILD, chirp::chat::WORLD};
   EnhancedRecallRuntime rt = MakeEnhancedRecallRuntime(state_, store_, cfg);
@@ -2238,7 +2325,8 @@ TEST_F(EnhancedSessionTest, RecallMemberResolutionEdgesStaySilent) {
   Login(alice, "alice", "a1", 1);
   Login(bob, "bob", "p1", 2);
 
-  // 世界频道：members 的非私聊分支——撤回成功但无人可 notify。
+  // World channel: members' non-private branch -- recall succeeds but nobody
+  // is available to notify.
   chirp::chat::SendMessageRequest world_req;
   world_req.set_sender_id("alice");
   world_req.set_channel_type(chirp::chat::WORLD);
@@ -2251,7 +2339,8 @@ TEST_F(EnhancedSessionTest, RecallMemberResolutionEdgesStaySilent) {
   EXPECT_EQ(Recall(alice, world_mid, "alice", false, rt.handlers.get()).code(),
             chirp::common::OK);
 
-  // 自发给自己（"alice|alice"）：对端就是排除者本人，成员表为空。
+  // Sending to self ("alice|alice"): the peer is the excluder himself, the
+  // member list is empty.
   std::string self_mid;
   ASSERT_EQ(SendPrivate(alice, "alice", "alice", "note to self", &self_mid, nullptr,
                         rt.handlers.get()),
@@ -2259,15 +2348,17 @@ TEST_F(EnhancedSessionTest, RecallMemberResolutionEdgesStaySilent) {
   EXPECT_EQ(Recall(alice, self_mid, "alice", false, rt.handlers.get()).code(),
             chirp::common::OK);
 
-  // 三次撤回都成功，但没有一条 MESSAGE_DELETED_NOTIFY 发给在线的 bob。
+  // All three recalls succeed, yet not one MESSAGE_DELETED_NOTIFY reaches the
+  // online bob.
   EXPECT_EQ(FramesOf(*bob, chirp::gateway::MESSAGE_DELETED_NOTIFY).size(), 0u);
 }
 
-// --- 游戏平面：好友私聊经绑定注入 spoke + 群频道 spoke 上行 -----------------
+// --- Game plane: friend DM injected into the spoke via binding + group-channel spoke uplink ---
 
 TEST_F(EnhancedSessionTest, FriendRelayIntoGameAndSpokeUplink) {
   chirp::common::Logger::Instance().SetLevel(chirp::common::Logger::Level::kError);
-  // hub+link 独占一个本地 io（与 fixture 的 io 隔离，互不排空对方的工作）。
+  // hub+link exclusively own one local io (isolated from the fixture's io, so
+  // neither drains the other's work).
   asio::io_context io;
   chirp::network::ChatPeerHub::Options hub_opts;
   hub_opts.allowed_peers["game_chat"] = "peer-s3cret";
@@ -2307,7 +2398,8 @@ TEST_F(EnhancedSessionTest, FriendRelayIntoGameAndSpokeUplink) {
         injects.push_back(notify);
       });
   link->Start();
-  // registered 的线程契约在 link 的 io 上——经 post 读，避免竞态直读。
+  // registered's thread contract lives on the link's io -- read via post to
+  // avoid a racy direct read.
   auto registered_on_io = [&] {
     auto task = std::make_shared<std::packaged_task<bool()>>([&] { return link->registered(); });
     asio::post(io, [task] { (*task)(); });
@@ -2315,7 +2407,8 @@ TEST_F(EnhancedSessionTest, FriendRelayIntoGameAndSpokeUplink) {
   };
   ASSERT_TRUE(WaitFor(registered_on_io));
 
-  // bob 绑定 game42 的游戏身份：好友私聊的镜像注入按绑定走。
+  // Bob is bound to his game42 identity: the friend-DM mirror injection
+  // follows the binding.
   chirp::chat::PlayerDirectory directory(chirp::chat::PlayerDirectory::Options{});
   chirp::game_server_gateway::BindPlayerIdentityRequest bind;
   bind.set_binding_id("b1");
@@ -2324,7 +2417,8 @@ TEST_F(EnhancedSessionTest, FriendRelayIntoGameAndSpokeUplink) {
   bind.set_game_user_id("u-1");
   ASSERT_EQ(directory.HandleBindPlayerIdentity(bind).code(), chirp::common::OK);
 
-  // 私聊 alice→bob + directory/hub：本地照常投递，游戏镜像注入 spoke。
+  // Private chat alice->bob + directory/hub: local delivery proceeds as
+  // usual and the game mirror is injected into the spoke.
   auto alice = std::make_shared<MockSession>();
   Login(alice, "alice", "a1", 1);
   chirp::chat::SendMessageRequest dm;
@@ -2341,12 +2435,13 @@ TEST_F(EnhancedSessionTest, FriendRelayIntoGameAndSpokeUplink) {
   }));
   {
     std::lock_guard<std::mutex> lock(inject_mu);
-    EXPECT_EQ(injects[0].channel_id(), "u-1");  // 目标是绑定的游戏身份
+    EXPECT_EQ(injects[0].channel_id(), "u-1");  // Target is the bound game identity
     EXPECT_EQ(injects[0].sender_id(), "alice");
     EXPECT_EQ(injects[0].content(), "hi in game too");
   }
 
-  // 群频道 + 已注册 spoke：上行 CHANNEL_MESSAGE_NOTIFY 到 hub（spoke 模式）。
+  // Group channel + registered spoke: CHANNEL_MESSAGE_NOTIFY goes up to the
+  // hub (spoke mode).
   chirp::chat::SendMessageRequest guild;
   guild.set_sender_id("alice");
   guild.set_channel_type(chirp::chat::GUILD);
@@ -2373,13 +2468,15 @@ TEST_F(EnhancedSessionTest, FriendRelayIntoGameAndSpokeUplink) {
   runner.join();
 }
 
-// --- 覆盖率批次 23：main_enhanced 的 MySQL 初始化门（进程级 rc==1）--------------
+// --- Coverage batch 23: main_enhanced's MySQL initialization gate (process-level rc==1) ---
 //
-// HybridMessageStore::Initialize 先过 MySQL（失败即整体 false，redis 只是
-// 告警），main_enhanced 拿到 false 直接 return 1。本 TU 链接的是 fake MySQL
-// 实现（chirp_fake_deps_include），所以无需真库也无需拨号：把 fake 的
-// connect 置为必败即可确定性走到 rc==1。argv 里的 redis/mysql 仍指向回环
-// 死端口，纯为装配路径卫生。
+// HybridMessageStore::Initialize gates on MySQL first (failure makes the
+// whole thing false; redis is only a warning) and main_enhanced returns 1 on
+// false. This TU links the fake MySQL implementation
+// (chirp_fake_deps_include), so no real database and no dialing are needed:
+// making the fake's connect fail deterministically reaches rc==1. The
+// redis/mysql entries in argv still point at loopback dead ports, purely for
+// wiring-path hygiene.
 TEST(EnhancedMainTest, MysqlInitializeFailureExitsOne) {
   chirp::common::Logger::Instance().SetLevel(chirp::common::Logger::Level::kError);
   chirp_test::fake_mysql::SetConnectShouldFail(true);
@@ -2422,7 +2519,7 @@ TEST(EnhancedMainTest, MysqlInitializeFailureExitsOne) {
   runner.join();
 }
 
-// --- 词库下发：共享单元（Fetch 守卫 / 策略镜像 / 广播收集） -------------------
+// --- Lexicon push: shared unit (fetch guards / policy mirroring / broadcast collection) ---
 
 TEST_F(EnhancedSessionTest, WordFilterFetchGuardsPolicyMirrorAndNullFilter) {
   chirp::chat::WordFilter empty(chirp::chat::WordFilterOptions{});
@@ -2434,7 +2531,7 @@ TEST_F(EnhancedSessionTest, WordFilterFetchGuardsPolicyMirrorAndNullFilter) {
   chirp::chat::WordFilterFetchRequest req;
   pkt.set_body(req.SerializeAsString());
 
-  // 未认证（registry 查无此会话）→ AUTH_FAILED。
+  // Unauthenticated (no such session in the registry) -> AUTH_FAILED.
   chirp::chat::HandleWordFilterFetch(pkt, alice, &empty, state_->GetUserId(alice));
   {
     const auto frames = FramesOf(*alice, chirp::gateway::WORD_FILTER_FETCH_RESP);
@@ -2446,7 +2543,7 @@ TEST_F(EnhancedSessionTest, WordFilterFetchGuardsPolicyMirrorAndNullFilter) {
   }
 
   ASSERT_EQ(state_->AddSession("alice", "web", "s1", alice, "web"), nullptr);
-  // 空载 filter → OK / version 0 / enabled false / 空文本。
+  // An unloaded filter -> OK / version 0 / enabled false / empty text.
   chirp::chat::HandleWordFilterFetch(pkt, alice, &empty, state_->GetUserId(alice));
   {
     const auto frames = FramesOf(*alice, chirp::gateway::WORD_FILTER_FETCH_RESP);
@@ -2458,7 +2555,8 @@ TEST_F(EnhancedSessionTest, WordFilterFetchGuardsPolicyMirrorAndNullFilter) {
     EXPECT_FALSE(resp.lexicon().enabled());
   }
 
-  // 策略镜像：reject / record 原样进枚举（enabled=false 也要带出策略）。
+  // Policy mirroring: reject / record enter the enum verbatim (the policy is
+  // carried even when enabled=false).
   chirp::chat::WordFilterOptions reject_opts;
   reject_opts.policy = chirp::chat::WordFilterPolicy::kReject;
   chirp::chat::WordFilter rejector(reject_opts);
@@ -2477,7 +2575,8 @@ TEST_F(EnhancedSessionTest, WordFilterFetchGuardsPolicyMirrorAndNullFilter) {
     EXPECT_EQ(resp.lexicon().policy(), chirp::chat::WORD_FILTER_POLICY_RECORD);
   }
 
-  // null filter（未装配词库的进程形态）：proto 缺省即语义，不崩。
+  // Null filter (a process shape with no lexicon wired): the proto defaults
+  // carry the meaning, no crash.
   chirp::chat::HandleWordFilterFetch(pkt, alice, nullptr, "alice");
   {
     const auto frames = FramesOf(*alice, chirp::gateway::WORD_FILTER_FETCH_RESP);
@@ -2491,25 +2590,25 @@ TEST_F(EnhancedSessionTest, WordFilterFetchGuardsPolicyMirrorAndNullFilter) {
 
 TEST_F(EnhancedSessionTest, WordFilterBroadcastSkipsExpiredSessionsAndEmptyRegistry) {
   chirp::chat::WordFilter filter(chirp::chat::WordFilterOptions{});
-  // 空 registry：早退不崩。
+  // Empty registry: early exit, no crash.
   chirp::chat::BroadcastWordFilterUpdate(state_->registry, filter);
 
   auto alive = std::make_shared<MockSession>();
   ASSERT_EQ(state_->AddSession("alice", "web", "s1", alive, "web"), nullptr);
   auto dying = std::make_shared<MockSession>();
   ASSERT_EQ(state_->AddSession("bob", "web", "s2", dying, "web"), nullptr);
-  dying.reset();  // 死 weak_ptr：收集阶段跳过，不强留会话
+  dying.reset();  // Dead weak_ptr: skipped during collection, the session is not artificially kept alive
 
   chirp::chat::BroadcastWordFilterUpdate(state_->registry, filter);
   const auto frames = FramesOf(*alive, chirp::gateway::WORD_FILTER_UPDATE_NOTIFY);
   ASSERT_EQ(frames.size(), 1u);
-  EXPECT_EQ(frames[0].sequence(), 0);  // 推送 seq 恒 0
+  EXPECT_EQ(frames[0].sequence(), 0);  // Push sequence is always 0
   chirp::chat::WordFilterUpdateNotify notify;
   ASSERT_TRUE(notify.ParseFromString(frames[0].body()));
   EXPECT_FALSE(notify.lexicon().enabled());
 }
 
-// --- 群管理员禁言：enhanced 发送门（与 basic 同语义，消息不进任何存储层） --------
+// --- Group moderator mute: the enhanced send gate (same semantics as basic, the message enters no storage layer) ---
 
 TEST_F(EnhancedSessionTest, GroupMuteBlocksGuildSendBeforeStore) {
   chirp::chat::GroupManager groups;
@@ -2529,7 +2628,7 @@ TEST_F(EnhancedSessionTest, GroupMuteBlocksGuildSendBeforeStore) {
   mute.set_target_user_id("bob");
   mute.set_duration_sec(600);
   ASSERT_EQ(handlers.HandleSetGroupMute(mute, "alice").code(), chirp::common::OK);
-  EXPECT_EQ(mute_notifies.size(), 2u);  // 全群在线成员（alice+bob）
+  EXPECT_EQ(mute_notifies.size(), 2u);  // All online group members (alice+bob)
 
   auto sender = std::make_shared<MockSession>();
   chirp::chat::SendMessageRequest req;
@@ -2547,9 +2646,10 @@ TEST_F(EnhancedSessionTest, GroupMuteBlocksGuildSendBeforeStore) {
   chirp::chat::SendMessageResponse resp;
   ASSERT_TRUE(resp.ParseFromString(resps[0].body()));
   EXPECT_EQ(resp.code(), chirp::common::MUTED);
-  EXPECT_TRUE(resp.message_id().empty());  // 不铸消息 id：门在存储之前
+  EXPECT_TRUE(resp.message_id().empty());  // No message id minted: the gate sits before storage
 
-  // 台账外频道（Redis 扇出路径）不走此门：同发送者非台账频道照常受理。
+  // Off-ledger channels (the Redis fan-out path) skip this gate: the same
+  // sender on a non-ledger channel is admitted as usual.
   chirp::chat::SendMessageRequest world = req;
   world.set_channel_id("world-1");
   InvokeSendMessage(world, sender, state_, store_, tracker_, /*acks=*/nullptr,
@@ -2563,7 +2663,7 @@ TEST_F(EnhancedSessionTest, GroupMuteBlocksGuildSendBeforeStore) {
   ASSERT_TRUE(world_resp.ParseFromString(world_resps[1].body()));
   EXPECT_EQ(world_resp.code(), chirp::common::OK);
 
-  // 解禁后同频道恢复。
+  // After unmute, the same channel works again.
   chirp::chat::SetGroupMuteRequest unmute;
   unmute.set_group_id(gid);
   unmute.set_target_user_id("bob");
@@ -2580,7 +2680,7 @@ TEST_F(EnhancedSessionTest, GroupMuteBlocksGuildSendBeforeStore) {
   EXPECT_EQ(resumed_resp.code(), chirp::common::OK);
 }
 
-// --- 群频道成员门：台账内频道拒非成员发送（web e2e 权限回码契约） --------
+// --- Group-channel membership gate: ledger channels reject non-member sends (web e2e permission reply-code contract) ---
 
 TEST_F(EnhancedSessionTest, GroupChannelRejectsNonMemberSend) {
   chirp::chat::GroupManager groups;
@@ -2607,9 +2707,10 @@ TEST_F(EnhancedSessionTest, GroupChannelRejectsNonMemberSend) {
   chirp::chat::SendMessageResponse resp;
   ASSERT_TRUE(resp.ParseFromString(resps[0].body()));
   EXPECT_EQ(resp.code(), chirp::common::AUTH_FAILED);
-  EXPECT_TRUE(resp.message_id().empty());  // 门在存储之前：不铸消息 id
+  EXPECT_TRUE(resp.message_id().empty());  // Gate before storage: no message id minted
 
-  // 成员照常受理（对照组：门只打台账内频道的非成员）。
+  // A member is admitted as usual (control: the gate only hits non-members on
+  // ledger channels).
   chirp::chat::SendMessageRequest member = req;
   member.set_sender_id("alice");
   InvokeSendMessage(member, sender, state_, store_, tracker_, /*acks=*/nullptr,
@@ -2624,55 +2725,62 @@ TEST_F(EnhancedSessionTest, GroupChannelRejectsNonMemberSend) {
   EXPECT_EQ(member_resp.code(), chirp::common::OK);
 }
 
-// --- 防骚扰私聊限制（2255-2258）：enhanced 形态同款接收方门 ---------------
+// --- Anti-harassment DM restriction (2255-2258): the same receiver gate in the enhanced variant ---
 //
-// 好友半边由 basic 形态的 StubRedisClient 用例带真快照覆盖；此处 friend_graph_
-// 是空桩（恒非好友），只钉门本身：缺省关 / 开启拒陌生人 / 本人会话豁免 /
-// 关闭即恢复，且被拒消息不落任何存储（无消息 id）。
+// The friend half is covered by the basic variant's StubRedisClient cases
+// with real snapshots; friend_graph_ here is an empty stub (always
+// non-friend), pinning only the gate itself: default off / on rejects
+// strangers / own-session exemption / toggling off restores, and a rejected
+// message enters no storage (no message id).
 
 TEST_F(EnhancedSessionTest, DmRestrictionRejectsStrangerButNotSelfOrToggleOff) {
   auto alice = std::make_shared<MockSession>();
   auto bob = std::make_shared<MockSession>();
   state_->AddSession("alice", "p1", "s1", alice, "web");
 
-  // 缺省关：陌生人私聊照常受理并投递。
+  // Default off: a stranger's private chat is admitted and delivered as
+  // usual.
   std::string mid;
   ASSERT_EQ(SendPrivate(bob, "bob", "alice", "before switch", &mid),
             chirp::common::OK);
   ASSERT_FALSE(mid.empty());
 
-  // 开启：无共同群（groups=nullptr）且非好友 → 陌生人被拒 DM_RESTRICTED，
-  // 门在存储之前：不铸消息 id，接收方会话零通知帧。
+  // On: no shared group (groups=nullptr) and not friends -> the stranger is
+  // rejected with DM_RESTRICTED; the gate sits before storage: no message id
+  // minted and zero notify frames to the receiver's session.
   delivery_prefs_.SetDmRestricted("alice", true);
   const auto notify_before =
       FramesOf(*alice, chirp::gateway::CHAT_MESSAGE_NOTIFY).size();
   EXPECT_EQ(SendPrivate(bob, "bob", "alice", "stranger words", &mid),
             chirp::common::DM_RESTRICTED);
-  EXPECT_TRUE(mid.empty());  // 门在存储之前
+  EXPECT_TRUE(mid.empty());  // Gate before storage
   EXPECT_EQ(FramesOf(*alice, chirp::gateway::CHAT_MESSAGE_NOTIFY).size(),
             notify_before);
   EXPECT_TRUE(store_->PopOfflineMessages("alice", chirp::chat::kDefaultOfflineSlot)
                   .empty());
 
-  // 本人会话豁免（对话面无门槛语义）。
+  // Own-session exemption (the conversation plane has no gate semantics).
   EXPECT_EQ(SendPrivate(alice, "alice", "alice", "note to self", nullptr),
             chirp::common::OK);
 
-  // 关闭即恢复：陌生人重新可发。
+  // Toggling off restores: the stranger can send again.
   delivery_prefs_.SetDmRestricted("alice", false);
   EXPECT_EQ(SendPrivate(bob, "bob", "alice", "after switch off", &mid),
             chirp::common::OK);
 }
 
-// --- 覆盖率批次 24：enhanced 客户端面 20-opcode 分发体 ----------------------
+// --- Coverage batch 24: the enhanced client-plane 20-opcode dispatch body ---
 //
-// DispatchClientFeaturePacket（TODO 2026-10-02 注补齐项：这批此前只在 basic
-// 分发表，enhanced 侧请求静默悬死）经主循环拦截位调用。这里按生产装配同型
-// 构造五个 handlers 单元（共享 managers + resolve/notify 回调，形状取自
-// main_enhanced 660-701），逐 opcode 打合法帧与垃圾帧：合法帧锁「进对了
-// handler」，垃圾帧锁「解析失败回 INVALID_PARAM，请求不许悬着」。各 handler
-// 的业务语义由各自的单元测试（chat_message_handlers_test / chat_group_*）
-// 锁定，这里不重复。
+// DispatchClientFeaturePacket (the TODO 2026-10-02 note's gap: this batch
+// previously existed only in the basic dispatch table, and enhanced-side
+// requests hung silently) is called through the main loop's intercept bit.
+// Five handlers units are built here in the same shape as the production
+// wiring (shared managers + resolve/notify callbacks, shaped after
+// main_enhanced 660-701), and each opcode gets a valid frame and a garbage
+// frame: valid frames lock "entered the right handler", garbage frames lock
+// "parse failure returns INVALID_PARAM, requests never hang". Each handler's
+// business semantics are locked by its own unit tests
+// (chat_message_handlers_test / chat_group_*) and are not repeated here.
 
 template <typename Resp>
 void ExpectClientFeatureResp(MockSession& s, chirp::gateway::MsgID resp_id,
@@ -2753,7 +2861,7 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
     return s;
   };
 
-  // 组面：建组 → 邀请 → 入组 → 查询/管理一路 OK。
+  // Group plane: create -> invite -> join -> query/manage, all OK.
   chirp::chat::CreateGroupRequest create;
   create.set_creator_id("u1");
   create.set_group_name("devs");
@@ -2773,7 +2881,8 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
       *send(chirp::gateway::INVITE_TO_GROUP_REQ, invite), chirp::gateway::INVITE_TO_GROUP_RESP,
       chirp::common::OK);
 
-  // 入组绑定认证身份（SameUser 防伪冒）：join 必须以 u2 本人身份发出。
+  // Joining binds the authenticated identity (SameUser anti-spoofing): the
+  // join must be issued as u2 himself.
   chirp::chat::JoinGroupRequest join;
   join.set_user_id("u2");
   join.set_group_id(gid);
@@ -2834,15 +2943,15 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
     const auto frames = FramesOf(*s2, chirp::gateway::SET_DM_RESTRICTION_RESP);
     chirp::chat::SetDmRestrictionResponse resp;
     ASSERT_TRUE(resp.ParseFromString(frames[0].body()));
-    EXPECT_TRUE(resp.enabled());  // 回显生效后的开关态
+    EXPECT_TRUE(resp.enabled());  // Echoes the effective toggle state
     EXPECT_TRUE(delivery_prefs_.IsDmRestricted("u1"));
   }
   ExpectClientFeatureResp<chirp::chat::GetDmRestrictionResponse>(
       *send(chirp::gateway::GET_DM_RESTRICTION_REQ, chirp::chat::GetDmRestrictionRequest{}),
       chirp::gateway::GET_DM_RESTRICTION_RESP, chirp::common::OK);
-  delivery_prefs_.SetDmRestricted("u1", false);  // 别泄漏进后面的用例
+  delivery_prefs_.SetDmRestricted("u1", false);  // Do not leak into later cases
 
-  // 举报：台账内消息（编辑台账登记过）→ OK。
+  // Report: an on-ledger message (registered in the edit ledger) -> OK.
   edits.RegisterMessage("m-1", "u1", "x");
   chirp::chat::ReportMessageRequest report;
   report.set_message_id("m-1");
@@ -2856,7 +2965,8 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
       *send(chirp::gateway::GET_UNREAD_COUNT_REQ, unread), chirp::gateway::GET_UNREAD_COUNT_RESP,
       chirp::common::OK);
 
-  // typing notify 族：无回帧（start 与 stop 都不打）。
+  // The typing-notify family: no reply frame (neither start nor stop
+  // responds).
   chirp::chat::TypingIndicator typing_on;
   typing_on.set_channel_id("c1");
   typing_on.set_channel_type(chirp::chat::PRIVATE);
@@ -2872,7 +2982,8 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
       *send(chirp::gateway::GET_TYPING_USERS_REQ, typing_q), chirp::gateway::GET_TYPING_USERS_RESP,
       chirp::common::OK);
 
-  // 表情：台账外频道跳过广播但仍回 OK；加→查→删一路 OK。
+  // Reactions: an off-ledger channel skips the broadcast but still returns
+  // OK; add -> query -> delete, all OK.
   chirp::chat::AddReactionRequest add;
   add.set_message_id("m-1");
   add.set_user_id("u1");
@@ -2893,7 +3004,8 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
       *send(chirp::gateway::REMOVE_REACTION_REQ, rem), chirp::gateway::REMOVE_REACTION_RESP,
       chirp::common::OK);
 
-  // 编辑：台账内消息 + 频道登记（编辑按频道取数与 moderator 判定）→ OK。
+  // Edit: an on-ledger message + channel registration (edits fetch by
+  // channel and decide moderator status) -> OK.
   edits.RegisterMessage("m-2", "u1", "old");
   edit_handlers.TrackMessage("m-2", chirp::chat::PRIVATE, "u1|u2");
   chirp::chat::EditMessageRequest edit;
@@ -2904,7 +3016,8 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
                                                             chirp::gateway::EDIT_MESSAGE_RESP,
                                                             chirp::common::OK);
 
-  // 踢人（u1 是组长，u2 在组）→ OK；再建一支组让 u1 离开 → OK。
+  // Kick (u1 is the leader, u2 is in the group) -> OK; create another group
+  // and have u1 leave it -> OK.
   chirp::chat::KickMemberRequest kick;
   kick.set_requester_id("u1");
   kick.set_group_id(gid);
@@ -2926,7 +3039,8 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
                                                            chirp::gateway::LEAVE_GROUP_RESP,
                                                            chirp::common::OK);
 
-  // 未装配/未认证的拒绝臂：prefs 空、认证空、report_handlers 空各走各的。
+  // Unwired / unauthenticated rejection arms: empty prefs, empty
+  // authentication, and empty report_handlers each take their own path.
   {
     chirp::gateway::Packet pkt;
     pkt.set_msg_id(chirp::gateway::SET_DM_RESTRICTION_REQ);
@@ -2939,7 +3053,8 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
     ExpectClientFeatureResp<chirp::chat::SetDmRestrictionResponse>(
         *s4, chirp::gateway::SET_DM_RESTRICTION_RESP, chirp::common::AUTH_FAILED);
 
-    // 认证身份为空（装配齐但未登录）→ 同款 AUTH_FAILED。
+    // Empty authenticated identity (fully wired but not logged in) -> the
+    // same AUTH_FAILED.
     auto s5 = std::make_shared<MockSession>();
     chirp::chat::enhanced::DispatchClientFeaturePacket(
         pkt, s5, "", &group_handlers, &typing_handlers, &reaction_handlers,
@@ -2947,7 +3062,8 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
     ExpectClientFeatureResp<chirp::chat::SetDmRestrictionResponse>(
         *s5, chirp::gateway::SET_DM_RESTRICTION_RESP, chirp::common::AUTH_FAILED);
 
-    // GET_DM_RESTRICTION：prefs 未装配同样拒绝（读侧无泄漏）。
+    // GET_DM_RESTRICTION: unwired prefs is rejected the same way (no read-side
+    // leak).
     chirp::gateway::Packet get_pkt;
     get_pkt.set_msg_id(chirp::gateway::GET_DM_RESTRICTION_REQ);
     get_pkt.set_sequence(3);
@@ -2958,7 +3074,7 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
     ExpectClientFeatureResp<chirp::chat::GetDmRestrictionResponse>(
         *s6, chirp::gateway::GET_DM_RESTRICTION_RESP, chirp::common::AUTH_FAILED);
 
-    // report_handlers 未装配：举报按未装配拒绝。
+    // report_handlers unwired: reports are rejected as unwired.
     chirp::gateway::Packet report_pkt;
     report_pkt.set_msg_id(chirp::gateway::REPORT_MESSAGE_REQ);
     report_pkt.set_sequence(3);
@@ -2970,7 +3086,7 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
     ExpectClientFeatureResp<chirp::chat::ReportMessageResponse>(
         *s7, chirp::gateway::REPORT_MESSAGE_RESP, chirp::common::AUTH_FAILED);
 
-    // typing notify 垃圾 body：无回帧，仅告警后吞帧。
+    // Typing-notify garbage body: no reply frame, swallowed after a warning.
     chirp::gateway::Packet typing_pkt;
     typing_pkt.set_msg_id(chirp::gateway::TYPING_INDICATOR_NOTIFY);
     typing_pkt.set_sequence(3);
@@ -2982,7 +3098,7 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
     EXPECT_TRUE(FramesOf(*s8).empty());
   }
 
-  // 未知 opcode：不进任何 case → 返回 false 且零帧。
+  // Unknown opcode: enters no case -> returns false with zero frames.
   {
     chirp::gateway::Packet pkt;
     pkt.set_msg_id(chirp::gateway::GET_HISTORY_REQ);
@@ -2994,8 +3110,10 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
     EXPECT_TRUE(FramesOf(*s5).empty());
   }
 
-  // 18 个带解析臂的 opcode 各打一发垃圾 body：全部 INVALID_PARAM，不悬着
-  // （GET_DM_RESTRICTION 请求体为空、无解析臂，垃圾帧照常回当前态，不在列）。
+  // Each of the 18 opcodes with a parse arm is fed one garbage body: all
+  // INVALID_PARAM, none hanging (GET_DM_RESTRICTION has an empty request body
+  // and no parse arm; a garbage frame still returns the current state, so it
+  // is not in the list).
   const std::pair<chirp::gateway::MsgID, chirp::gateway::MsgID> pairs[] = {
       {chirp::gateway::CREATE_GROUP_REQ, chirp::gateway::CREATE_GROUP_RESP},
       {chirp::gateway::JOIN_GROUP_REQ, chirp::gateway::JOIN_GROUP_RESP},
@@ -3027,16 +3145,18 @@ TEST_F(EnhancedSessionTest, ClientFeatureDispatchRoutesEveryOpcode) {
         &receipt_handlers, &edit_handlers, &report_handlers, &delivery_prefs_)) << req_id;
     const auto frames = FramesOf(*sg, resp_id);
     ASSERT_EQ(frames.size(), 1u) << req_id;
-    // 垃圾帧只断「有回帧」，回码统一 INVALID_PARAM —— 各 *_RESP 都带 code。
+    // Garbage frames only assert "a frame came back", with the code uniformly
+    // INVALID_PARAM -- every *_RESP carries code.
     chirp::chat::GetGroupInfoResponse probe;
     ASSERT_TRUE(probe.ParseFromString(frames[0].body())) << req_id;
     EXPECT_EQ(probe.code(), chirp::common::INVALID_PARAM) << req_id;
   }
 }
 
-// 发送路径的表情登记：带台账的 reactions 让私聊发送把 message_id 记进频道
-// 台账（ADD/REMOVE_REACTION 反查频道依赖它）；scaffold 固定传 nullptr，这里
-// 直驱 InvokeSendMessage 补上这条腿。
+// Reaction registration on the send path: a ledger-backed reactions lets the
+// private send record the message_id into the channel ledger (ADD/
+// REMOVE_REACTION's channel lookups depend on it); the scaffold always passes
+// nullptr, so this leg is added by driving InvokeSendMessage directly.
 TEST_F(EnhancedSessionTest, SendPathTracksMessageForReactions) {
   chirp::chat::ReactionManager reactions;
   chirp::chat::ReactionHandlers reaction_handlers(
@@ -3063,8 +3183,10 @@ TEST_F(EnhancedSessionTest, SendPathTracksMessageForReactions) {
   ASSERT_TRUE(resp.ParseFromString(resps[0].body()));
   ASSERT_EQ(resp.code(), chirp::common::OK);
 
-  // 发送已登记 message_id → 频道台账：加表情成功且计数为 1（登记语义由
-  // TrackMessage 调用行锁定，广播面的细节在 chat_message_handlers_test）。
+  // Sending an already-registered message_id -> channel ledger: adding a
+  // reaction succeeds with count 1 (the registration semantics are locked by
+  // the TrackMessage call line; broadcast-side details live in
+  // chat_message_handlers_test).
   chirp::chat::AddReactionRequest add;
   add.set_message_id(resp.message_id());
   add.set_user_id("alice");
@@ -3074,25 +3196,29 @@ TEST_F(EnhancedSessionTest, SendPathTracksMessageForReactions) {
   EXPECT_EQ(add_resp.reaction().count(), 1);
 }
 
-// 撤回通知的离线半边：接收方从未登录（无会话）→ notify 返回 false，撤回
-// 照常成立，不留任何通知帧。
+// The offline half of the recall notify: the receiver never logged in (no
+// session) -> notify returns false; the recall still stands and no notify
+// frame is left behind.
 TEST_F(EnhancedSessionTest, RecallOfflineReceiverStaysSilent) {
   auto alice = std::make_shared<MockSession>();
   Login(alice, "alice", "a1", 1, "web", /*level=*/7);
-  // registry 绑定回读（主循环每帧取认证身份走的就是这一条）。
+  // Registry-bound read-back (the main loop takes the authenticated identity
+  // per frame through exactly this path).
   EXPECT_EQ(state_->GetUserId(alice), "alice");
-  // 登录声明的等级同样经 registry 回读（world 频道门禁的取数路径）。
+  // The level declared at login is likewise read back through the registry
+  // (the fetch path of the world-channel gate).
   EXPECT_EQ(state_->GetLevel(alice), 7);
   auto bob = std::make_shared<MockSession>();
   Login(bob, "bob", "b1", 1);
-  EXPECT_EQ(state_->GetLevel(bob), 0);  // 未声明 → 0
+  EXPECT_EQ(state_->GetLevel(bob), 0);  // Undeclared -> 0
   std::string mid;
   ASSERT_EQ(SendPrivate(alice, "alice", "ghost", "to nobody", &mid), chirp::common::OK);
   EXPECT_EQ(Recall(alice, mid, "alice").code(), chirp::common::OK);
 }
 
-// 群频道撤回走群台账：建组（alice+bob），成员解析循环进台账逐人 notify
-// （bob 未登录 → false），撤回照常成立。
+// Group-channel recall walks the group ledger: create a group (alice+bob);
+// the member-resolution loop notifies each ledger member (bob is not logged
+// in -> false); the recall still stands.
 TEST_F(EnhancedSessionTest, RecallGuildMembersViaGroupLedger) {
   chirp::chat::GroupManager groups;
   const std::string gid = groups.CreateGroup("alice", "devs", "", "", 0, {"alice", "bob"});
@@ -3103,8 +3229,9 @@ TEST_F(EnhancedSessionTest, RecallGuildMembersViaGroupLedger) {
 
   auto alice = std::make_shared<MockSession>();
   Login(alice, "alice", "a1", 1);
-  // 走生产的群发扇出（组台账成员名单）：alice 在线直达 CHAT_MESSAGE_NOTIFY，
-  // bob 未登录 → 进离线队列补投。
+  // Production group-send fan-out (the group ledger's member list): alice is
+  // online and gets CHAT_MESSAGE_NOTIFY directly; bob is not logged in ->
+  // offline queue for replay.
   chirp::chat::UserNotifier notify =
       [this](const std::string& user_id, chirp::gateway::MsgID msg_id,
              const google::protobuf::Message& body) -> bool {
@@ -3132,7 +3259,8 @@ TEST_F(EnhancedSessionTest, RecallGuildMembersViaGroupLedger) {
                     rt.handlers.get(), /*directory=*/nullptr, /*hub=*/nullptr,
                     &group_handlers, /*reactions=*/nullptr, &friend_graph_, /*seq=*/1);
   ASSERT_EQ(FramesOf(*alice, chirp::gateway::SEND_MESSAGE_RESP).empty(), false);
-  // bob 的离线队列拿到补投副本（扇出确实按台账走了离线腿）。
+  // Bob's offline queue holds the replay copy (fan-out really did take the
+  // offline leg by the ledger).
   EXPECT_EQ(store_->GetOfflineMessages("bob", chirp::chat::kDefaultOfflineSlot).size(), 1u);
   const auto guild_frames = FramesOf(*alice, chirp::gateway::SEND_MESSAGE_RESP);
   chirp::chat::SendMessageResponse guild_resp;

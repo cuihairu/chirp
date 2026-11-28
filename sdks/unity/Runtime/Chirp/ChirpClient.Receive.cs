@@ -130,8 +130,8 @@ namespace Chirp.Sdk
             }
             if (msgId == MsgID.ChatMessageNotify && HasChatReceivePipeline())
             {
-                // C++ 对齐:拦截/存档/监听管线接管。parse 失败落回原始分发,
-                // 行为与零钩子注册完全一致。
+                // C++ alignment: the interceptor/archive/listener pipeline takes over. On parse failure, fall back to raw dispatch;
+                // the behavior is exactly identical to registering zero hooks.
                 if (RunChatReceivePipeline(msgId, body)) return;
             }
             DispatchRawNotify(msgId, body);
@@ -166,11 +166,11 @@ namespace Chirp.Sdk
             }
         }
 
-        /// <summary>接收管线(对齐 C++ HandleChatNotify):OnBeforeReceive
-        /// (false = 全丢:不存档、不触发、不分发)→ 存档 → OnAfterReceive →
-        /// listeners.OnMessageReceived → 原始 body 分发给 OnNotify 订阅者
-        /// (拦截器改写只影响解析后的消息,原始帧不变——manager 的
-        /// OnChatMessage 收到的仍是线上原文)。返回 false = parse 失败。</summary>
+        /// <summary>Receive pipeline (aligned with C++ HandleChatNotify): OnBeforeReceive
+        /// (false = drop everything: no archiving, no hooks fired, no dispatch) → archive → OnAfterReceive →
+        /// listeners.OnMessageReceived → the raw body is dispatched to OnNotify subscribers
+        /// (an interceptor rewrite only affects the parsed message; the raw frame is unchanged—the manager's
+        /// OnChatMessage still receives the original wire text). Returns false = parse failure.</summary>
         private bool RunChatReceivePipeline(MsgID msgId, byte[] body)
         {
             Chirp.Chat.ChatMessage message;

@@ -200,7 +200,7 @@ describe('ConversationList', () => {
               channelId: 'guild-ttl',
               peerId: 'guild-ttl',
               title: 'Raid',
-              // 到点还有约半小时：secondary 行带「剩 N 分」前缀。
+              // About half an hour until expiry: the secondary line carries a "N min left" prefix.
               expiresAt: Date.now() + 30 * 60_000,
               unreadLocal: 0,
             },

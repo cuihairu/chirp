@@ -2,7 +2,7 @@ import ChirpProtos
 import XCTest
 @testable import ChirpAppCore
 
-/// 导航键反解与频道类型映射(P4e;键形态与 web models.ts 逐字同构)。
+/// Navigation-key decoding and channel-type mapping (P4e; the key shape is literally isomorphic with web models.ts).
 final class SessionChannelTests: XCTestCase {
     func testDmKeyRoundTripsFromBothSides() {
         let channel = SessionChannel.dm(selfId: "alice", peerId: "bob")
@@ -11,7 +11,7 @@ final class SessionChannelTests: XCTestCase {
         XCTAssertEqual(channel.peerId, "bob")
         XCTAssertEqual(channel.channelType, .private)
 
-        // 两侧反解都得到对端=另一侧。
+        // Decoding from both sides yields peer = the other side.
         XCTAssertEqual(SessionChannel(key: "p:alice|bob", selfId: "alice")?.peerId, "bob")
         XCTAssertEqual(SessionChannel(key: "p:alice|bob", selfId: "bob")?.peerId, "alice")
         XCTAssertEqual(SessionChannel(key: "p:alice|bob", selfId: "carol")?.peerId, "alice",

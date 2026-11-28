@@ -1,19 +1,26 @@
-// 词库下发同步——C++ core 面的 词库下发协议(docs/design-notes/word_filter.md
-// 「词库下发协议」,MsgID 2245-2247)。与 TS 面 word_filter_sync.ts 同一契约:
-// 包一个可热替换的 WordFilterInterceptor,FETCH_RESP / UPDATE_NOTIFY 载荷
-// 原地重建它,发送侧预检跟随服务端词库走,而不是手工部署的词库文件。
+// Lexicon delivery sync -- the C++ core side of the lexicon delivery protocol
+// (docs/design-notes/word_filter.md, "Lexicon Delivery Protocol", MsgID
+// 2245-2247). Same contract as the TS-side word_filter_sync.ts: wraps a
+// hot-swappable WordFilterInterceptor, rebuilding it in place from FETCH_RESP
+// / UPDATE_NOTIFY payloads, so send-side pre-checks follow the server lexicon
+// instead of a manually deployed lexicon file.
 //
-//   * 版本门:version <= 已应用版本的词库是重复投递或乱序到达,忽略;
-//   * enabled=false(服务端不过滤)或策略 RECORD(只做服务端审计)时清空
-//     本地词库、放行透传——客户端面永不比服务端更严;
-//   * Fetch 失败静默返回 false(超时/断线/非 OK 都算),按提案失败同步不得
-//     冒泡到 UI,兜底词库继续生效,下次连接再拉;
-//   * LoadLocal 保留旧 WordFilterLoader 的本地兜底面,version 不动(0),
-//     第一份服务端词库(version >= 1)到达即取代它。
+//   * Version gate: a lexicon with version <= the applied version is a
+//     duplicate or out-of-order delivery; ignore it;
+//   * When enabled=false (server does not filter) or policy RECORD
+//     (server-side audit only), clear the local lexicon and pass through --
+//     the client side is never stricter than the server;
+//   * Fetch failures silently return false (timeout/disconnect/non-OK all
+//     count); per the proposal, failed sync must not bubble up to the UI, the
+//     backstop lexicon stays in effect, and the next connection retries;
+//   * LoadLocal preserves the old WordFilterLoader local backstop surface,
+//     leaving version untouched (0); the first server lexicon (version >= 1)
+//     replaces it on arrival.
 //
-// 线程模型:Request/OnNotify 回调全部在 SDK io 线程触发,LoadLocal 可能来自
-// 调用线程,inner/version 用互斥量保护。Fetch 阻塞等待回调(复用 Request 的
-// 单请求超时),不要在 SDK 回调线程里调 Fetch。
+// Threading model: Request/OnNotify callbacks all fire on the SDK io thread;
+// LoadLocal may come from a caller thread, so inner/version are guarded by a
+// mutex. Fetch blocks waiting for the callback (reusing Request's single
+// request timeout); do not call Fetch on the SDK callback thread.
 #pragma once
 
 #include <cstdint>
@@ -42,20 +49,21 @@ class WordFilterSync : public MessageInterceptor {
   WordFilterSync(const WordFilterSync&) = delete;
   WordFilterSync& operator=(const WordFilterSync&) = delete;
 
-  // 当前生效词库版本;0 = 尚未收到服务端词库。
+  // Currently active lexicon version; 0 = no server lexicon received yet.
   int64_t version() const {
     std::lock_guard<std::mutex> lock(mu_);
     return version_;
   }
 
-  // 预检当前装载的词数(服务端词库或本地兜底)。
+  // Number of terms currently loaded by the pre-check (server lexicon or
+  // local backstop).
   size_t word_count() const {
     std::lock_guard<std::mutex> lock(mu_);
     return inner_ ? inner_->word_count() : 0;
   }
 
-  // 订阅 UPDATE_NOTIFY。登录后调用一次——notify 与 fetch 都骑在已认证
-  // 的会话上。重复 Start 幂等。
+  // Subscribe to UPDATE_NOTIFY. Call once after login -- both notify and
+  // fetch ride on the authenticated session. Repeated Start is idempotent.
   void Start() {
     std::lock_guard<std::mutex> lock(mu_);
     if (notify_handle_ != 0) {
@@ -65,14 +73,15 @@ class WordFilterSync : public MessageInterceptor {
         chirp::gateway::WORD_FILTER_UPDATE_NOTIFY, [this](const std::string& body) {
           chirp::chat::WordFilterUpdateNotify notify;
           if (!notify.ParseFromString(body)) {
-            return;  // 畸形 notify:忽略,下次 fetch 重同步。
+            return;  // Malformed notify: ignore; the next fetch resyncs.
           }
           Apply(notify.lexicon());
         });
   }
 
   void Stop() {
-    // OffNotify 不持锁:句柄置空后交出去,避免与在途回调互等。
+    // OffNotify without holding the lock: hand the handle out after clearing
+    // it, avoiding a mutual wait with an in-flight callback.
     NotifyHandle handle = 0;
     {
       std::lock_guard<std::mutex> lock(mu_);
@@ -83,9 +92,11 @@ class WordFilterSync : public MessageInterceptor {
     }
   }
 
-  // 条件 GET:带本地已知版本拉全量词库(known_version == 服务端版本时
-  // 回帧词库文本为空,走版本门自然忽略)。永不抛错——ec / 非 OK 一律
-  // false;阻塞直至 Request 回调(单请求超时由 ChatConfig 兜底)。
+  // Conditional GET: fetches the full lexicon carrying the locally known
+  // version (when known_version == the server version, the response frame's
+  // lexicon text is empty and the version gate naturally ignores it). Never
+  // throws -- ec / non-OK always yields false; blocks until the Request
+  // callback (the single request timeout is backstopped by ChatConfig).
   bool Fetch() {
     chirp::chat::WordFilterFetchRequest req;
     req.set_known_version(version());
@@ -93,7 +104,8 @@ class WordFilterSync : public MessageInterceptor {
     if (!req.SerializeToString(&body)) {
       return false;
     }
-    // shared_ptr 持 promise:若调用方超时放弃,迟到的回调写共享状态,不悬垂。
+    // shared_ptr holds the promise: if the caller gives up on timeout, the
+    // late callback writes shared state and nothing dangles.
     auto done = std::make_shared<std::promise<bool>>();
     auto result = done->get_future();
     client_.Request(
@@ -111,8 +123,9 @@ class WordFilterSync : public MessageInterceptor {
     return result.get();
   }
 
-  // 本地兜底词库:按服务端文件格式给词行(旧 WordFilterLoader 面)。
-  // version 不动,首个服务端词库到达即取代。
+  // Local backstop lexicon: supply term lines in the server file format (the
+  // old WordFilterLoader surface). version stays untouched; the first server
+  // lexicon replaces it on arrival.
   void LoadLocal(const std::vector<std::string>& lines,
                  WordFilterPolicy policy = WordFilterPolicy::kReplace,
                  const std::string& replacement = "**") {
@@ -125,7 +138,7 @@ class WordFilterSync : public MessageInterceptor {
     inner_ = std::move(inner);
   }
 
-  // 无词库生效(服务端未启用/仅审计)时透传。
+  // Pass through when no lexicon is active (server not enabled / audit only).
   bool OnBeforeSend(chirp::chat::SendMessageRequest& msg) override {
     std::shared_ptr<WordFilterInterceptor> inner;
     {
@@ -136,9 +149,10 @@ class WordFilterSync : public MessageInterceptor {
   }
 
  private:
-  // 版本门重建:<= 已应用版本的词库是重复/乱序投递,忽略。
-  // Apply 只在 SDK io 线程跑(fetch 回调与 notify 回调),mu_ 防的是与
-  // 调用线程 LoadLocal/读取方的竞争。
+  // Version-gated rebuild: a lexicon with version <= the applied version is a
+  // duplicate/out-of-order delivery; ignore it.
+  // Apply runs only on the SDK io thread (fetch callback and notify callback);
+  // mu_ guards against races with the caller-thread LoadLocal and readers.
   void Apply(const chirp::chat::WordFilterLexicon& lexicon) {
     if (lexicon.version() <= version()) {
       return;
@@ -157,7 +171,7 @@ class WordFilterSync : public MessageInterceptor {
     }
     std::lock_guard<std::mutex> lock(mu_);
     version_ = lexicon.version();
-    inner_ = std::move(inner);  // enabled=false / RECORD → 置空透传
+    inner_ = std::move(inner);  // enabled=false / RECORD → clear and pass through
   }
 
   static std::vector<std::string> SplitLines(const std::string& text) {

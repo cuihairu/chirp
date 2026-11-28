@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** 与 chat_pipeline_test.dart 同构的管线测试（dart 端同组语义对拍）。 */
+/** Pipeline tests isomorphic with chat_pipeline_test.dart (semantic cross-check against the dart side's group). */
 class ChatPipelineTest {
     private val scheduler = ManualScheduler(startMs = 1_000)
     private val transports = ArrayList<FakeWsTransport>()
@@ -128,8 +128,10 @@ class ChatPipelineTest {
 
     @Test
     fun loginDeclaresGzipCapability() {
-        // 消息压缩消费面：登录一次性声明能力，服务端只对声明会话回 gzip 形态
-        // 历史；spec 侧挂了拆封钩子才敢声明。
+        // Message-compression consumption side: capability is declared once at
+        // login, and the server returns gzip-shaped history only for sessions
+        // that declared it; the spec dares to declare only because the
+        // unwrap hook is attached.
         val (pipeline, transport) = connectedPipeline()
         val future = pipeline.login("user-1")
         val sent = Gateway.Packet.parseFrom(transport.lastSentPayload())
@@ -641,10 +643,12 @@ class ChatPipelineTest {
         assertEquals(listOf("after restart"), seen)
     }
 
-    // ---- 收尾对拍补齐（2026-09-29，Flutter 移除批次）------------------------
-    // dart chat_pipeline_test 里语义已随移植落地、但两平台此前都没有专门
-    // 向量的四条：custom msgType 上线、状态翻转扇出、重连事件扇出、无
-    // store 降级。Flutter 应用删除后这组向量由原生包独占承载。
+    // ---- Close-out cross-check top-up (2026-09-29, Flutter removal batch) --
+    // Four cases whose semantics already landed with the port in dart's
+    // chat_pipeline_test but had no dedicated vector on either platform until
+    // now: custom msgType on the wire, state-flip fan-out, reconnect event
+    // fan-out, and no-store degradation. After the Flutter app was deleted,
+    // this group of vectors is carried solely by the native package.
 
     @Test
     fun customMsgTypeOnSendReachesTheWire() {
@@ -690,8 +694,9 @@ class ChatPipelineTest {
 
     @Test
     fun reconnectingAndReconnectedFanOutThroughThePipeline() {
-        // FakeRandom 的抖动取中点，退避延迟恰等于基数——梯子可精确断言
-        // （同 ChatConnectionTest 的同名驱动）。
+        // FakeRandom's jitter takes the midpoint, so the backoff delay equals
+        // the base exactly — the ladder can be asserted precisely (same driver
+        // as the like-named one in ChatConnectionTest).
         val connection = ChatConnection(
             url = "ws://test/chirp",
             transportFactory = { FakeWsTransport().also { transports.add(it) } },
@@ -727,7 +732,8 @@ class ChatPipelineTest {
     @Test
     fun worksWithoutAStoreSendReceiveAndQueriesDegrade() {
         val (pipeline, transport) = connectedPipeline()
-        // store 保持 null（默认）：发送/接收照常，查询面降级不崩。
+        // store stays null (the default): send/receive work as usual and the
+        // query surface degrades without crashing.
         val seen = ArrayList<String>()
         pipeline.addListener(object : ChatEventListener {
             override fun onMessageReceived(message: Chat.ChatMessage) {

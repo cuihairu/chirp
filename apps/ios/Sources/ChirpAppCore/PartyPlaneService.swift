@@ -2,17 +2,19 @@ import ChirpProtos
 import ChirpProtocol
 import Foundation
 
-/// 组队面服务(P4d,web PartyApi 的 Swift 对位):第三条 WS(party 面
-/// 7501),跨游戏组队。降级同 social/party 惯例——socket 不可用时聊天
-/// 照常、组队功能隐藏。同步是快照式的:服务端每次变更把全量 PartyInfo
-/// 发给每个成员(含操作者),镜像只 apply 不 diff。
+/// Party plane service (P4d, Swift counterpart of the web's PartyApi): a
+/// third WS (party surface 7501) for cross-game partying. Degradation
+/// follows the social/party convention — chat continues when the socket is
+/// unavailable and the party features hide. Sync is snapshot-style: on every
+/// change the server sends the full PartyInfo to each member (including the
+/// actor), and the mirror applies without diffing.
 public final class PartyPlaneService {
     public enum Event {
-        /// 登录+初始 GET_MY_PARTY 完成(面可用)。
+        /// Login + initial GET_MY_PARTY complete (plane usable).
         case loggedIn
         case rejected(Chirp_Common_ErrorCode)
         case failed(String)
-        /// 快照或邀请队列变化(数据在 service.party)。
+        /// Snapshot or invite queue changed (data in service.party).
         case changed
     }
 
@@ -52,8 +54,10 @@ public final class PartyPlaneService {
         }
     }
 
-    /// connect → 面登录(dev 用户名即 token)→ notify 先上 → 恢复在队
-    /// 状态(GET_MY_PARTY)。非 ok 断链静默降级,终态只回传 code。
+    /// connect → plane login (in dev the username is the token) → notifies
+    /// wire first → restore current party state (GET_MY_PARTY). On non-ok
+    /// the link is dropped and degrades silently, and the terminal state
+    /// only relays the code.
     public func login() -> Promise<Chirp_Common_ErrorCode> {
         conn.connect().flatMap { [weak self] in
             guard let self = self else {
@@ -75,7 +79,9 @@ public final class PartyPlaneService {
                 return Promise<Chirp_Common_ErrorCode>.completed(code)
             }
             self.conn.resetBackoff()
-            // 换号不得泄漏上一账号的镜像;notify 先于拉取,竞态不丢事件。
+            // An account switch must not leak the previous account's
+            // mirror; notifies wire before the pull so the race loses no
+            // events.
             self.party.clear()
             self.party.resetInvites()
             self.wireNotifies()
@@ -86,7 +92,7 @@ public final class PartyPlaneService {
         }
     }
 
-    /// 断开并退订;幂等。
+    /// Disconnect and unsubscribe; idempotent.
     public func shutdown() {
         let tokens: [() -> Void] = {
             lock.lock()
@@ -101,9 +107,9 @@ public final class PartyPlaneService {
         party.resetInvites()
     }
 
-    // ---- 请求面(web party_api.ts 同款字段) -----------------------------------
+    // ---- Request surface (same fields as web party_api.ts) --------------------
 
-    /// 重拉当前在队状态(重连/登录竞态恢复)。
+    /// Re-pull the current party state (reconnect / login race recovery).
     @discardableResult
     public func fetchMyParty() -> Promise<Chirp_Common_ErrorCode> {
         let request = Chirp_Party_GetMyPartyRequest.with { $0.userID = userId }
@@ -196,7 +202,8 @@ public final class PartyPlaneService {
             }
     }
 
-    /// 退队;返回值=服务端是否顺带解散(最后一人离开)。
+    /// Leave the party; the return value = whether the server disbanded it
+    /// as a side effect (the last member left).
     public func leaveParty() -> Promise<Bool> {
         guard let partyId = party.party()?.partyId, !partyId.isEmpty else {
             return Promise<Bool>.completed(false)
@@ -215,7 +222,8 @@ public final class PartyPlaneService {
             }
     }
 
-    /// 仅队长;kicked 成员从 PARTY_KICKED_NOTIFY 得知。
+    /// Leader only; the kicked member learns of it from
+    /// PARTY_KICKED_NOTIFY.
     @discardableResult
     public func kickMember(targetUserId: String) -> Promise<Chirp_Common_ErrorCode> {
         guard let partyId = party.party()?.partyId, !partyId.isEmpty else {
@@ -229,7 +237,8 @@ public final class PartyPlaneService {
         return conn.request(spec: MsgSpecs.kickPartyMember, body: request).map { $0.code }
     }
 
-    /// 仅队长;解散,成员从 PARTY_DISBANDED_NOTIFY 得知。
+    /// Leader only; dissolve, members learn of it from
+    /// PARTY_DISBANDED_NOTIFY.
     @discardableResult
     public func disbandParty() -> Promise<Chirp_Common_ErrorCode> {
         guard let partyId = party.party()?.partyId, !partyId.isEmpty else {
@@ -242,7 +251,7 @@ public final class PartyPlaneService {
         return conn.request(spec: MsgSpecs.disbandParty, body: request).map { $0.code }
     }
 
-    /// 仅队长;队长移交。
+    /// Leader only; hand over the leadership.
     @discardableResult
     public func transferLeader(targetUserId: String) -> Promise<Chirp_Common_ErrorCode> {
         guard let partyId = party.party()?.partyId, !partyId.isEmpty else {
@@ -269,7 +278,7 @@ public final class PartyPlaneService {
         return conn.request(spec: MsgSpecs.setPartyReady, body: request).map { $0.code }
     }
 
-    // ---- 内部 -----------------------------------------------------------------
+    // ---- Internals ----------------------------------------------------------------
 
     private func wireNotifies() {
         let tokens = [
@@ -293,7 +302,9 @@ public final class PartyPlaneService {
                 self.party.apply(Self.snapshot(of: notify.party))
                 self.emit(.changed)
             },
-            // 被踢者已非成员、收不到快照;解码只做格式门(注释同 web)。
+            // The kicked user is no longer a member and receives no
+            // snapshot; decoding only serves as a format gate (comment
+            // matches the web).
             conn.onNotify(msgId: .partyKickedNotify) { [weak self] body in
                 guard let self = self,
                     (try? Chirp_Party_PartyKickedNotify(serializedBytes: Data(body))) != nil

@@ -35,7 +35,7 @@ void SendPacket(const std::shared_ptr<network::Session>& session,
 }
 
 // Dispatch body of the on_frame callback wired into both listeners below.
-// Caller authentication gate (audit 表一 P0 half): with a non-empty caller
+// Caller authentication gate (audit table 1 P0 half): with a non-empty caller
 // secret every connection must complete the SERVER_AUTH_REQ handshake before
 // any 6xxx packet is served. A rejected handshake is answered AUTH_FAILED and
 // closes the connection, mirroring chat's HandleServerAuth contract; a
@@ -84,7 +84,8 @@ void HandleNotificationPacket(app_notification::NotificationHandlers& handlers,
 }  // namespace
 
 int main(int argc, char* argv[]) {
-  // 崩溃采集:main 首条语句,早于一切 flag/日志初始化(见 CRASH_COLLECTION.md)。
+  // Crash collection: the first statement in main, before any flag/log
+  // initialization (see CRASH_COLLECTION.md).
   chirp::common::crash::Initialize(argc, argv);
   auto& logger = common::Logger::Instance();
   logger.SetLevel(common::Logger::Level::kInfo);
@@ -241,7 +242,7 @@ int main(int argc, char* argv[]) {
 
   asio::io_context io;
 
-  // Connections that completed the SERVER_AUTH_REQ handshake (audit 表一 P0
+  // Connections that completed the SERVER_AUTH_REQ handshake (audit table 1 P0
   // half). Both listeners share the set; a disconnect erases its entry so the
   // memory stays bounded and a recycled pointer can never authenticate.
   std::unordered_set<const network::Session*> trusted_conns;

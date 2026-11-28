@@ -1,7 +1,9 @@
-// crash_handler 单测:目录/URL/handler 查找序、遗留 dump 扫描、降级路径。
-// 覆盖率构建下 crashpad 关闭(CHIRP_HAVE_CRASHPAD 未定义),Initialize 走
-// no-op 桩——该分支可安全断言;crashpad-ON 构建下 Initialize 会真拉起
-// handler 进程,对应用例编译为空(真拉起路径的 E2E 归 tools/crash_probe)。
+// crash_handler unit tests: directory/URL/handler lookup order, leftover dump
+// scan, degraded paths. In coverage builds crashpad is off (CHIRP_HAVE_CRASHPAD
+// undefined) and Initialize takes the no-op stub — that branch can be asserted
+// safely; in crashpad-ON builds Initialize actually spawns the handler process,
+// so the matching cases compile to nothing (the real-spawn path's E2E lives in
+// tools/crash_probe).
 
 #include "common/crash_handler.h"
 
@@ -17,7 +19,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// getenv/setenv 无进程级并发,单测顺序执行;每个用例显式清场再摆场。
+// getenv/setenv have no process-level concurrency and unit tests run in order; each case explicitly clears the stage before setting it up.
 class ScopedEnv {
  public:
   ScopedEnv(const char* name, const std::string& value) : name_(name) {
@@ -37,7 +39,7 @@ class UnsetEnv {
   std::string name_;
 };
 
-// argv 构造器:字符串列表 → char*(持有存储,测试期存活)。
+// argv builder: string list → char* (holds storage that lives for the test).
 struct Argv {
   std::vector<std::string> args;
   std::vector<char*> ptrs;
@@ -72,13 +74,13 @@ TEST(CrashHandlerTest, ResolveOptionsDefaults) {
   const auto opts = chirp::common::crash::ResolveOptions(1, argv.get(), "/nonexistent/exe/dir");
   EXPECT_EQ(opts.crash_dir, "crash_dumps");
   EXPECT_EQ(opts.upload_url, "");
-  // exe 目录及上溯都没有 handler:空串(禁用采集),不抛错。
+  // No handler in the exe directory or any ancestor: empty string (collection disabled), no throw.
   EXPECT_EQ(opts.handler_path, "");
 }
 
 TEST(CrashHandlerTest, ResolveCrashDirPrecedence) {
   UnsetEnv u("CHIRP_CRASH_UPLOAD_URL"), h("CHIRP_CRASH_HANDLER");
-  // flag > env > 缺省。
+  // flag > env > default.
   {
     ScopedEnv env("CHIRP_CRASH_DIR", "/from/env");
     Argv argv = MakeArgv({"prog"});
@@ -121,13 +123,13 @@ TEST(CrashHandlerTest, ResolveHandlerEnvOverride) {
   const fs::path base = fs::path(::testing::TempDir()) / "crash_handler_test";
   fs::remove_all(base);
 
-  // env 指向真实文件:直接采用。
+  // env points at a real file: used directly.
   const fs::path handler = WriteFile(base / "custom_handler");
   {
     ScopedEnv env("CHIRP_CRASH_HANDLER", handler.string());
     EXPECT_EQ(chirp::common::crash::ResolveOptions(1, argv.get(), "").handler_path, handler.string());
   }
-  // env 指向不存在文件:落回 exe 目录查找序。
+  // env points at a nonexistent file: falls back to the exe-directory lookup order.
   {
     ScopedEnv env("CHIRP_CRASH_HANDLER", (base / "missing").string());
     EXPECT_EQ(chirp::common::crash::ResolveOptions(1, argv.get(), "/nonexistent/exe/dir").handler_path, "");
@@ -140,24 +142,24 @@ TEST(CrashHandlerTest, ResolveHandlerWalkUp) {
   const fs::path base = fs::path(::testing::TempDir()) / "crash_handler_walkup";
   fs::remove_all(base);
 
-  // exe 同目录命中。
+  // A hit in the same directory as the exe.
   WriteFile(base / "bin" / "crashpad_handler");
   EXPECT_EQ(chirp::common::crash::ResolveOptions(1, argv.get(), (base / "bin").string()).handler_path,
             (base / "bin" / "crashpad_handler").string());
 
-  // 上溯命中(build/services/<组>/<服务>/ → build/ 为 3 级,在 4 级上限内)。
+  // A hit while walking up (build/services/<group>/<service>/ → build/ is 3 levels, within the 4-level cap).
   fs::remove_all(base);
   WriteFile(base / "crashpad_handler");
   EXPECT_EQ(chirp::common::crash::ResolveOptions(1, argv.get(), (base / "s1" / "s2" / "s3").string()).handler_path,
             (base / "crashpad_handler").string());
 
-  // 5 层深:同目录+4 级上溯都越不过,不命中。
+  // 5 levels deep: same directory + 4 levels up cannot reach the root, so no hit.
   fs::remove_all(base);
   WriteFile(base / "crashpad_handler");
   EXPECT_EQ(chirp::common::crash::ResolveOptions(1, argv.get(), (base / "a" / "b" / "c" / "d" / "e").string()).handler_path,
             "");
 
-  // 空 exe 目录:不做任何查找。
+  // Empty exe directory: no lookup at all.
   fs::remove_all(base);
   EXPECT_EQ(chirp::common::crash::ResolveOptions(1, argv.get(), "").handler_path, "");
 }
@@ -165,7 +167,7 @@ TEST(CrashHandlerTest, ResolveHandlerWalkUp) {
 TEST(CrashHandlerTest, PeekFlagSkipsNullArgvSlots) {
   UnsetEnv d("CHIRP_CRASH_DIR"), u("CHIRP_CRASH_UPLOAD_URL"), h("CHIRP_CRASH_HANDLER");
   Argv argv = MakeArgv({"prog", "unused"});
-  argv.ptrs[1] = nullptr;  // 循环体内 null 槽:跳过不崩,查找序不受影响
+  argv.ptrs[1] = nullptr;  // a null slot inside the loop body: skipped without crashing, lookup order unaffected
   const auto opts = chirp::common::crash::ResolveOptions(2, argv.get(), "");
   EXPECT_EQ(opts.crash_dir, "crash_dumps");
 }
@@ -178,16 +180,18 @@ TEST(CrashHandlerTest, PendingReportsScansNewAndPendingOnly) {
   WriteFile(base / "new" / "b.dmp");
   WriteFile(base / "new" / "a.dmp");
   WriteFile(base / "new" / "ignored.txt");
-  fs::create_directories(base / "new" / "subdir");  // 目录条目跳过
+  fs::create_directories(base / "new" / "subdir");  // directory entries are skipped
   WriteFile(base / "pending" / "c.dmp");
-  WriteFile(base / "completed" / "d.dmp");  // 已上传区不扫
+  WriteFile(base / "completed" / "d.dmp");  // the already-uploaded area is not scanned
   const auto reports = chirp::common::crash::PendingReports(base.string());
   EXPECT_EQ(reports, (std::vector<std::string>{"new/a.dmp", "new/b.dmp", "pending/c.dmp"}));
 }
 
 #ifndef CHIRP_HAVE_CRASHPAD
-// no-op 桩分支:建目录成功、返回 false、遗留 dump 不影响返回值。
-// (crashpad-ON 构建下 Initialize 会真拉起 handler 进程,不在此断言。)
+// No-op stub branch: directory creation succeeds, false is returned, and
+// leftover dumps do not change the return value.
+// (In crashpad-ON builds Initialize actually spawns the handler process, so
+// that is not asserted here.)
 TEST(CrashHandlerTest, InitializeNoopStubCreatesDirAndDegrades) {
   UnsetEnv d("CHIRP_CRASH_DIR"), u("CHIRP_CRASH_UPLOAD_URL"), h("CHIRP_CRASH_HANDLER");
   const fs::path base = fs::path(::testing::TempDir()) / "crash_init_test";
@@ -197,7 +201,7 @@ TEST(CrashHandlerTest, InitializeNoopStubCreatesDirAndDegrades) {
   EXPECT_FALSE(chirp::common::crash::Initialize(2, argv.get()));
   EXPECT_TRUE(fs::is_directory(base));
 
-  // 复跑:遗留 dump 在场,Warn 行照打,仍正常降级。
+  // Re-run: leftover dumps present, the Warn line is still logged, degradation still normal.
   WriteFile(base / "new" / "leftover.dmp");
   EXPECT_FALSE(chirp::common::crash::Initialize(2, argv.get()));
   EXPECT_EQ(chirp::common::crash::PendingReports(base.string()),
@@ -206,7 +210,7 @@ TEST(CrashHandlerTest, InitializeNoopStubCreatesDirAndDegrades) {
 
 TEST(CrashHandlerTest, InitializeBadCrashDirDegrades) {
   UnsetEnv u("CHIRP_CRASH_UPLOAD_URL"), h("CHIRP_CRASH_HANDLER");
-  // 目录路径被普通文件占位:create_directories 失败 → Warn + false。
+  // The directory path is occupied by a regular file: create_directories fails → Warn + false.
   const fs::path blocker = WriteFile(fs::path(::testing::TempDir()) / "crash_init_blocker");
   Argv argv = MakeArgv({"prog", "--crash_dir=" + blocker.string()});
   EXPECT_FALSE(chirp::common::crash::Initialize(2, argv.get()));

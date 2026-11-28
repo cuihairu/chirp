@@ -29,7 +29,7 @@ import OnlineDevicesDialog, { OnlineDevicesButton } from './OnlineDevicesDialog'
 import SearchDialog from './SearchDialog';
 import { zh } from '../i18n/zh';
 
-/** 建群对话框的有效期档位：秒数 → 文案。0 = 永久群。 */
+/** Validity tiers for the create-group dialog: seconds → label. 0 = permanent group. */
 export const GROUP_TTL_OPTIONS: Array<[number, string]> = [
   [0, '永久'],
   [3600, '1 小时'],
@@ -37,8 +37,9 @@ export const GROUP_TTL_OPTIONS: Array<[number, string]> = [
   [604800, '7 天'],
 ];
 
-/** 临时频道剩余时长（15s 时钟粒度：分钟/小时/天三档）。到点返回 null——
- *  名册刷新后该群从列表消失，不留"已过期"残影。 */
+/** Remaining time for a temporary channel (15s clock granularity: minutes/hours/days, three tiers).
+ *  Returns null on expiry — after a roster refresh the group disappears from the
+ *  list, leaving no "expired" ghost. */
 export const groupExpiryLabel = (expiresAt: number, now: number): string | null => {
   const minutes = Math.ceil((expiresAt - now) / 60_000);
   if (minutes <= 0) return null;
@@ -61,8 +62,9 @@ export default function ConversationList({
   const selfId = useStoreValue(auth).userId ?? '';
   const { conversations: list } = useStoreValue(conversations);
   const presenceState = useStoreValue(presence);
-  // 在线新鲜度按墙上时钟判 TTL 过期;时钟走状态(渲染期禁 Date.now()),
-  // 15s 一跳,过期徽标下次跳变即灭。
+  // Online freshness judges TTL expiry by wall clock; the clock goes through
+  // state (Date.now() is forbidden during render), ticking every 15s so expired
+  // badges go dark on the next tick.
   const now = useNow(15_000);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [peerId, setPeerId] = useState('');

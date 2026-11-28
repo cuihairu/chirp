@@ -111,7 +111,7 @@ describe('GroupSettingsDialog mute', () => {
     return { code: 0, groups: [] };
   };
 
-  /** Same roster but user_b is NOT muted — the mute entry reads 禁言. */
+  /** Same roster but user_b is NOT muted — the mute entry reads as the plain "mute" action label. */
   const unmutedModeratorResponder = async (msgId: MsgID, req?: unknown): Promise<unknown> => {
     if (msgId === MsgID.GET_GROUP_MEMBERS_REQ) {
       return {
@@ -316,7 +316,7 @@ describe('GroupSettingsDialog alias', () => {
     };
     await renderDialog({ responder: plainResponder });
     await waitFor(() => expect(screen.getByText('苍老师')).toBeTruthy());
-    // Own row still carries the entry (permission = 本人); others' does not.
+    // Own row still carries the entry (permission = self); others' does not.
     expect(screen.getByTestId('alias-user_a')).toBeTruthy();
     expect(screen.queryByTestId('alias-user_b')).toBeNull();
   });

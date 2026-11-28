@@ -1,8 +1,9 @@
 // Unit tests for the shared authenticated-session registry
 // (libs/network/session_registry.{h,cc}), used by gateway, app_gateway and
 // chat for their login/kick/logout lifecycle. Sessions are keyed by the
-// (user, platform) pair (多端在线：同 platform 顶号、跨 platform 共存，同
-// device_id 重连幂等重绑落在同 platform 槽位上)；device_id 只作元数据记录。
+// (user, platform) pair (multi-device online: takeover within the same
+// platform, coexistence across platforms, and a same-device_id reconnect
+// rebinds idempotently onto its same platform slot); device_id is metadata only.
 // The device-presence helpers (libs/network/device_presence.{h,cc}) are
 // exercised here too - they read the same registry.
 
@@ -69,8 +70,8 @@ TEST(SessionRegistryTest, SessionToUserWithoutDeviceMapRebindsCleanly) {
 }
 
 TEST(SessionRegistryTest, DeclaredLevelRidesBindGetAndRemove) {
-  // LoginRequest.level (game_chat_features P1 拍板形态①) rides the registry
-  // like the other per-session metadata: bound at login, read by the
+  // LoginRequest.level (game_chat_features P1 settled shape ①) rides the
+  // registry like the other per-session metadata: bound at login, read by the
   // world-channel send gate, wiped together with the session.
   auto state = std::make_shared<SessionRegistry>();
   auto session = std::make_shared<FakeSession>();
@@ -87,9 +88,9 @@ TEST(SessionRegistryTest, DeclaredLevelRidesBindGetAndRemove) {
 }
 
 TEST(SessionRegistryTest, DeclaredGzipCapabilityRidesBindReadAndRemove) {
-  // LoginRequest.supports_gzip (game_chat_features P2 消息压缩) rides the
-  // registry like the level above: set at login bind, read by the history
-  // send paths, wiped together with the session.
+  // LoginRequest.supports_gzip (game_chat_features P2 message compression)
+  // rides the registry like the level above: set at login bind, read by the
+  // history send paths, wiped together with the session.
   auto state = std::make_shared<SessionRegistry>();
   auto session = std::make_shared<FakeSession>();
 
@@ -155,7 +156,8 @@ TEST(SessionRegistryTest, RebindingSameUserAndPlatformReturnsOldSessionForKick) 
   EXPECT_FALSE(BindAuthenticatedSession(state, "alice", "s1", "phone-a", old_session, "web"));
   auto kicked = BindAuthenticatedSession(state, "alice", "s2", "tablet-b", new_session, "web");
 
-  // 多端在线顶号：同 platform（哪怕换了 device_id）也顶掉旧会话。
+  // Multi-device takeover: the same platform (even with a different device_id)
+  // takes over the old session.
   ASSERT_TRUE(kicked);
   EXPECT_EQ(kicked.get(), old_session.get());
   EXPECT_EQ(GetAuthenticatedSession(state, new_session).session_id, "s2");
@@ -501,7 +503,8 @@ TEST(SessionRegistryTest, LoginKickReasonNamesPlatformWithLegacyFallback) {
   // A heap-sized platform exercises the append-realloc arm of the concat.
   EXPECT_EQ(LoginKickReason(std::string(20, 'p')),
             "logged in on another " + std::string(20, 'p'));
-  // 归一化的 "default" 不该出现在玩家可见文案里：空 platform 回退旧文案。
+  // The normalized "default" must not leak into player-visible text: an empty
+  // platform falls back to the legacy wording.
   EXPECT_EQ(LoginKickReason(""), "logged in on another device");
 }
 
@@ -553,8 +556,9 @@ TEST(SessionRegistryTest, BroadcastDevicePresenceFanOutSkipsExcludedSession) {
   BindAuthenticatedSession(state, "alice", "s2", "phone-a", phone, "ios");
   BindAuthenticatedSession(state, "bob", "s3", "pc-1", stranger, "pc");
 
-  // alice 的另一个端收到上线事件；bob 的端、以及刚上线的 ios 会话自己收不到
-  // （生产路径登录广播总是排除刚登录的 session 本身）。
+  // Alice's other device receives the online event; bob's device and the
+  // just-online ios session itself receive nothing (the production login
+  // broadcast always excludes the newly logged-in session itself).
   BroadcastDevicePresence(state, "alice", "ios", "phone-a", /*online=*/true, phone.get());
   ASSERT_EQ(web->sent.size(), 1u);
   chirp::gateway::Packet pkt = DecodeFramed(web->sent[0]);
@@ -568,10 +572,10 @@ TEST(SessionRegistryTest, BroadcastDevicePresenceFanOutSkipsExcludedSession) {
   EXPECT_TRUE(notify.devices(0).online());
   EXPECT_GT(notify.devices(0).ts(), 0);
 
-  EXPECT_EQ(phone->sent.size(), 0u);  // 被排除的会话自己不收
-  EXPECT_EQ(stranger->sent.size(), 0u);  // 其他用户不收
+  EXPECT_EQ(phone->sent.size(), 0u);  // the excluded session itself receives nothing
+  EXPECT_EQ(stranger->sent.size(), 0u);  // other users receive nothing
 
-  // 下线事件带 online=false。
+  // The offline event carries online=false.
   BroadcastDevicePresence(state, "alice", "ios", "phone-a", /*online=*/false, phone.get());
   ASSERT_EQ(web->sent.size(), 2u);
   chirp::gateway::Packet pkt2 = DecodeFramed(web->sent[1]);

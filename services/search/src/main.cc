@@ -1,8 +1,9 @@
-// chirp_search: 消息检索服务（message_search 批）。
+// chirp_search: message search service (message_search batch).
 //
-// MySQL messages 表 -> SQLite FTS5 索引（启动全量回填 + 100ms tail 泵），
-// 5007 上挂 gateway 的 per-client pipe：SERVER_AUTH_REQ 信任门 + LOGIN 重放
-// + SEARCH_MESSAGE_REQ 检索。拓扑与协议见 docs/design-notes/message_search.md。
+// MySQL messages table -> SQLite FTS5 index (startup full backfill + 100ms
+// tail pump), with a gateway per-client pipe on port 5007: SERVER_AUTH_REQ
+// trust gate + LOGIN replay + SEARCH_MESSAGE_REQ search. Topology and protocol
+// are in docs/design-notes/message_search.md.
 #include <asio.hpp>
 
 #include <csignal>
@@ -30,7 +31,8 @@ using chirp::common::Logger;
 }  // namespace
 
 int main(int argc, char** argv) {
-  // 崩溃采集:main 首条语句,早于一切 flag/日志初始化(见 CRASH_COLLECTION.md)。
+  // Crash collection: the first statement in main, before any flag/log
+  // initialization (see CRASH_COLLECTION.md).
   chirp::common::crash::Initialize(argc, argv);
   Logger::Instance().SetLevel(Logger::Level::kInfo);
 
@@ -43,8 +45,9 @@ int main(int argc, char** argv) {
   const uint16_t metrics_port =
       chirp::chat::runtime::ParseU16Arg(argc, argv, "--metrics_port", 0);
 
-  // MySQL 是权威事实源：没有它检索只剩一个可能滞后的索引（错误结果比没有
-  // 结果更糟），与 npc_dialog 无 hub 即退出同一姿态。
+  // MySQL is the authoritative source of facts: without it, search has only
+  // a potentially stale index (wrong results are worse than no results), so
+  // we take the same posture as npc_dialog exiting when there is no hub.
   const std::string mysql_host =
       chirp::chat::runtime::GetArg(argc, argv, "--mysql_host", "");
   if (mysql_host.empty()) {
@@ -63,8 +66,9 @@ int main(int argc, char** argv) {
       chirp::chat::runtime::GetArg(argc, argv, "--mysql_password", "");
 
   chirp::search::SearchServer::Options options;
-  // 生产：网关 per-client pipe 先过 SERVER_AUTH_REQ 信任门。两项都留空 =
-  // 脚手架形态（本地直连调试），与 chat 直连入口同一约定。
+  // In production the gateway per-client pipe first passes the
+  // SERVER_AUTH_REQ trust gate. Leaving both empty = scaffolding form (local
+  // direct-connect debugging), same convention as the chat direct entry.
   options.service_secret =
       chirp::chat::runtime::GetArg(argc, argv, "--gateway_service_secret", "");
   options.token_secret =
@@ -107,13 +111,14 @@ int main(int argc, char** argv) {
       host);
   tcp.Start();
 
-  // tail 泵：100ms 一次，把 id 游标之上的新消息推进索引。失败只记日志，
-  // 下一拍重试（MySQL 短暂抖动不该杀掉服务）。
+  // Tail pump: every 100ms, advance new messages above the id cursor into the
+  // index. Failures are only logged and retried on the next beat (brief MySQL
+  // flakiness should not kill the service).
   asio::steady_timer tail_timer(io);
   std::function<void(const std::error_code&)> pump_tail;
   pump_tail = [&](const std::error_code& ec) {
     if (ec) {
-      return;  // 取消/停机
+      return;  // canceled / shutting down
     }
     std::string pump_err;
     if (!sync->PumpTail(&pump_err)) {

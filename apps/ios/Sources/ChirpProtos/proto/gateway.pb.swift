@@ -51,9 +51,9 @@ public nonisolated enum Chirp_Gateway_MsgID: SwiftProtobuf.Enum, Swift.CaseItera
   case changePasswordReq // = 1018
   case changePasswordResp // = 1019
 
-  /// 多端在线（P0）：某端上线/下线/被顶时，服务端向该用户其余在线会话推的
-  /// 清单变更事件（body = auth.DevicesPresenceNotify，风格对齐 KICK_NOTIFY：
-  /// sequence 0、客户端只读、不要求 ACK）。
+  /// Multi-device presence (P0): when a device comes online, goes offline, or is taken over, the server pushes to the user's other online sessions
+  /// a device-list change event (body = auth.DevicesPresenceNotify, styled after KICK_NOTIFY:
+  /// sequence 0, read-only on the client, no ACK required).
   case devicesPresenceNotify // = 1020
 
   /// Chat service. Both gateways relay these verbatim through the per-client
@@ -89,8 +89,8 @@ public nonisolated enum Chirp_Gateway_MsgID: SwiftProtobuf.Enum, Swift.CaseItera
   case groupMemberKickedNotify // = 2120
   case groupUpdatedNotify // = 2121
 
-  /// 群昵称（message_search 批 2026-10-08）：成员设置自己在群内的显示别名
-  /// （本人或 MODERATOR+ 设他人）。body 见 chat.proto 的 SetMemberAlias* /
+  /// Group nickname (message_search batch 2026-10-08): a member sets their own display alias within a group
+  /// (self, or a MODERATOR+ setting others). See chat.proto for the body: SetMemberAlias* /
   /// GroupMemberAliasUpdatedNotify。
   case setMemberAliasReq // = 2122
   case setMemberAliasResp // = 2123
@@ -152,9 +152,9 @@ public nonisolated enum Chirp_Gateway_MsgID: SwiftProtobuf.Enum, Swift.CaseItera
   case getChannelMutesReq // = 2237
   case getChannelMutesResp // = 2238
 
-  /// 黑名单（game_chat_features P0）：拉黑后对方的世界/公会/队伍频道消息
-  /// 与私聊都不再投递。独立于社交面的 BLOCK_USER（3011，好友关系语义），
-  /// 这里只作用于消息投递。
+  /// Block list (game_chat_features P0): after blocking, the other party's world/guild/team channel messages
+  /// and DMs are no longer delivered. Independent of the social plane's BLOCK_USER (3011, friend-relation semantics);
+  /// this only affects message delivery.
   case blockMessageSenderReq // = 2239
   case blockMessageSenderResp // = 2240
   case unblockMessageSenderReq // = 2241
@@ -162,40 +162,40 @@ public nonisolated enum Chirp_Gateway_MsgID: SwiftProtobuf.Enum, Swift.CaseItera
   case getBlockedSendersReq // = 2243
   case getBlockedSendersResp // = 2244
 
-  /// 词库下发（敏感词过滤的 lexicon distribution 通道，2026-10 提案落地）：
-  /// 客户端登录后主动拉取（FETCH），服务端词库热更新时向全部已认证会话
-  /// 推送（UPDATE_NOTIFY）。body 见 chat.proto 的 WordFilter* 消息。下发
-  /// 的是服务端当前生效词库的规范化文本（每行一词、小写、去重排序），客户
-  /// 端发送侧预检据此镜像服务端裁决，不再依赖本地人工同步的词库文件。
+  /// Word-filter delivery (the lexicon distribution channel for sensitive-word filtering, landed from the 2026 proposal):
+  /// the client actively pulls after login (FETCH); when the server hot-updates the lexicon, it pushes to all authenticated sessions
+  /// (UPDATE_NOTIFY). See chat.proto's WordFilter* messages for the body. What is delivered
+  /// is the normalized text of the server's currently effective lexicon (one term per line, lowercase, deduplicated and sorted); the client
+  /// mirrors the server's verdict in send-side pre-checks and no longer relies on a locally maintained lexicon file.
   case wordFilterFetchReq // = 2245
   case wordFilterFetchResp // = 2246
   case wordFilterUpdateNotify // = 2247
 
-  /// 服务端消息搜索（message_search 批 2026-10-08，search 服务转正）：两个
-  /// SDK gateway 以 per-client pipe 转发到 chirp_search（TCP 5007，
-  /// --search_host 接入；search 桥失败降级不踢客户端，区别于 chat 桥）。
-  /// body 见 chat.proto 的 SearchMessageRequest / SearchMessageResponse。
+  /// Server-side message search (message_search batch 2026-10-08, search service promoted to production): both
+  /// SDK gateways forward over a per-client pipe to chirp_search (TCP 5007,
+  /// enabled via --search_host; search-bridge failure degrades without kicking the client, unlike the chat bridge).
+  /// See chat.proto's SearchMessageRequest / SearchMessageResponse for the body.
   case searchMessageReq // = 2248
   case searchMessageResp // = 2249
 
-  /// 群管理员手动禁言（game_chat_features P1，2026-10-10）：MODERATOR+ 禁言/
-  /// 解禁本群成员，禁言中成员的本群频道发言被拒（MUTED）。body 见 chat.proto
-  /// 的 SetGroupMuteRequest / SetGroupMuteResponse / GroupMemberMutedNotify。
+  /// Manual group mute by an admin (game_chat_features P1, 2026-10-10): a MODERATOR+ mutes/
+  /// unmutes a group member; while muted, the member's messages in that group's channel are rejected (MUTED). See chat.proto for the body:
+  /// SetGroupMuteRequest / SetGroupMuteResponse / GroupMemberMutedNotify.
   case setGroupMuteReq // = 2250
   case setGroupMuteResp // = 2251
   case groupMemberMutedNotify // = 2252
 
-  /// 举报（game_chat_features P1，2026-10-13）：玩家举报一条消息。服务端内存
-  /// 台账按 (message_id, reporter_id) 去重幂等，回该消息去重后的累计举报数；
-  /// 管理后台审核队列待全局管理员面另批（同群域禁言范围裁决）。body 见
-  /// chat.proto 的 ReportMessageRequest / ReportMessageResponse。
+  /// Report (game_chat_features P1, 2026-10-13): a player reports a message. The server's in-memory
+  /// ledger deduplicates by (message_id, reporter_id) for idempotence and returns that message's deduplicated total report count;
+  /// the admin moderation queue awaits a separate batch with the global-admin surface (same scope ruling as group muting). See
+  /// chat.proto's ReportMessageRequest / ReportMessageResponse for the body.
   case reportMessageReq // = 2253
   case reportMessageResp // = 2254
 
-  /// 防骚扰私聊限制（game_chat_features P2，2026-10-15）：接收方开关，开启后
-  /// 陌生人（非 social 平面好友且无共同群）发给本用户的私聊被拒
-  /// （DM_RESTRICTED）；缺省关，好友/同群/本人/NPC 接收方不受影响。body 见
-  /// chat.proto 的 SetDmRestrictionRequest / SetDmRestrictionResponse /
+  /// Anti-harassment DM restriction (game_chat_features P2, 2026-10-15): a receiver-side switch; when enabled,
+  /// DMs to this user from strangers (not friends on the social plane and sharing no group) are rejected
+  /// (DM_RESTRICTED); off by default, friends/group mates/self/NPC recipients are unaffected. See
+  /// chat.proto's SetDmRestrictionRequest / SetDmRestrictionResponse /
   /// GetDmRestrictionRequest / GetDmRestrictionResponse。
   case setDmRestrictionReq // = 2255
   case setDmRestrictionResp // = 2256
@@ -228,11 +228,11 @@ public nonisolated enum Chirp_Gateway_MsgID: SwiftProtobuf.Enum, Swift.CaseItera
   case friendAcceptedNotify // = 3023
   case friendRemovedNotify // = 3024
 
-  /// 好友上线通知偏好与显式上线通知（P1，可关闭）。prefs 按用户存、缺省全开；
-  /// FRIEND_ONLINE_NOTIFY 只在有效状态 OFFLINE→非 OFFLINE 跃迁时补发（逐好友
-  /// 过 SET_NOTIFY_PREFS 开关），body 复用 social.proto 的 PresenceNotify
-  /// （同形负载：谁/什么状态/状态文案/时间戳），靠 msgid 区分于花名册更新
-  /// 用的 PRESENCE_NOTIFY(3021)——花名册链路不受开关影响。
+  /// Friend-online notification preference and explicit online notifications (P1, optional). Prefs are stored per user, on by default;
+  /// FRIEND_ONLINE_NOTIFY is only sent on an effective OFFLINE→non-OFFLINE transition (per friend,
+  /// gated by SET_NOTIFY_PREFS), reusing social.proto's PresenceNotify for the body
+  /// (same-shape payload: who/what status/status text/timestamp); the msgid distinguishes it from the roster-update
+  /// PRESENCE_NOTIFY(3021) — the roster path is unaffected by the switch.
   case setNotifyPrefsReq // = 3025
   case setNotifyPrefsResp // = 3026
   case getNotifyPrefsReq // = 3027
@@ -305,7 +305,7 @@ public nonisolated enum Chirp_Gateway_MsgID: SwiftProtobuf.Enum, Swift.CaseItera
   case getUnreadSummaryReq // = 5029
   case getUnreadSummaryResp // = 5030
 
-  /// Game presence (游戏在线状态): the per-player switch for the "in game X"
+  /// Game presence: the per-player switch for the "in game X"
   /// friend status and the friend-DM relay into the game plane. Bindings
   /// (5013-5020) are the in-game assertion; the switch defaults to true.
   /// app_gateway forwards these for self-served players (player_id pinned
@@ -318,7 +318,7 @@ public nonisolated enum Chirp_Gateway_MsgID: SwiftProtobuf.Enum, Swift.CaseItera
 
   /// Chat peer registration: game_chat (spoke) registers with app_chat (hub)
   /// so channel messages bridge between the two planes natively - no external
-  /// bridge process. See docs/architecture.md (对等注册协议).
+  /// bridge process. See docs/architecture.md (peer registration protocol).
   case peerRegisterReq // = 5050
   case peerRegisterResp // = 5051
   case channelMessageNotify // = 5052
@@ -1172,10 +1172,10 @@ public nonisolated struct Chirp_Gateway_Packet: Sendable {
 
   public var body: Data = Data()
 
-  /// 分布式关联 id(Communication Core P1):跨平面/跨服务日志追踪用,与
-  /// 连接内请求配对的 sequence 互相独立。0 = 调用方未提供,接收/转发侧按
-  /// 「连接内生成」兜底(发送侧 SDK 与服务面出站未显式指定时自动填连接内
-  /// 单调值);转发链路(网关 bridge、注入面)原样透传,不改写。
+  /// Distributed correlation id (Communication Core P1): for cross-plane/cross-service log tracing, independent
+  /// of the sequence that pairs requests within a connection. 0 = not supplied by the caller; the receiving/forwarding side falls back
+  /// to "generated within the connection" (the sender-side SDK and service-side outbound paths fill in automatically when not specified,
+  /// using a monotonic per-connection value); forwarding hops (gateway bridge, injection surface) pass it through verbatim.
   public var requestID: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()

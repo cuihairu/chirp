@@ -73,12 +73,12 @@ public class ChirpFileStoreTests
         Assert.Equal(new[] { "m4", "m3", "m2" },
             store.Load(Chirp.Chat.ChannelType.World, "w", 10).Select(m => m.MessageId));
 
-        // 超限淘汰不落盘:重放会复活被淘汰的条目。
+        // Eviction beyond the cap is not flushed: replay would bring evicted entries back.
         var revived = new FileMessageStore(path, maxPerChannel: 0);
         Assert.Equal(new[] { "m4", "m3", "m2", "m1" },
             revived.Load(Chirp.Chat.ChannelType.World, "w", 10).Select(m => m.MessageId));
 
-        // Compact(带上限实例:重放时 m1 先在内存里被淘汰)之后不再复活。
+        // After Compact (on a capped instance: on replay m1 is evicted from memory first) evicted entries no longer come back.
         var capped = new FileMessageStore(path, maxPerChannel: 3);
         capped.Compact();
         var afterCompact = new FileMessageStore(path, maxPerChannel: 0);
@@ -124,13 +124,13 @@ public class ChirpFileStoreTests
         store.MarkRead(Chirp.Chat.ChannelType.World, "w", "m1"); // idempotent
         Assert.Equal(1, store.GetUnreadCount(Chirp.Chat.ChannelType.World, "w"));
 
-        // 重放后未读游标保持。
+        // The unread cursor survives replay.
         var reopened = new FileMessageStore(path);
         Assert.Equal(1, reopened.GetUnreadCount(Chirp.Chat.ChannelType.World, "w"));
         reopened.MarkRead(Chirp.Chat.ChannelType.World, "w", "m3");
         Assert.Equal(0, reopened.GetUnreadCount(Chirp.Chat.ChannelType.World, "w"));
 
-        // 已读标记在 Compact 后依然存活。
+        // Read markers survive Compact.
         reopened.Compact();
         Assert.Equal(0, new FileMessageStore(path).GetUnreadCount(Chirp.Chat.ChannelType.World, "w"));
     }
@@ -148,7 +148,7 @@ public class ChirpFileStoreTests
 
         Assert.Equal(new[] { "keep" },
             store.Load(Chirp.Chat.ChannelType.World, "w", 10).Select(m => m.MessageId));
-        Assert.Equal(1, store.GetUnreadCount(Chirp.Chat.ChannelType.World, "w")); // keep 未读
+        Assert.Equal(1, store.GetUnreadCount(Chirp.Chat.ChannelType.World, "w")); // keep unread
         store.MarkRead(Chirp.Chat.ChannelType.World, "w", "keep");
         Assert.Equal(0, store.GetUnreadCount(Chirp.Chat.ChannelType.World, "w"));
 
@@ -166,7 +166,7 @@ public class ChirpFileStoreTests
         store.Save(Msg("m1", "w", 1));
         store.Save(Msg("m2", "w", 2));
 
-        // 模拟崩溃时写了一半:砍掉文件尾部若干字节。
+        // Simulate a half-written record at crash time: chop several bytes off the end of the file.
         var blob = File.ReadAllBytes(path);
         File.WriteAllBytes(path, blob.Take(blob.Length - 3).ToArray());
 
@@ -174,7 +174,7 @@ public class ChirpFileStoreTests
         Assert.Equal(new[] { "m1" },
             reopened.Load(Chirp.Chat.ChannelType.World, "w", 10).Select(m => m.MessageId));
 
-        // 截断后依然可继续追加。
+        // Appends can continue after truncation.
         reopened.Save(Msg("m3", "w", 3));
         Assert.Equal(new[] { "m3", "m1" },
             new FileMessageStore(path).Load(Chirp.Chat.ChannelType.World, "w", 10)

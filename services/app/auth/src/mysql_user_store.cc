@@ -174,9 +174,12 @@ UserRegisterResult MySQLUserStore::Register(const UserRegisterRequest& req) {
     return result;
   }
 
-  // 空 email 存 NULL:users.email UNIQUE 列上 NULL 可多行,空串只有一行
-  // ——第二个空 email 注册用户会撞 Duplicate entry '' for key 'users.email'。
-  // (演示栈复现栈实抓;预检 EmailExists 已跳过空 email,这里是 INSERT 侧对齐)
+  // Empty email stored as NULL: on the users.email UNIQUE column, NULL can
+  // appear in multiple rows but an empty string only in one row, so a second
+  // registration with an empty email hits "Duplicate entry '' for key
+  // 'users.email'". (Reproduction stack for the demo stack capture; the
+  // pre-check EmailExists already skips empty emails, so this aligns the
+  // INSERT side.)
   std::string email_value =
       req.email.empty() ? "NULL" : "'" + EscapeString(conn, req.email) + "'";
 

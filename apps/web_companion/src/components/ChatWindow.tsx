@@ -58,8 +58,9 @@ export default function ChatWindow({ channelKey }: { channelKey: string }) {
     api.setActiveChannel(channelKey);
     clearUnread(conversations, channelKey);
     clearTypingTimer(typingRef);
-    // 换频道即重挂载(ChatPage 以 channelKey 为 key),回复态随卸载清零,
-    // 无需在此重置(react-hooks/set-state-in-effect 也禁止)。
+    // Switching channels remounts the component (ChatPage keys it by channelKey),
+    // so the reply state resets with unmount; no reset needed here (the
+    // react-hooks/set-state-in-effect rule forbids it anyway).
     if (historyLoadedFor.current !== channelKey) {
       historyLoadedFor.current = channelKey;
       void api.loadHistory(channel).then(() => {
@@ -92,7 +93,7 @@ export default function ChatWindow({ channelKey }: { channelKey: string }) {
   const senderName = (uid: string): string =>
     channel.kind === 'group' ? api.groupAliasOf(channel.channelId, uid) || uid : uid;
 
-  /** Reply-strip naming: groups show aliases, private shows 我 for own lines. */
+  /** Reply-strip naming: groups show aliases, private shows "me" for own lines. */
   const displayName = (uid: string): string =>
     channel.kind === 'group' ? senderName(uid) : uid === selfId ? zh.chat.you : uid;
 

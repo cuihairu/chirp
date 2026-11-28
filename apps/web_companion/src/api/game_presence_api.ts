@@ -17,7 +17,7 @@ export interface GamePresenceApiDeps {
 }
 
 /**
- * 游戏在线状态 api (app_gateway WS 5201, same edge as the device plane):
+ * Game-presence api (app_gateway WS 5201, same edge as the device plane):
  * reads/writes the per-account switch that decides whether friends can see
  * "in game X" and whether friend DMs are relayed into the game plane. The
  * gateway pins player_id to the logged-in user — the client always asks

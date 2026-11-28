@@ -1,17 +1,20 @@
 import ChirpProtos
 import Foundation
 
-/// 会话列表的数据面(P4e 起按键寻址):按频道聚合 DM 与群(最后一条预览、
-/// 未读数、最新时间戳),键与 web conversation key 同位。协议包的
-/// `MemoryMessageStore` 只按频道存消息、不知道「有哪些频道」,会话列表是
-/// 应用层状态——归这里,不扩协议缝(web_companion 同样在应用层维护
-/// conversations)。
+/// Data plane of the conversation list (key-addressed from P4e on): DM and
+/// group aggregated per channel (last-message preview, unread count,
+/// latest timestamp), keys matching the web conversation key. The protocol
+/// package's `MemoryMessageStore` only stores messages per channel and does
+/// not know "which channels exist"; the conversation list is application-
+/// level state — it belongs here rather than widening the protocol seam
+/// (web_companion likewise maintains conversations at the application
+/// layer).
 public final class SessionIndex {
     public struct Summary: Equatable {
-        /// 导航键('p:a|b' / 'g:gid')。
+        /// Navigation key ('p:a|b' / 'g:gid').
         public let key: String
         public let kind: SessionChannel.Kind
-        /// 对端用户 id(DM)/群 id(群)。
+        /// Peer user id (DM) / group id (group).
         public let peerId: String
         public let lastMessage: String
         public let lastTimestamp: Int64
@@ -38,9 +41,11 @@ public final class SessionIndex {
         var unread: Int
     }
 
-    /// 快照缝(P6 持久化):壳层给字节读写(DeviceIdentity 的 load/save 闭包
-    /// 同款手法),JSON 编码与校验归本类型。**save 回调不得重入本索引**
-    /// (变更在锁内直接落盘)。
+    /// Snapshot seam (P6 persistence): the shell supplies byte read/write
+    /// (same closure technique as DeviceIdentity), while JSON encoding and
+    /// validation belong to this type. **The save callback must not
+    /// re-enter this index** (changes persist directly while holding the
+    /// lock).
     public struct SnapshotIO {
         public let load: () -> Data?
         public let save: (Data) -> Void
@@ -51,8 +56,9 @@ public final class SessionIndex {
         }
     }
 
-    /// 落盘线格式(私有):v=1 envelope。kind/peerId 不存——键即身份,载入时
-    /// 经 SessionChannel 反解,格式演进只加版本位。
+    /// On-disk wire format (private): a v=1 envelope. kind/peerId are not
+    /// stored — the key is the identity, decoded through SessionChannel on
+    /// load; format evolution only adds version bits.
     private struct Snapshot: Codable {
         var v: Int
         var rows: [Row]
@@ -65,11 +71,13 @@ public final class SessionIndex {
         var unread: Int
     }
 
-    /// 登录身份:DM 记账要把入站消息折成 'p:'+排序对键(自己那一侧只有
-    /// 本实例知道);服务在构造时传入。
+    /// Login identity: DM bookkeeping folds an inbound message into a 'p:'
+    /// + sorted-pair key (only this instance knows which side is me); passed
+    /// in at construction.
     private let selfId: String
-    /// 快照缝:nil = 纯内存(单测/无持久化面);非 nil 时构造即回灌、每次
-    /// 变更即落盘。
+    /// Snapshot seam: nil = pure in-memory (unit tests / no persistence
+    /// surface); non-nil rehydrates at construction and persists on every
+    /// change.
     private let snapshotIO: SnapshotIO?
     private let lock = NSLock()
     private var entries: [String: Entry] = [:]
@@ -77,8 +85,10 @@ public final class SessionIndex {
     public init(selfId: String, snapshotIO: SnapshotIO? = nil) {
         self.selfId = selfId
         self.snapshotIO = snapshotIO
-        // 构造期回灌(stored 属性已齐,方法调用合法):预览是可重建的缓存面,
-        // 破损/异版本快照一律当全新开始,不报错。
+        // Rehydrate at construction time (stored properties are in place,
+        // method calls are legal): the preview is a rebuildable cache
+        // surface, so a corrupt or foreign-version snapshot always starts
+        // fresh without raising an error.
         if let data = snapshotIO?.load() {
             hydrate(from: data)
         }
@@ -90,10 +100,12 @@ public final class SessionIndex {
         else { return }
         for row in snap.rows {
             guard let channel = SessionChannel(key: row.key, selfId: selfId) else {
-                continue  // 畸形键/未知前缀
+                continue  // malformed key / unknown prefix
             }
-            // DM 行必须含自己这一侧:快照按用户分键,这一门再拦一层串档
-            // (selfId 空串的测试面不启用)。
+            // A DM row must contain my own side: snapshots are keyed per
+            // user, and this gate blocks one more layer of cross-account
+            // bleed (the selfId-empty-string test surface does not enable
+            // it).
             if channel.kind == .dm, !selfId.isEmpty {
                 let sides = channel.channelId.split(
                     separator: "|", omittingEmptySubsequences: false)
@@ -107,8 +119,10 @@ public final class SessionIndex {
         }
     }
 
-    /// 变更后落盘(锁内调用):行按键序稳定输出,编码失败静默丢——预览可由
-    /// 消息与服务端历史重建,不值得为此报错。
+    /// Persist after a change (called under the lock): rows are output in a
+    /// stable key order, and an encode failure is silently dropped — the
+    /// preview can be rebuilt from messages and server history, not worth
+    /// an error.
     private func persistLocked() {
         guard let io = snapshotIO else { return }
         let snap = Snapshot(
@@ -122,14 +136,17 @@ public final class SessionIndex {
         io.save(data)
     }
 
-    /// DM 频道 id 与管线同款拼法:排序对 `a|b`,两侧落同一桶。
+    /// DM channel id, assembled the same way as the pipeline: sorted pair
+    /// `a|b`, both sides land in the same bucket.
     public static func dmChannelId(_ a: String, _ b: String) -> String {
         [a, b].sorted().joined(separator: "|")
     }
 
-    /// 收到一条消息(CHAT_MESSAGE_NOTIFY 渲染路径调用)。DM 空 senderId
-    /// 丢弃;群消息按 message.channelID 归 'g:' 桶——**不再**按 sender 折成
-    /// DM 会话(群消息的对端是群,不是发信人)。
+    /// A message was received (called on the CHAT_MESSAGE_NOTIFY render
+    /// path). DMs with an empty senderId are dropped; group messages go to
+    /// the 'g:' bucket by message.channelID — **no longer** folded into a
+    /// DM conversation by sender (a group message's peer is the group, not
+    /// the sender).
     public func recordIncoming(_ message: Chirp_Chat_ChatMessage) {
         let text = String(data: message.content, encoding: .utf8) ?? ""
         let channel: SessionChannel
@@ -138,8 +155,9 @@ public final class SessionIndex {
             guard !message.channelID.isEmpty else { return }
             channel = .group(message.channelID)
         default:
-            // .private 走 DM;其余频道类型(team/world…)伴侣面不用,维持
-            // 既有 DM 口径按 sender 归桶。
+            // .private goes to a DM; other channel types (team/world…)
+            // are unused on the companion surface, keeping the existing DM
+            // contract of bucketing by sender.
             let peer = message.senderID
             guard !peer.isEmpty else { return }
             channel = .dm(selfId: selfId, peerId: peer)
@@ -158,7 +176,8 @@ public final class SessionIndex {
         persistLocked()
     }
 
-    /// 自己发出且服务端已受理的一条(未读不变)。
+    /// One of my own messages that the server has accepted (unread
+    /// unchanged).
     public func recordOutgoing(
         key: String, peerId: String, content: String, timestamp: Int64
     ) {
@@ -175,9 +194,10 @@ public final class SessionIndex {
         persistLocked()
     }
 
-    /// 群名单引导(GET_USER_GROUPS 逐群调):无预览的群先落一行——空行在
-    /// 收到消息前就在列表里(web refreshGroups upsert 同语义);已有条目只
-    /// 保留预览不动。
+    /// Group-roster bootstrap (called per group from GET_USER_GROUPS): a
+    /// group with no preview gets a placeholder row — the empty row is in
+    /// the list before any message arrives (same semantics as the web
+    /// refreshGroups upsert); existing entries keep their preview untouched.
     public func ensureGroup(groupId: String) {
         guard !groupId.isEmpty else { return }
         let key = SessionChannel.group(groupId).key
@@ -191,8 +211,9 @@ public final class SessionIndex {
         }
     }
 
-    /// 退群/被踢/列表删除:丢弃该会话(预览与未读一并)。未知键无副作用
-    /// (也不落盘)。
+    /// Leaving a group / kicked / deleted from the list: discard the
+    /// conversation (preview and unread together). An unknown key is a
+    /// no-op (and does not persist).
     public func remove(key: String) {
         lock.lock()
         defer { lock.unlock() }
@@ -201,8 +222,9 @@ public final class SessionIndex {
         }
     }
 
-    /// 打开该会话即清零未读(store 的 markRead 管持久面,这里管界面面)。
-    /// 未知键/已清零不落盘。
+    /// Opening a conversation zeroes its unread (the store's markRead owns
+    /// the persistent side, this owns the UI side). Unknown keys / already
+    /// zero do not persist.
     public func markRead(key: String) {
         lock.lock()
         defer { lock.unlock() }
@@ -212,7 +234,7 @@ public final class SessionIndex {
         persistLocked()
     }
 
-    /// 最新在前(时间戳降序,平局按键稳定)。
+    /// Newest first (descending timestamp, stable by key on ties).
     public func summaries() -> [Summary] {
         lock.lock()
         defer { lock.unlock() }

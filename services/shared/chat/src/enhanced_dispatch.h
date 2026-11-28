@@ -79,16 +79,18 @@ struct DistributedChatState {
   // Current instance ID
   std::string instance_id;
 
-  // World-channel level gate (game_chat_features P1, 2026-10-11 拍板形态①
-  // 登录声明): 0 = off (default); N >= 1 rejects world sends from sessions
+  // World-channel level gate (game_chat_features P1, decided form (1) on
+  // 2026-10-11, login-declared): 0 = off (default); N >= 1 rejects world
+  // sends from sessions
   // whose declared level is lower, with LEVEL_REQUIRED, before any budget
   // or store is touched. Assigned from --world_channel_min_level in main().
   int32_t world_channel_min_level = 0;
 
   // Returns the session previously bound to the same (user, platform) pair
-  // so the caller can kick it (多端在线顶号：同 platform 新登录顶旧，跨
-  // platform 共存)；null when the slot was free, stale, or this very
-  // connection. Device/platform strings are normalized inside the registry.
+  // so the caller can kick it (multi-device takeover: a new login on the
+  // same platform displaces the old one; sessions across platforms coexist);
+  // null when the slot was free, stale, or this very connection.
+  // Device/platform strings are normalized inside the registry.
   std::shared_ptr<chirp::network::Session> AddSession(
       const std::string& user_id, const std::string& device_id,
       const std::string& session_id,
@@ -104,7 +106,7 @@ struct DistributedChatState {
   // session: a newer login for the same pair may already own it, and a stale
   // disconnect (e.g. the send client's late FIN) must not unregister the
   // current session. When the release lands, the user's remaining devices
-  // are told this (platform, device) went offline (多端在线清单变更).
+  // are told this (platform, device) went offline (multi-device roster change).
   void RemoveSession(const std::shared_ptr<chirp::network::Session>& session) {
     std::string user_id;
     std::string device_id;
@@ -133,17 +135,25 @@ struct DistributedChatState {
 };
 
 
-/// @brief 撤回管道的 enhanced 装配（game_chat_features P0「enhanced 形态接入
-/// 撤回端点」）。五个回调与 basic 构建同契约，落在共享的 SessionRegistry 与
-/// HybridMessageStore 上：
-///  - notify：发给该用户在本实例注册的全部会话（多端共存语义下每条设备会话都
-///    收到 MESSAGE_DELETED_NOTIFY；跨实例与既有 notify 一致是尽力而为）；
-///  - members：私聊从规范 "a|b" 频道 id 解析对端；给了群台账时非私聊频道查
-///    群成员（排除发起者），否则返回空（存档墓碑与离线回收仍按 store 生效）；
-///  - moderator：enhanced 无角色体系，恒 false——is_hard_delete 一律
-///    AUTH_FAILED（fail-closed，版主治理路径留在 basic）；
-///  - marker：历史存档双 tier 置位并抹除正文；
-///  - purger：按 message_id 回收接收方离线队列里的副本（Redis + 内存回退）。
+/// @brief The enhanced wiring of the recall pipeline (game_chat_features P0
+/// "enhanced form gains the recall endpoint"). The five callbacks share the
+/// same contract as the basic build and sit on the shared SessionRegistry
+/// and HybridMessageStore:
+///  - notify: sent to every session this user has registered on this
+///    instance (under multi-device coexistence semantics every device
+///    session receives MESSAGE_DELETED_NOTIFY; cross-instance, like the
+///    existing notify, is best-effort);
+///  - members: for DMs the peer is resolved from the canonical "a|b" channel
+///    id; for non-private channels, when a group ledger is given, the group
+///    members are queried (excluding the initiator), otherwise it returns
+///    empty (archive tombstones and offline reclamation still apply through
+///    the store);
+///  - moderator: enhanced has no role system, always false -- is_hard_delete
+///    always gets AUTH_FAILED (fail-closed; the moderator governance path
+///    stays in basic);
+///  - marker: sets the flag on both history-archive tiers and wipes the body;
+///  - purger: reclaims copies in the receiver's offline queue by message_id
+///    (Redis + in-memory fallback).
 struct EnhancedRecallRuntime {
   std::unique_ptr<chirp::chat::MessageEditManager> edits;
   std::unique_ptr<chirp::chat::MessageEditHandlers> handlers;

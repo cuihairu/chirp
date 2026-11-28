@@ -31,8 +31,8 @@ type LoginRequest struct {
 	// MESSAGE_ACK. The server only tracks unacknowledged deliveries for
 	// capable sessions; legacy clients keep the send-and-forget behavior.
 	SupportsMessageAck bool `protobuf:"varint,4,opt,name=supports_message_ack,json=supportsMessageAck,proto3" json:"supports_message_ack,omitempty"`
-	// Client-declared game level (game_chat_features P1 世界频道等级门槛,
-	// 2026-10-11 拍板形态①). Same trust class as the scaffolding identity
+	// Client-declared game level (game_chat_features P1 world-channel level gate,
+	// form ① decided 2026-10-11). Same trust class as the scaffolding identity
 	// itself: the chat plane has no level data source, so the declaring
 	// client is trusted at the same level as the login token it presented.
 	// Consumed only by the world-channel send gate (--world_channel_min_level,
@@ -42,7 +42,7 @@ type LoginRequest struct {
 	// GetHistoryResponse with messages_gzip set carries the message list in a
 	// gzip (RFC 1952) container instead of the plain repeated field. The
 	// server keeps the plain form for sessions that do not declare this, so
-	// legacy clients are unaffected (game_chat_features P2 消息压缩, 2026-10-15).
+	// legacy clients are unaffected (game_chat_features P2 message compression, 2026-10-15).
 	SupportsGzip  bool `protobuf:"varint,6,opt,name=supports_gzip,json=supportsGzip,proto3" json:"supports_gzip,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -164,11 +164,12 @@ func (x *KickNotify) GetReason() string {
 	return ""
 }
 
-// 多端在线（P0）：一台设备的在线快照。登录响应的初始清单里所有条目都是
-// 在线的；变更事件里 online=false 表示该端已下线（断开/被顶）。
+// Multi-device presence (P0): the online snapshot of one device. Every entry in
+// the login response's initial list is online; in change events online=false
+// means that device went offline (disconnect / kicked).
 type DevicePresence struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Platform      string                 `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"` // "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+	Platform      string                 `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"` // "ios"/"android"/"web"/"pc", empty = normalized to "default"
 	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	Online        bool                   `protobuf:"varint,3,opt,name=online,proto3" json:"online,omitempty"`
 	Ts            int64                  `protobuf:"varint,4,opt,name=ts,proto3" json:"ts,omitempty"` // ms since epoch
@@ -234,9 +235,11 @@ func (x *DevicePresence) GetTs() int64 {
 	return 0
 }
 
-// 清单变更事件（风格对齐 KickNotify：服务端主动推、客户端只读）。一次绑定
-// 变化（登录/断开/被顶）至少一条；repeated 保留批量能力。推给该用户的
-// 其他在线会话（变化的会话自己已经在登录响应里拿到初始清单）。
+// List-change event (styled after KickNotify: server pushes, client read-only).
+// One binding change (login / disconnect / kicked) yields at least one entry;
+// repeated keeps the ability to batch. Pushed to the user's other online
+// sessions (the session that changed already got the initial list in its login
+// response).
 type DevicesPresenceNotify struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Devices       []*DevicePresence      `protobuf:"bytes,1,rep,name=devices,proto3" json:"devices,omitempty"`
@@ -291,7 +294,8 @@ type LoginResponse struct {
 	// Whether the previous login should be kicked (last-login-wins policy).
 	KickPrevious bool        `protobuf:"varint,5,opt,name=kick_previous,json=kickPrevious,proto3" json:"kick_previous,omitempty"`
 	Kick         *KickNotify `protobuf:"bytes,6,opt,name=kick,proto3" json:"kick,omitempty"`
-	// 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+	// Multi-device presence (P0): the initial list of the user's other online
+	// devices at login time (excluding this session).
 	OnlineDevices []*DevicePresence `protobuf:"bytes,7,rep,name=online_devices,json=onlineDevices,proto3" json:"online_devices,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

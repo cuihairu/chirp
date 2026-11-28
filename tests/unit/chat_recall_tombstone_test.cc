@@ -1,7 +1,9 @@
-// 撤回墓碑原语（recall_tombstone.h）的单元测试：基础形态的内存历史向量与
-// Redis 历史镜像共用这一份「置位 + 抹除正文」的实现，HybridMessageStore 的热层
-// 改写也走它。墓碑的语义是原文不复存在，所以除了 is_recalled，content 必须一并
-// 清空——只置位等于原文还躺在存档里。
+// Unit tests for the recall tombstone primitives (recall_tombstone.h): the
+// basic in-memory history vector and the Redis history mirror share this one
+// "flag + erase the body" implementation, and HybridMessageStore's hot-tier
+// rewrite goes through it too. A tombstone means the original text no longer
+// exists, so content must be cleared along with is_recalled — setting only the
+// flag would leave the original text lying in the archive.
 
 #include <cstdint>
 #include <memory>
@@ -27,7 +29,7 @@ chirp::chat::ChatMessage MakeMsg(const std::string& id, const std::string& conte
   return msg;
 }
 
-// --- 内存历史向量 ---------------------------------------------------------
+// --- in-memory history vector ---------------------------------------------
 
 TEST(RecallTombstoneMemoryTest, MarksInPlaceAndErasesBody) {
   std::vector<chirp::chat::ChatMessage> history = {
@@ -38,7 +40,7 @@ TEST(RecallTombstoneMemoryTest, MarksInPlaceAndErasesBody) {
   EXPECT_TRUE(history[0].is_recalled());
   EXPECT_TRUE(history[0].content().empty());
   EXPECT_EQ(history[0].message_id(), "m1");
-  EXPECT_EQ(history[0].sender_id(), "alice");  // 只抹正文,其余字段原样
+  EXPECT_EQ(history[0].sender_id(), "alice");  // only the body is erased; all other fields are untouched
   EXPECT_FALSE(history[1].is_recalled());
   EXPECT_EQ(history[1].content(), "keep me");
 }
@@ -48,16 +50,16 @@ TEST(RecallTombstoneMemoryTest, IdempotentAndUnknownIdIsNoop) {
   chirp::chat::MarkRecalledInMemory(history, "m1");
   const chirp::chat::ChatMessage after_first = history[0];
 
-  chirp::chat::MarkRecalledInMemory(history, "m1");  // 重复撤回
+  chirp::chat::MarkRecalledInMemory(history, "m1");  // repeated recall
   EXPECT_EQ(history[0].SerializeAsString(), after_first.SerializeAsString());
 
-  chirp::chat::MarkRecalledInMemory(history, "nope");  // 未命中:什么都不动
+  chirp::chat::MarkRecalledInMemory(history, "nope");  // no hit: nothing changes
   ASSERT_EQ(history.size(), 1u);
   EXPECT_TRUE(history[0].is_recalled());
   EXPECT_TRUE(history[0].content().empty());
 }
 
-// --- Redis 历史镜像（ChatMessage proto 字节） ------------------------------
+// --- Redis history mirror (ChatMessage proto bytes) -----------------------
 
 class RecallTombstoneRedisTest : public ::testing::Test {
  protected:
@@ -99,7 +101,7 @@ TEST_F(RecallTombstoneRedisTest, RewritesHitInPlaceKeepingOrder) {
   EXPECT_EQ(head.message_id(), "m1");
   EXPECT_FALSE(head.is_recalled());
   EXPECT_EQ(head.content(), "first");
-  EXPECT_EQ(blobs[1], "garbage-not-proto");  // 解析不了的条目不碰也不中断
+  EXPECT_EQ(blobs[1], "garbage-not-proto");  // unparseable entries are neither touched nor fatal
   chirp::chat::ChatMessage hit;
   ASSERT_TRUE(hit.ParseFromArray(blobs[2].data(), static_cast<int>(blobs[2].size())));
   EXPECT_EQ(hit.message_id(), "m2");
@@ -114,11 +116,11 @@ TEST_F(RecallTombstoneRedisTest, IdempotentSecondMarkWritesNothing) {
   const auto after_first = store_->ListDirect(key_);
   ASSERT_EQ(after_first.size(), 1u);
 
-  // 已置位的条目跳过回写：既幂等，也省掉一次无谓的 LSET。
+  // Entries already flagged skip the write-back: both idempotent and saves a needless LSET.
   EXPECT_TRUE(chirp::chat::MarkRecalledInRedisList(*client_, key_, "m1"));
   EXPECT_EQ(store_->ListDirect(key_)[0], after_first[0]);
 
-  // 未命中同样是成功（无事可做不等于失败），且不改写任何条目。
+  // A miss is also a success (nothing to do is not a failure), and no entry is rewritten.
   EXPECT_TRUE(chirp::chat::MarkRecalledInRedisList(*client_, key_, "absent"));
   EXPECT_EQ(store_->ListDirect(key_)[0], after_first[0]);
 }
@@ -140,7 +142,7 @@ TEST_F(RecallTombstoneRedisTest, ReportsWriteFailure) {
   backing.PushDirect("k", MakeMsg("m1", "text").SerializeAsString());
 
   EXPECT_FALSE(chirp::chat::MarkRecalledInRedisList(client, "k", "m1"));
-  // 写失败时条目保持原状(未置位、原文俱在),由调用方决定补偿或告警。
+  // On write failure the entry stays as it was (unflagged, original text intact); the caller decides on compensation or alerting.
   chirp::chat::ChatMessage untouched;
   const auto blobs = backing.ListDirect("k");
   ASSERT_TRUE(untouched.ParseFromArray(blobs[0].data(),
@@ -150,9 +152,10 @@ TEST_F(RecallTombstoneRedisTest, ReportsWriteFailure) {
 }
 
 TEST_F(RecallTombstoneRedisTest, PartialFailureKeepsFailingResult) {
-  // 两条同 id 命中:第一条 LSET 注入失败,第二条照常回写。第二次的 LSET
-  // 虽然成功,但短路右侧的 ok 已是 false —— 整体结果保持失败;已写成功的
-  // 条目不回滚,由调用方按返回值决定补偿。
+  // Two entries hit the same id: the first LSET is injected to fail, the second
+  // writes back normally. The second LSET succeeds, but the short-circuit's
+  // right side has ok already false — the overall result stays failed. Entries
+  // that wrote successfully are not rolled back; the caller compensates based on the return value.
   chirp_test::InMemoryRedis backing;
   int lset_calls = 0;
   chirp_test::FakeRedisServer partial(
@@ -171,10 +174,10 @@ TEST_F(RecallTombstoneRedisTest, PartialFailureKeepsFailingResult) {
   ASSERT_EQ(blobs.size(), 2u);
   chirp::chat::ChatMessage head, tail;
   ASSERT_TRUE(head.ParseFromArray(blobs[0].data(), static_cast<int>(blobs[0].size())));
-  EXPECT_FALSE(head.is_recalled());  // 失败的条目保持原状
+  EXPECT_FALSE(head.is_recalled());  // the failed entry stays as it was
   EXPECT_EQ(head.content(), "first");
   ASSERT_TRUE(tail.ParseFromArray(blobs[1].data(), static_cast<int>(blobs[1].size())));
-  EXPECT_TRUE(tail.is_recalled());  // 成功的条目照常落位
+  EXPECT_TRUE(tail.is_recalled());  // the successful entry is written as usual
   EXPECT_TRUE(tail.content().empty());
 }
 

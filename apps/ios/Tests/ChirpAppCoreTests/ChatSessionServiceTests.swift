@@ -3,9 +3,9 @@ import ChirpProtocol
 import XCTest
 @testable import ChirpAppCore
 
-/// P2 最小闭环的服务级向量:假传输上跑通 登录→收消息(回执)→发送→
-/// 断线入队→重连重放。驱动手法与 ChirpProtocolTests 同款(同步 open、
-/// 手工 deliver、ManualScheduler 控重连节拍)。
+/// Service-level vector for the P2 minimal closed loop: over a fake transport, exercise login → receive (with ack) → send →
+/// disconnect-and-enqueue → reconnect-and-replay. The drive technique matches ChirpProtocolTests (synchronous open,
+/// manual deliver, ManualScheduler controlling reconnect cadence).
 final class ChatSessionServiceTests: XCTestCase {
     private var events: [ChatServiceEvent] = []
     private var scheduler: ManualScheduler!
@@ -27,19 +27,19 @@ final class ChatSessionServiceTests: XCTestCase {
             transportFactory: factory,
             scheduler: scheduler,
             random: FakeRandom(),
-            // now 固定 1000 —— 回执 receivedAt 与发送侧存档时间戳可断言。
+            // now is fixed at 1000 — both the ack receivedAt and the send-side archive timestamp can be asserted.
             now: { 1_000 },
             sessionSnapshot: sessionSnapshot
         ) { [weak self] in self?.events.append($0) }
     }
 
-    /// 单传输工厂(无重连场景);测试直接持有 t 读帧/注帧。
+    /// Single-transport factory (no reconnect scenarios); the test holds t directly to read/inject frames.
     private func singleTransport() -> (FakeWsTransport, (String) -> WsTransport) {
         let t = FakeWsTransport()
         return (t, { _ in t })
     }
 
-    /// 登录到 OK:请求帧带 token/deviceId/platform,终态事件 loginSucceeded。
+    /// Login to OK: the request frame carries token/deviceId/platform, and the terminal event is loginSucceeded.
     private func loginOk(_ service: ChatSessionService, _ transport: FakeWsTransport) throws {
         let pending = service.login()
         let seq = try expectRequest(transport, .loginReq)
@@ -55,7 +55,7 @@ final class ChatSessionServiceTests: XCTestCase {
         let service = makeService(factory: factory)
         let pending = service.login()
         let seq = try expectRequest(t, .loginReq)
-        // 请求载荷:dev 阶段用户名即 token;platform 上报 ios。
+        // Request payload: in the dev phase the username is the token; platform reports ios.
         let request = try Chirp_Auth_LoginRequest(serializedBytes: lastRequestBody(t))
         XCTAssertEqual(request.token, "alice")
         XCTAssertEqual(request.deviceID, "ios-test")
@@ -93,7 +93,7 @@ final class ChatSessionServiceTests: XCTestCase {
         let before = t.sent.count
         t.deliver(try wsNotify(.chatMessageNotify, dmText("bob", "alice", id: "m1", text: "在吗", ts: 900)))
 
-        // 回执:MESSAGE_ACK,echo messageId,user=自己,receivedAt=注入时钟。
+        // Ack: MESSAGE_ACK echoing messageId, user = self, receivedAt = injected clock.
         let ackPacket = try sentPacket(t)
         XCTAssertEqual(ackPacket.msgID, .messageAck)
         XCTAssertTrue(t.sent.count > before)
@@ -102,7 +102,7 @@ final class ChatSessionServiceTests: XCTestCase {
         XCTAssertEqual(ack.userID, "alice")
         XCTAssertEqual(ack.receivedAt, 1_000)
 
-        // 会话索引与事件(入站 DM 折排序对键)。
+        // Session index and events (inbound DMs fold into the sorted-pair key).
         XCTAssertEqual(service.sessions.summary(key: "p:alice|bob")?.unread, 1)
         XCTAssertTrue(events.contains {
             if case .messageReceived(let m) = $0 { return m.messageID == "m1" }
@@ -128,7 +128,7 @@ final class ChatSessionServiceTests: XCTestCase {
         guard case .sent = try pending.get(timeoutSeconds: 2) else {
             return XCTFail("expected .sent")
         }
-        // 会话预览(发出侧不涨未读)+ 存档可查(store 侧存档副本 messageID 空)。
+        // Session preview (outbound does not raise unread) + archive is queryable (store's archive copy has an empty messageID).
         let summary = service.sessions.summary(key: "p:alice|bob")
         XCTAssertEqual(summary?.lastMessage, "你好")
         XCTAssertEqual(summary?.unread, 0)
@@ -144,7 +144,7 @@ final class ChatSessionServiceTests: XCTestCase {
         let service = makeService(factory: factory)
         try loginOk(service, t)
 
-        // DM 引用:replyToMessageID 随线上行。
+        // DM quote: replyToMessageID travels on the wire.
         let reply = service.send(
             channel: .dm(selfId: "alice", peerId: "bob"), content: "回复你", replyToMessageId: "m-7")
         var seq = try expectRequest(t, .sendMessageReq)
@@ -158,7 +158,7 @@ final class ChatSessionServiceTests: XCTestCase {
             return XCTFail("expected .sent")
         }
 
-        // 群引用:群频道同样携带。
+        // Group quote: group channels carry it too.
         let groupReply = service.send(
             channel: .group("g1"), content: "群内引用", replyToMessageId: "m-8")
         seq = try expectRequest(t, .sendMessageReq)
@@ -170,7 +170,7 @@ final class ChatSessionServiceTests: XCTestCase {
             return XCTFail("expected .sent")
         }
 
-        // 普通发送(缺省参数):引用字段为空串=非引用,既有面不变。
+        // Ordinary send (default parameters): an empty quote field = not a quote, existing surface unchanged.
         let plain = service.send(channel: .dm(selfId: "alice", peerId: "bob"), content: "普通")
         seq = try expectRequest(t, .sendMessageReq)
         request = try Chirp_Chat_SendMessageRequest(serializedBytes: lastRequestBody(t))
@@ -188,13 +188,13 @@ final class ChatSessionServiceTests: XCTestCase {
         var factoryCalls = 0
         let service = makeService { _ in
             factoryCalls += 1
-            if factoryCalls == 1 { return first }  // 首连
-            if second == nil { second = FakeWsTransport() }  // 重连新传输
+            if factoryCalls == 1 { return first }  // First connection
+            if second == nil { second = FakeWsTransport() }  // Reconnect with a new transport
             return second!
         }
         try loginOk(service, first)
 
-        // 断线(不走本地 close 挥手):待发请求被冲刷为 CLOSED。
+        // Disconnect (no local close handshake): pending requests are flushed with CLOSED.
         first.dropLink()
         scheduler.advance(0)
 
@@ -207,7 +207,7 @@ final class ChatSessionServiceTests: XCTestCase {
             return false
         })
 
-        // 退避首跳(base 500ms,jitter=0)后自动重连;新传输上重放队列。
+        // Auto-reconnect after the first backoff hop (base 500ms, jitter=0); the queue is replayed on the new transport.
         scheduler.advance(600)
         guard let t2 = second else { return XCTFail("no reconnect transport") }
         let seq = try expectRequest(t2, .sendMessageReq)
@@ -238,7 +238,7 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    // ---- P4a:反应/输入状态/服务端历史 ----------------------------------------
+    // ---- P4a: reactions / typing state / server history ------------------------
 
     func testReactionNotifyUpdatesIndexAndEmitsEvent() throws {
         let (t, factory) = singleTransport()
@@ -261,7 +261,7 @@ final class ChatSessionServiceTests: XCTestCase {
             return false
         })
 
-        // 移除走同一数据面。
+        // Removal uses the same data path.
         var removed = Chirp_Chat_ReactionRemovedNotify()
         removed.messageID = "m1"
         removed.channelID = "alice|bob"
@@ -277,7 +277,7 @@ final class ChatSessionServiceTests: XCTestCase {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
 
-        // 登录响应带初始清单(服务端已排除本会话)→ 入索引 + 事件。
+        // Login response carries the initial list (the server has excluded this session) → enter the index + emit event.
         let pending = service.login()
         let seq = try expectRequest(t, .loginReq)
         var ok = Chirp_Auth_LoginResponse()
@@ -316,7 +316,7 @@ final class ChatSessionServiceTests: XCTestCase {
             service.devices.entries().map(\.deviceId), ["and-1", "web-2"],
             "platform 字典序")
 
-        // offline 条目保留(last-seen)。
+        // offline entries are retained (last-seen).
         var offline = Chirp_Auth_DevicePresence()
         offline.platform = "android"
         offline.deviceID = "and-1"
@@ -330,7 +330,7 @@ final class ChatSessionServiceTests: XCTestCase {
 
         XCTAssertEqual(
             events.filter { if case .devicesChanged = $0 { return true }; return false }.count, 2)
-        // logout 丢弃旧账号镜像。
+        // logout discards the old account's mirror.
         service.logout()
         XCTAssertTrue(service.devices.entries().isEmpty)
     }
@@ -347,7 +347,7 @@ final class ChatSessionServiceTests: XCTestCase {
         XCTAssertEqual(request.userID, "alice", "请求 userID=登录身份(SameUser 守卫)")
         XCTAssertEqual(request.emoji, "🎉")
 
-        // 服务端聚合覆盖本地槽(操作者不在 notify 扇出面,应答即真相)。
+        // Server aggregation overrides the local slot (the operator is not in the notify fan-out, so the response is authoritative).
         var response = Chirp_Chat_AddReactionResponse()
         response.code = .ok
         response.serverTime = 1_200
@@ -375,7 +375,7 @@ final class ChatSessionServiceTests: XCTestCase {
         let service = makeService(factory: factory)
         try loginOk(service, t)
 
-        // 他人先到一条计数,自己再撤——RESP 无聚合,本地递减(web 同款)。
+        // Another user's count arrives first, then I retract — the RESP has no aggregation, so decrement locally (same as web).
         var other = Chirp_Chat_ReactionAddedNotify()
         other.messageID = "m1"
         other.channelID = "alice|bob"
@@ -473,10 +473,10 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    // ---- P4e:群面 ------------------------------------------------------------
+    // ---- P4e: group surface ---------------------------------------------------
 
-    /// 应答当前最后一条 GET_USER_GROUPS(loginOk 后的引导帧或显式重拉),
-    /// 注入一份名单。
+    /// Answer the latest GET_USER_GROUPS (the bootstrap frame after loginOk or an explicit re-pull),
+    /// injecting a group list.
     private func deliverGroups(
         _ t: FakeWsTransport, _ groups: [Chirp_Chat_GroupInfo]
     ) throws {
@@ -495,9 +495,9 @@ final class ChatSessionServiceTests: XCTestCase {
         t.deliver(try wsNotify(
             .chatMessageNotify, groupText("bob", groupId: "g1", id: "m1", text: "群内早", ts: 900)))
 
-        // 群消息同样先回执。
+        // Group messages are acked the same way.
         XCTAssertEqual(try sentPacket(t).msgID, .messageAck)
-        // 索引折 'g:' 桶,不折发信人的 DM 行。
+        // The index folds into the 'g:' bucket, not a DM row for the sender.
         XCTAssertEqual(service.sessions.summary(key: "g:g1")?.unread, 1)
         XCTAssertEqual(service.sessions.summary(key: "g:g1")?.kind, .group)
         XCTAssertNil(service.sessions.summary(key: "p:alice|bob"))
@@ -532,8 +532,8 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    /// 登录引导帧消费名单:整表换入 + 每群一行空会话 + groupsChanged;
-    /// 显式重拉的请求体带 0=不分页口径。
+    /// The login bootstrap frame consumes the list: swap in the whole table + one empty session row per group + groupsChanged;
+    /// an explicit re-pull's request body carries 0 = no-pagination contract.
     func testRefreshGroupsRoundTripBootstrapsRows() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
@@ -549,7 +549,7 @@ final class ChatSessionServiceTests: XCTestCase {
         XCTAssertEqual(bootstrapped?.lastMessage, "", "空行:预览由消息记账填")
         XCTAssertTrue(events.contains { if case .groupsChanged = $0 { return true }; return false })
 
-        // 显式重拉:请求体字段 + 整表换入生效(少一群即少一行)。
+        // Explicit re-pull: request-body fields + whole-table swap take effect (one fewer group = one fewer row).
         let pending = service.refreshGroups()
         let seq = try expectRequest(t, .getUserGroupsReq)
         let request = try Chirp_Chat_GetUserGroupsRequest(serializedBytes: lastRequestBody(t))
@@ -570,7 +570,7 @@ final class ChatSessionServiceTests: XCTestCase {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
         try loginOk(service, t)
-        // 引导帧先答掉,别占着最后一条。
+        // Answer the bootstrap frame first, so it does not occupy the latest slot.
         try deliverGroups(t, [])
 
         let pending = service.createGroup(name: "研发群")
@@ -584,10 +584,10 @@ final class ChatSessionServiceTests: XCTestCase {
         response.groupID = "g9"
         t.deliver(try wsResponse(.createGroupResp, seq, response))
         XCTAssertEqual(try pending.get(timeoutSeconds: 2), "g9")
-        // 成功链一次名单重拉(web createGroup 同序)。
+        // The success chain re-pulls the list once (same order as web createGroup).
         XCTAssertEqual(try sentPacket(t).msgID, .getUserGroupsReq)
 
-        // 空名短路:不发帧,直接回失败空串(去空白是壳层的活,服务面只挡空串)。
+        // Empty-name short circuit: no frame is sent, failure with empty string returned directly (whitespace trimming is the shell's job; the service only blocks empty strings).
         let frames = t.sent.count
         XCTAssertEqual(try service.createGroup(name: "").get(timeoutSeconds: 2), "")
         XCTAssertEqual(t.sent.count, frames)
@@ -626,8 +626,8 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    /// 退群:服务端对 actor 不回 notify,成功即本地双删并发
-    /// sessionDropped(.left)——不再发重拉帧(web leaveGroup 同款本地清)。
+    /// Leaving a group: the server sends no notify to the actor; on success, delete locally in both places and emit
+    /// sessionDropped(.left) — no re-pull frame is sent (same local cleanup as web leaveGroup).
     func testLeaveGroupLocalDoubleDeleteWithoutRefetch() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
@@ -661,7 +661,7 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    /// 2120 被踢的是我:本地双删 + sessionDropped(.kicked),不重拉。
+    /// 2120 when I am the one kicked: delete locally in both places + sessionDropped(.kicked), no re-pull.
     func testKickedSelfNotifyDropsLocallyWithoutRefetch() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
@@ -687,7 +687,7 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    /// 别人被踢 / JOINED / LEFT / UPDATED:整表重拉一条 GET_USER_GROUPS。
+    /// Others kicked / JOINED / LEFT / UPDATED: re-pull the whole table with one GET_USER_GROUPS.
     func testKickedOtherAndRosterNotifiesTriggerRefresh() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
@@ -701,7 +701,7 @@ final class ChatSessionServiceTests: XCTestCase {
         t.deliver(try wsNotify(.groupMemberKickedNotify, other))
         XCTAssertEqual(try sentPacket(t).msgID, .getUserGroupsReq)
 
-        // 这三路不看 body(扇出重拉),空 body 也不伤链路。
+        // These three paths ignore the body (fan-out re-pull), so even an empty body does not harm the link.
         for msgId in [Chirp_Gateway_MsgID.groupMemberJoinedNotify,
                       .groupMemberLeftNotify,
                       .groupUpdatedNotify] {
@@ -711,8 +711,8 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    /// 2250 禁言请求:字段形状 + 原始应答透传;成功后不在此重拉——
-    /// 成员行徽章刷新走 2252 notify(操作者也在扇出名里),web 同款。
+    /// 2250 mute request: field shape + raw response pass-through; no re-pull here on success —
+    /// member-row badge refresh goes through the 2252 notify (the operator is in the fan-out too), same as web.
     func testSetGroupMuteSendsFieldShapeAndPassesResponseThrough() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
@@ -740,8 +740,8 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    /// 2252 禁言态变更:有效 notify → 整表重拉;坏 body 静默丢弃不发帧
-    /// (web onGroupMemberMutedUpdated 同款)。
+    /// 2252 mute-state change: valid notify → whole-table re-pull; a bad body is silently dropped with no frame sent
+    /// (same as web onGroupMemberMutedUpdated).
     func testGroupMemberMutedNotifyRefreshesAndIgnoresGarbage() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
@@ -760,14 +760,14 @@ final class ChatSessionServiceTests: XCTestCase {
         let frames = t.sent.count
         var garbage = Chirp_Gateway_Packet()
         garbage.msgID = .groupMemberMutedNotify
-        garbage.body = Data([0xff, 0x00, 0x7f])  // wire type 7 不存在,protobuf 必拒
+        garbage.body = Data([0xff, 0x00, 0x7f])  // wire type 7 does not exist; protobuf must reject it
         t.deliver(try encodeFrame(payload: [UInt8](garbage.serializedData())))
         XCTAssertEqual(t.sent.count, frames, "坏 body 丢弃,不重拉")
         service.logout()
     }
 
-    /// 2122 群昵称请求:字段形状 + 原始应答透传;成功不本地改快照——
-    /// 刷新走 2124 notify(操作者也在扇出名里),web setMemberAlias 同款。
+    /// 2122 group-nickname request: field shape + raw response pass-through; on success the snapshot is not changed locally —
+    /// refresh goes through the 2124 notify (the operator is in the fan-out too), same as web setMemberAlias.
     func testSetMemberAliasSendsFieldShapeAndPassesThrough() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
@@ -795,15 +795,15 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    /// 2124 群昵称变更:折叠快照(空串 = 清除)发事件再整表重拉;名册未
-    /// 载入的群忽略折叠;坏 body 静默丢弃(web onGroupMemberAliasUpdated 同款)。
+    /// 2124 group-nickname change: fold into the snapshot (empty string = clear), emit event, then re-pull the whole table; groups whose roster was not
+    /// loaded ignore the fold; a bad body is silently dropped (same as web onGroupMemberAliasUpdated).
     func testAliasUpdatedNotifyFoldsSnapshotAndRefreshes() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
         try loginOk(service, t)
         try deliverGroups(t, [])
 
-        // 名册未载入:2124 先到,不落快照但照常重拉成员行。
+        // Roster not loaded: 2124 arrives first, no snapshot entry but member rows are still re-pulled.
         var early = Chirp_Chat_GroupMemberAliasUpdatedNotify()
         early.groupID = "g9"
         early.userID = "bob"
@@ -812,7 +812,7 @@ final class ChatSessionServiceTests: XCTestCase {
         XCTAssertEqual(try sentPacket(t).msgID, .getUserGroupsReq)
         XCTAssertEqual(service.aliases.aliasOf(groupId: "g9", userId: "bob"), "")
 
-        // 名册已载入的群:折叠生效 + 事件 + 重拉。
+        // Group with a loaded roster: fold takes effect + event + re-pull.
         service.aliases.replace(groupId: "g1", members: [("bob", "老包")])
         var updated = Chirp_Chat_GroupMemberAliasUpdatedNotify()
         updated.groupID = "g1"
@@ -826,7 +826,7 @@ final class ChatSessionServiceTests: XCTestCase {
             return false
         })
 
-        // 空串 = 清除,回退本名;坏 body 不折叠不重拉。
+        // Empty string = clear, fall back to the real name; a bad body causes no fold and no re-pull.
         var cleared = Chirp_Chat_GroupMemberAliasUpdatedNotify()
         cleared.groupID = "g1"
         cleared.userID = "bob"
@@ -836,14 +836,14 @@ final class ChatSessionServiceTests: XCTestCase {
         let frames = t.sent.count
         var garbage = Chirp_Gateway_Packet()
         garbage.msgID = .groupMemberAliasUpdatedNotify
-        garbage.body = Data([0x0f, 0x70])  // wire type 7 不存在,protobuf 必拒
+        garbage.body = Data([0x0f, 0x70])  // wire type 7 does not exist; protobuf must reject it
         t.deliver(try encodeFrame(payload: [UInt8](garbage.serializedData())))
         XCTAssertEqual(t.sent.count, frames, "坏 body 丢弃,不重拉")
         service.logout()
     }
 
-    /// 2248 消息搜索:字段形状(缺省值) + 原始应答透传;空关键词短路
-    /// INVALID_PARAM 不发帧(web searchMessages 同款)。
+    /// 2248 message search: field shape (default values) + raw response pass-through; empty keyword short-circuits to
+    /// INVALID_PARAM with no frame sent (same as web searchMessages).
     func testSearchMessagesSendsFieldShapeAndShortCircuitsEmptyKeyword() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
@@ -859,7 +859,7 @@ final class ChatSessionServiceTests: XCTestCase {
         XCTAssertEqual(body.beforeMessageID, "")
         XCTAssertEqual(body.limit, 20, "缺省 20,服务端钳 [1,50]")
 
-        // 全参形状逐字段透传。
+        // All-parameter shape is passed through field by field.
         let scoped = service.searchMessages(
             keyword: "loot", channelId: "g:g1", contentTypes: [1, 3],
             beforeTimestamp: 5_000, beforeMessageId: "m42", limit: 7)
@@ -880,7 +880,7 @@ final class ChatSessionServiceTests: XCTestCase {
         XCTAssertEqual(resp.code, .ok)
         XCTAssertTrue(resp.hasMore_p)
 
-        // 空关键词:短路回 INVALID_PARAM,不发帧。
+        // Empty keyword: short-circuit to INVALID_PARAM, no frame sent.
         let frames = t.sent.count
         let rejected = try service.searchMessages(keyword: "").get(timeoutSeconds: 2)
         XCTAssertEqual(rejected.code, .invalidParam)
@@ -919,7 +919,7 @@ final class ChatSessionServiceTests: XCTestCase {
         XCTAssertEqual(resp.members.map(\.userID), ["alice", "bob"])
         XCTAssertEqual(resp.members[0].role, .moderator)
         XCTAssertEqual(resp.totalCount, 2)
-        // 名册行顺带重建该群昵称快照:非空行落,空行不落(web 同款)。
+        // Roster rows also rebuild that group's nickname snapshot: non-empty rows land, empty rows do not (same as web).
         XCTAssertEqual(service.aliases.aliasOf(groupId: "g1", userId: "alice"), "群主大人")
         XCTAssertEqual(service.aliases.aliasOf(groupId: "g1", userId: "bob"), "")
         XCTAssertTrue(events.contains {
@@ -929,7 +929,7 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    /// 群消息断线入队,重连重放成功后落 'g:' 会话行(离线队列闭包对群生效)。
+    /// Group messages enqueue on disconnect and, after a successful replay on reconnect, land in a 'g:' session row (the offline-queue closure applies to groups).
     func testGroupOfflineReplayRecordsGroupSession() throws {
         let first = FakeWsTransport()
         var second: FakeWsTransport?
@@ -972,7 +972,7 @@ final class ChatSessionServiceTests: XCTestCase {
         let service = makeService(factory: factory)
         try loginOk(service, t)
 
-        // beforeTimestamp=翻页游标(上一页最早一条的时间戳)。
+        // beforeTimestamp = pagination cursor (timestamp of the earliest message on the previous page).
         let pending = service.loadServerHistory(key: "g:g1", limit: 30, beforeTimestamp: 900)
         let seq = try expectRequest(t, .getHistoryReq)
         let request = try Chirp_Chat_GetHistoryRequest(serializedBytes: lastRequestBody(t))
@@ -1007,7 +1007,7 @@ final class ChatSessionServiceTests: XCTestCase {
         service.logout()
     }
 
-    /// 坏键(登出竞态/结构破损):历史查询返回空,服务端拉取直接失败,不猜频道。
+    /// Bad key (logout race / structural corruption): history queries return empty and server pulls fail outright; no channel guessing.
     func testBadSessionKeyFailsClosed() throws {
         let (t, factory) = singleTransport()
         let service = makeService(factory: factory)
@@ -1015,14 +1015,14 @@ final class ChatSessionServiceTests: XCTestCase {
 
         let frames = t.sent.count
         XCTAssertEqual(service.history(key: "garbage"), [])
-        service.markRead(key: "garbage")  // no-op,不发帧
+        service.markRead(key: "garbage")  // no-op, no frame sent
         XCTAssertThrowsError(try service.loadServerHistory(key: "garbage").get(timeoutSeconds: 2))
         XCTAssertEqual(t.sent.count, frames, "坏键在本地挡下,不上线")
         service.logout()
     }
 
-    /// P6 接线:入站消息真实路径记账→落盘;换实例(重启语义)构造即回灌,
-    /// 预览与未读跨实例存活。
+    /// P6 wiring: inbound messages are accounted on the real path → persisted; constructing a new instance (restart semantics) replays immediately,
+    /// so previews and unread counts survive across instances.
     func testSessionSnapshotPersistsAcrossServiceInstances() throws {
         let mem = MemorySnapshotIO()
         let (t1, f1) = singleTransport()

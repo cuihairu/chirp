@@ -2,10 +2,12 @@ import ChirpAppCore
 import SwiftUI
 import UIKit
 
-/// 我的(05 稿 token 化):72 头像个人卡 + ID 复制 + 在线设备入口 +
-/// 设置列表(通知/词库过滤只读态/深色模式注记/关于)+ 退出登录二次确认。
-/// 深色是规范态、浅色未实现(§6 默认),开关不伪造;词库过滤由服务端
-/// 下发,本端只读展示词条数,不虚构本地开关。
+/// Me tab (tokenized per draft 05): 72pt avatar profile card + ID copy +
+/// online devices entry + settings list (notifications / read-only word
+/// filter status / dark mode note / about) + logout with double-confirm.
+/// Dark is the spec state and light is unimplemented (§6 default); no fake
+/// toggle. The word filter is delivered by the server, so this end only
+/// shows the entry count read-only — no fabricated local toggle.
 struct ProfileView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss

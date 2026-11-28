@@ -68,7 +68,7 @@ export class DeviceApi {
     if (!userId || !deviceId) return;
     // No web-push token yet: fcm/apns tokens stay empty and pushes to this
     // device degrade to the provider's logging transport until the real
-    // Web-Push transport lands (TODO: 真实推送传输).
+    // Web-Push transport lands (TODO: real push transport).
     const resp = await this.conn.request(REGISTER_DEVICE, {
       userId,
       deviceId,

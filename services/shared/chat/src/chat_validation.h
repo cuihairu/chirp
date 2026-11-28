@@ -37,33 +37,38 @@ size_t MaxContentChars(ChannelType type);
 // ValidateSendMessageRequest, so both binary forms enforce it.
 chirp::common::ErrorCode ValidateContentLength(const SendMessageRequest& req);
 
-// 坐标链接（P1 COORD_LINK）：metadata 必须能按 CoordMetadata 解析且 map_id
-// 非空，否则 INVALID_PARAM。只对 COORD_LINK 生效——其他 msg_type 的 metadata
-// 原样透传（协议层不越权校验未启用消息类型的载荷）。
+// Coordinate link (P1 COORD_LINK): the metadata must parse as CoordMetadata
+// and map_id must be non-empty, else INVALID_PARAM. Applies to COORD_LINK
+// only -- other msg_type metadata passes through untouched (the protocol
+// layer does not validate payloads of disabled message types).
 chirp::common::ErrorCode ValidateCoordMetadata(const SendMessageRequest& req);
 
-// 物品链接（P0 ITEM_LINK）：metadata 必须能按 ItemMetadata 解析且 item_id
-// 非空，否则 INVALID_PARAM。与坐标链接同层同一口径——其余 msg_type 的
-// metadata 原样透传。
+// Item link (P0 ITEM_LINK): the metadata must parse as ItemMetadata and
+// item_id must be non-empty, else INVALID_PARAM. Same layer and contract as
+// the coordinate link -- other msg_type metadata passes through untouched.
 chirp::common::ErrorCode ValidateItemMetadata(const SendMessageRequest& req);
 
-// 成就分享（P1 ACHIEVEMENT）：metadata 必须能按 AchievementMetadata 解析且
-// achievement_id 非空，否则 INVALID_PARAM。与坐标/物品链接同层同口径。
+// Achievement share (P1 ACHIEVEMENT): the metadata must parse as
+// AchievementMetadata and achievement_id must be non-empty, else
+// INVALID_PARAM. Same layer and contract as the coordinate/item links.
 chirp::common::ErrorCode ValidateAchievementMetadata(const SendMessageRequest& req);
 
-// 交易状态（P1 TRADE_STATUS）：metadata 必须能按 TradeMetadata 解析且
-// trade_id 非空，否则 INVALID_PARAM。与坐标/物品/成就链接同层同口径；
-// status 为展示文本不锁枚举（新状态值不应被旧服务端挡下）。
+// Trade status (P1 TRADE_STATUS): the metadata must parse as TradeMetadata
+// and trade_id must be non-empty, else INVALID_PARAM. Same layer and
+// contract as the coordinate/item/achievement links; status is display text
+// and its enum is not locked down (new status values must not be blocked by
+// an older server).
 chirp::common::ErrorCode ValidateTradeMetadata(const SendMessageRequest& req);
 
-// 招募卡片（P1 GUILD_RECRUIT/PARTY_RECRUIT）：metadata 必须能按对应
-// Metadata 解析且 guild_id/party_id 非空，否则 INVALID_PARAM。与坐标/
-// 物品/成就/交易链接同层同口径。
+// Recruit cards (P1 GUILD_RECRUIT/PARTY_RECRUIT): the metadata must parse
+// as the corresponding Metadata and guild_id/party_id must be non-empty,
+// else INVALID_PARAM. Same layer and contract as the
+// coordinate/item/achievement/trade links.
 chirp::common::ErrorCode ValidateRecruitMetadata(const SendMessageRequest& req);
 
-// 技能链接（P1 SKILL_LINK）：metadata 必须能按 SkillMetadata 解析且
-// skill_id 非空，否则 INVALID_PARAM。与坐标/物品/成就/交易/招募卡片同层
-// 同口径。
+// Skill link (P1 SKILL_LINK): the metadata must parse as SkillMetadata and
+// skill_id must be non-empty, else INVALID_PARAM. Same layer and contract as
+// the coordinate/item/achievement/trade links and recruit cards.
 chirp::common::ErrorCode ValidateSkillMetadata(const SendMessageRequest& req);
 
 chirp::common::ErrorCode ValidateSendMessageRequest(const SendMessageRequest& req,

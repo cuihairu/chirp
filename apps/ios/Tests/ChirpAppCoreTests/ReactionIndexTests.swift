@@ -2,7 +2,7 @@ import ChirpProtos
 import XCTest
 @testable import ChirpAppCore
 
-/// 快捷反应数据面(P4a):增量事件记账、聚合覆盖、清零删槽、owner 语义。
+/// Quick-reaction data plane (P4a): incremental event accounting, aggregation override, clear-to-delete slot, owner semantics.
 final class ReactionIndexTests: XCTestCase {
     private var index: ReactionIndex!
 
@@ -30,17 +30,17 @@ final class ReactionIndexTests: XCTestCase {
     }
 
     func testRemoveClampsAtZeroAndSkipsEmptyKeys() {
-        // 未知消息/未知槽的 remove 不产生负数,也不引入新槽。
+        // Removing an unknown message/slot produces no negative count and introduces no new slot.
         index.record(messageId: "m1", emoji: "👍", userId: "bob", added: false, selfId: "alice")
         XCTAssertTrue(index.tallies(messageId: "m1").isEmpty)
-        // 空 id / 空 emoji 事件直接丢弃。
+        // Events with an empty id / empty emoji are dropped outright.
         index.record(messageId: "", emoji: "👍", userId: "bob", added: true, selfId: "alice")
         index.record(messageId: "m1", emoji: "", userId: "bob", added: true, selfId: "alice")
         XCTAssertTrue(index.tallies(messageId: "m1").isEmpty)
     }
 
     func testApplyAggregateOverridesSlot() {
-        // 先到他人事件,再用服务端聚合覆盖(ADD_REACTION_RESP 是真相)。
+        // Another user's event arrives first, then the server aggregate overrides it (ADD_REACTION_RESP is authoritative).
         index.record(messageId: "m1", emoji: "👍", userId: "bob", added: true, selfId: "alice")
         var reaction = Chirp_Chat_MessageReaction()
         reaction.messageID = "m1"
@@ -53,7 +53,7 @@ final class ReactionIndexTests: XCTestCase {
         XCTAssertEqual(tallies.count, 1)
         XCTAssertEqual(tallies[0].count, 5, "聚合覆盖而非增量叠加")
         XCTAssertTrue(tallies[0].isMine)
-        // 聚合 count=0 / 空 emoji 不落(清零语义与事件流一致)。
+        // An aggregate with count=0 / empty emoji does not land (clear semantics match the event stream).
         var zero = Chirp_Chat_MessageReaction()
         zero.emoji = "👍"
         zero.count = 0

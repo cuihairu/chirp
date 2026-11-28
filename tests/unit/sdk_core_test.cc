@@ -48,7 +48,7 @@ protected:
 };
 
 // ---------------------------------------------------------------------------
-// MemoryMessageStore 纯单元用例(离线,不建连接)。
+// MemoryMessageStore pure unit cases (offline, no connections).
 // ---------------------------------------------------------------------------
 namespace {
 
@@ -84,7 +84,7 @@ TEST(MemoryMessageStoreTest, LoadReturnsNewestFirstWithLimitAndFilter) {
   EXPECT_EQ(capped[0].content(), "c");
   EXPECT_EQ(capped[1].content(), "b");
 
-  // before_timestamp 语义:严格早于该时间戳的消息(300 不含)。
+  // before_timestamp semantics: strictly earlier than that timestamp (300 excluded).
   const auto before = store.Load(chirp::chat::WORLD, "world", 10, 300);
   ASSERT_EQ(before.size(), 2u);
   EXPECT_EQ(before[0].content(), "b");
@@ -95,18 +95,19 @@ TEST(MemoryMessageStoreTest, LoadReturnsNewestFirstWithLimitAndFilter) {
 }
 
 TEST(MemoryMessageStoreTest, SaveDedupsRepeatedMessageIdDelivery) {
-  // P1-5 AT_MOST_ONCE 消费端执行:同一消息的重复投递副本(补投与在线
-  // 竞态、ack 超时重投)按 message_id 丢弃,UI 层不重复入库。
+  // P1-5 AT_MOST_ONCE consumer-side enforcement: duplicate delivery copies of
+  // the same message (backfill vs. online race, re-delivery after an ack
+  // timeout) are dropped by message_id, so the UI layer never stores them twice.
   chirp::sdk::MemoryMessageStore store;
   store.Save(MakeStoredMessage("world", 100, "first"));
-  auto dup = MakeStoredMessage("world", 100, "first");  // 同 message_id,不同投递
+  auto dup = MakeStoredMessage("world", 100, "first");  // same message_id, different delivery
   dup.set_delivery_id("dlv_replay");
   store.Save(dup);
   auto loaded = store.Load(chirp::chat::WORLD, "world", 10);
   ASSERT_EQ(loaded.size(), 1u);
-  EXPECT_EQ(loaded[0].delivery_id(), "");  // 保留首投副本,重投副本被丢弃
+  EXPECT_EQ(loaded[0].delivery_id(), "");  // the first copy is kept, the re-delivered copy is dropped
 
-  // 不同 message_id 照常入库;空 message_id 不参与去重。
+  // Different message_ids are stored as usual; an empty message_id does not participate in dedup.
   store.Save(MakeStoredMessage("world", 200, "second"));
   chirp::chat::ChatMessage anon = dup;
   anon.clear_message_id();
@@ -162,21 +163,22 @@ TEST(MemoryMessageStoreTest, CleanupRemovesOlderAndPrunesBuckets) {
   const auto world = store.Load(chirp::chat::WORLD, "world", 10);
   ASSERT_EQ(world.size(), 1u);
   EXPECT_EQ(world[0].content(), "keep");
-  // 整桶被清掉后 Load 回空,不残留空桶。
+  // Once the whole bucket is emptied, Load returns empty; no empty bucket is left behind.
   EXPECT_TRUE(store.Load(chirp::chat::WORLD, "arena", 10).empty());
 }
 
 TEST(MemoryMessageStoreTest, ReadTrackingDefaultsToUnreadZero) {
   chirp::sdk::MemoryMessageStore store;
   store.Save(MakeStoredMessage("world", 100, "a"));
-  // 基类默认实现:不跟踪已读,计数恒 0,MarkRead 无副作用。
+  // Base-class default implementation: no read tracking, count always 0, MarkRead has no effect.
   store.MarkRead(chirp::chat::WORLD, "world", "m-100");
   EXPECT_EQ(store.GetUnreadCount(chirp::chat::WORLD, "world"), 0);
 }
 
 // ---------------------------------------------------------------------------
-// WordFilterInterceptor 纯单元用例(离线,不建连接)。语义对齐服务端
-// chirp::chat::WordFilter 的词库格式与替换/拒绝行为。
+// WordFilterInterceptor pure unit cases (offline, no connections). Semantics
+// mirror the server-side chirp::chat::WordFilter lexicon format and
+// replace/reject behavior.
 // ---------------------------------------------------------------------------
 TEST(WordFilterInterceptorTest, ParseLexiconDropsBlanksCommentsAndDedupes) {
   const auto terms = chirp::sdk::ParseWordLexicon({
@@ -187,7 +189,7 @@ TEST(WordFilterInterceptorTest, ParseLexiconDropsBlanksCommentsAndDedupes) {
       "  dummy\r\n",
       "论坛",
   });
-  // lower + 去重 + 字典序(与<std::set> 一致)。
+  // lower + dedup + lexicographic order (matching std::set).
   ASSERT_EQ(terms.size(), 3u);
   EXPECT_EQ(terms[0], "dummy");
   EXPECT_EQ(terms[1], "spam");
@@ -202,7 +204,7 @@ TEST(WordFilterInterceptorTest, ReplaceMasksHitsAndCollapsesAdjacentRuns) {
   chirp::chat::SendMessageRequest msg;
   msg.set_content("Bad DOG and bad dog");
   EXPECT_TRUE(filter.OnBeforeSend(msg));
-  // 未命中区间保留原大小写,两次命中各自塌缩成一次替换。
+  // Unmatched spans keep their original case; each of the two hits collapses into one replacement.
   EXPECT_EQ(msg.content(), "** and **");
   EXPECT_EQ(filter.word_count(), 1u);
 }
@@ -216,7 +218,7 @@ TEST(WordFilterInterceptorTest, ReplaceCollapsesOverlappingTermRuns) {
   chirp::chat::SendMessageRequest msg;
   msg.set_content("abc");
   EXPECT_TRUE(filter.OnBeforeSend(msg));
-  // 两个词的命中区间首尾相接,重建时塌缩成一次替换。
+  // The two hits' match intervals meet end-to-end; reconstruction collapses them into one replacement.
   EXPECT_EQ(msg.content(), "#");
 }
 
@@ -226,7 +228,7 @@ TEST(WordFilterInterceptorTest, ReplaceKeepsUtf8BytesAroundAsciiHits) {
   chirp::sdk::WordFilterInterceptor filter(opts);
 
   chirp::chat::SendMessageRequest msg;
-  // ASCII 词按 lower 命中;中文字节(UTF-8 多字节)两侧原样保留。
+  // ASCII words match via lower; Chinese bytes (UTF-8 multibyte) are preserved as-is on both sides.
   msg.set_content("你好 damn 世界,真是脏话啊");
   EXPECT_TRUE(filter.OnBeforeSend(msg));
   EXPECT_EQ(msg.content(), "你好 ** 世界,真是**啊");
@@ -245,7 +247,7 @@ TEST(WordFilterInterceptorTest, RejectPolicyBlocksHitAndPassesCleanText) {
   chirp::chat::SendMessageRequest clean;
   clean.set_content("perfectly fine");
   EXPECT_TRUE(filter.OnBeforeSend(clean));
-  EXPECT_EQ(clean.content(), "perfectly fine");  // 无命中不改写
+  EXPECT_EQ(clean.content(), "perfectly fine");  // no hit means no rewrite
 }
 
 TEST(WordFilterInterceptorTest, EmptyLexiconIsANoOp) {
@@ -593,7 +595,7 @@ class FakeGateway {
   asio::io_context io_;
   asio::ip::tcp::acceptor acceptor_;
   uint16_t port_;
-  std::shared_ptr<asio::ip::tcp::socket> socket_;  // gateway io 线程专有
+  std::shared_ptr<asio::ip::tcp::socket> socket_;  // owned exclusively by the gateway io thread
   std::atomic<bool> client_connected_{false};
   std::array<uint8_t, 8192> read_buf_{};
   size_t partial_ = 0;
@@ -721,9 +723,10 @@ TEST_F(ChatClientLoopbackTest, ConnectLoginSendMessageAndReceiveNotify) {
 }
 
 TEST_F(ChatClientLoopbackTest, LoginCarriesDeclaredLevel) {
-  // 登录声明的等级(世界频道门槛,game_chat_features P1)原样上 LOGIN_REQ。
-  // 响应只在 handler 写完 seen 之后才回来,测试线程读 seen 经 socket 往返 +
-  // promise 两次同步,无竞态。
+  // The level declared at login (world-channel gate, game_chat_features P1)
+  // travels on LOGIN_REQ verbatim. The response only comes back after the
+  // handler has finished writing `seen`; the test thread reads it over the
+  // socket round-trip plus two promise synchronizations, so there is no race.
   chirp::auth::LoginRequest seen;
   FakeGateway gateway([&](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() == chirp::gateway::LOGIN_REQ) {
@@ -758,8 +761,9 @@ TEST_F(ChatClientLoopbackTest, LoginCarriesDeclaredLevel) {
 }
 
 TEST_F(ChatClientLoopbackTest, LoginDeclaresGzipCapability) {
-  // 消息压缩消费面(game_chat_features P2):SDK 自带 gzip 解压路径,登录即
-  // 声明 supports_gzip,服务端历史读回可对本会话发 gzip 形态。
+  // Message-compression consumer side (game_chat_features P2): the SDK ships a
+  // gzip decompression path and declares supports_gzip at login, so the server
+  // may send history read-back in gzip form for this session.
   chirp::auth::LoginRequest seen;
   FakeGateway gateway([&](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() == chirp::gateway::LOGIN_REQ) {
@@ -794,7 +798,7 @@ TEST_F(ChatClientLoopbackTest, LoginDeclaresGzipCapability) {
 }
 
 TEST_F(ChatClientLoopbackTest, LoginDefaultsToUndeclaredLevel) {
-  // 缺省臂:不带 level 的登录声明 0(未声明),服务端门槛关闭路径不受影响。
+  // Default arm: a login without a level declares 0 (undeclared), leaving the server-side gate-disabled path unaffected.
   chirp::auth::LoginRequest seen;
   FakeGateway gateway([&](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() == chirp::gateway::LOGIN_REQ) {
@@ -1603,7 +1607,7 @@ TEST_F(ChatClientLoopbackTest, NotifySubscribeReceivesBodyAndUnsubscribeStops) {
   ChatClient client(LoopbackConfig(gateway.port()));
   client.Connect();
   WaitState(client, ConnectionState::Connected);
-  gateway.WaitClient();  // 接受完成前 Push 会被 null socket_ 静默丢弃
+  gateway.WaitClient();  // before accept completes, a Push is silently dropped by the null socket_
 
   std::promise<std::string> first_body;
   auto handle = client.OnNotify(chirp::gateway::CHAT_MESSAGE_NOTIFY,
@@ -1632,8 +1636,9 @@ TEST_F(ChatClientLoopbackTest, NotifySubscribeReceivesBodyAndUnsubscribeStops) {
   client.Disconnect();
 }
 
-// sequence==0 且非 KICK/CHAT/PONG 特化通道的包走 switch 的 default 臂:
-// 通用 OnNotify 订阅者照常拿到原始 body。
+// Packets with sequence==0 that are not on the KICK/CHAT/PONG specialized
+// channels take the switch's default arm: generic OnNotify subscribers still
+// get the raw body.
 TEST_F(ChatClientLoopbackTest, GenericNotifyIdFallsThroughToOnNotify) {
   FakeGateway gateway([](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() == chirp::gateway::LOGIN_REQ) {
@@ -1651,7 +1656,7 @@ TEST_F(ChatClientLoopbackTest, GenericNotifyIdFallsThroughToOnNotify) {
   ChatClient client(LoopbackConfig(gateway.port()));
   client.Connect();
   WaitState(client, ConnectionState::Connected);
-  gateway.WaitClient();  // 接受完成前 Push 会被 null socket_ 静默丢弃
+  gateway.WaitClient();  // before accept completes, a Push is silently dropped by the null socket_
 
   std::promise<std::string> pushed;
   auto handle = client.OnNotify(chirp::gateway::GET_HISTORY_RESP,
@@ -2034,12 +2039,12 @@ TEST_F(ChatClientLoopbackTest, UnknownNotifyIsDispatchedAndIgnored) {
 }
 
 // ---------------------------------------------------------------------------
-// 钩子接口接线(MessageInterceptor / ChatEventListener / AuthProvider /
-// CommandHandler / MessageStore)。所有钩子在 io 线程触发,测试用
-// promise/mutex 与测试线程同步。
+// Hook-interface wiring (MessageInterceptor / ChatEventListener / AuthProvider /
+// CommandHandler / MessageStore). All hooks fire on the io thread; the test
+// synchronizes with the test thread using promises/mutexes.
 // ---------------------------------------------------------------------------
 
-// 记录型监听器:捕获状态序列与生命周期事件。
+// Recording listener: captures the state sequence and lifecycle events.
 class RecordingListener : public chirp::sdk::ChatEventListener {
  public:
   void OnConnectionStateChanged(int state) override {
@@ -2078,7 +2083,7 @@ class RecordingListener : public chirp::sdk::ChatEventListener {
   int reconnected = 0;
 };
 
-// 脚本化拦截器:用 std::function 定制两个拦截点,回调触发打旗标。
+// Scripted interceptor: the two interception points are customized via std::function, and callbacks raise flags when triggered.
 class ScriptedInterceptor : public chirp::sdk::MessageInterceptor {
  public:
   std::function<bool(chirp::chat::SendMessageRequest&)> on_before_send;
@@ -2102,7 +2107,7 @@ class ScriptedInterceptor : public chirp::sdk::MessageInterceptor {
   }
 };
 
-// 固定 token 的认证提供者,记录 GetToken/OnTokenExpired/OnAuthResult 调用。
+// Auth provider with a fixed token, recording GetToken/OnTokenExpired/OnAuthResult calls.
 class ScriptedAuthProvider : public chirp::sdk::AuthProvider {
  public:
   explicit ScriptedAuthProvider(std::string token) : token_(std::move(token)) {}
@@ -2112,7 +2117,7 @@ class ScriptedAuthProvider : public chirp::sdk::AuthProvider {
     return token_;
   }
   void OnTokenExpired(std::function<void(const std::string&)> renew) override {
-    // 先写 renew 再发布 expired_calls,测试线程轮询到计数即可安全取用。
+    // Store renew before publishing expired_calls, so once the test thread polls the counter it can safely use the callback.
     last_renew = std::move(renew);
     ++expired_calls;
   }
@@ -2131,7 +2136,7 @@ class ScriptedAuthProvider : public chirp::sdk::AuthProvider {
   std::string token_;
 };
 
-// 最小命令处理器:记录 Execute 入参,返回值可脚本化。
+// Minimal command handler: records Execute arguments; the return value is scriptable.
 class RecordingCommand : public chirp::sdk::CommandHandler {
  public:
   RecordingCommand(std::string name, bool result)
@@ -2155,7 +2160,7 @@ class RecordingCommand : public chirp::sdk::CommandHandler {
   bool result_;
 };
 
-// 服务端看到的 SEND_MESSAGE_REQ 计数(带互斥的内容捕获)。
+// Count of SEND_MESSAGE_REQ as seen by the server (content capture under a mutex).
 struct SendCapture {
   std::mutex mu;
   int count = 0;
@@ -2172,14 +2177,14 @@ struct SendCapture {
   }
 };
 
-// 登录响应脚本:第 n 次 LOGIN_REQ 回 code_n;记录收到的 token。
+// Login response script: the n-th LOGIN_REQ gets code_n; received tokens are recorded.
 struct LoginScript {
   std::mutex mu;
   int count = 0;
   std::vector<std::string> tokens;
   std::vector<chirp::common::ErrorCode> codes;
 
-  // 记录请求并返回应答。codes 未覆盖的请求默认回 OK。
+  // Records the request and returns a response. Requests not covered by codes default to OK.
   chirp::auth::LoginResponse OnLogin(const chirp::gateway::Packet& pkt) {
     chirp::auth::LoginRequest req;
     req.ParseFromArray(pkt.body().data(), static_cast<int>(pkt.body().size()));
@@ -2368,7 +2373,7 @@ TEST_F(ChatClientLoopbackTest, InterceptorRewritesIncomingMessageButNotRawFrame)
             std::future_status::ready);
   EXPECT_EQ(shown_future.get(), "clean dirty");
 
-  // 原始分发不受拦截器改写影响:OnNotify 拿到的仍是 wire body。
+  // Raw dispatch is unaffected by interceptor rewrites: OnNotify still gets the wire body.
   ASSERT_EQ(raw_future.wait_for(std::chrono::milliseconds(kWaitMs)),
             std::future_status::ready);
   chirp::chat::ChatMessage raw;
@@ -2442,9 +2447,10 @@ TEST_F(ChatClientLoopbackTest, ListenerSeesLifecycleAndReconnectSequence) {
   LoginSync(client, "t");
 
   gateway.DropConnections();
-  // CI coverage runner 的 io 线程可能被抢占秒级(断线回调、重连成功后的
-  // OnReconnected fan-out 都在 io 线程),轮询窗口给足 3s;正常路径毫秒级
-  // 即 break,窗口只在调度被饿时兜底。
+  // The CI coverage runner's io thread can be preempted for seconds at a time
+  // (both the disconnect callback and the post-reconnect OnReconnected fan-out
+  // run on the io thread), so the poll window gets a full 3s; the normal path
+  // breaks within milliseconds and the window is only a backstop against starvation.
   for (int i = 0; i < 1500; ++i) {
     {
       std::lock_guard<std::mutex> lock(listener->mu);
@@ -2458,7 +2464,7 @@ TEST_F(ChatClientLoopbackTest, ListenerSeesLifecycleAndReconnectSequence) {
     std::lock_guard<std::mutex> lock(listener->mu);
     ASSERT_FALSE(listener->reconnectings.empty());
     EXPECT_EQ(listener->reconnectings[0].first, 1);
-    // 500ms 基础退避 ±20% 抖动。
+    // 500ms base backoff with ±20% jitter.
     EXPECT_GE(listener->reconnectings[0].second, 400);
     EXPECT_LE(listener->reconnectings[0].second, 600);
   }
@@ -2472,7 +2478,7 @@ TEST_F(ChatClientLoopbackTest, ListenerSeesLifecycleAndReconnectSequence) {
   }
   {
     std::lock_guard<std::mutex> lock(listener->mu);
-    // Connecting -> Connected -> LoggedIn -> WaitingReconnect -> 重连
+    // Connecting -> Connected -> LoggedIn -> WaitingReconnect -> reconnect
     // Connecting -> Connected。
     const std::vector<int> want = {
         static_cast<int>(ConnectionState::Connecting),
@@ -2637,7 +2643,7 @@ TEST_F(ChatClientLoopbackTest, AuthProviderSuppliesTokenForEmptyLogin) {
   client.Disconnect();
 }
 
-// AUTH_FAILED -> 续期(renew) -> 重登成功的完整链路。
+// The full chain: AUTH_FAILED -> renewal (renew) -> re-login succeeds.
 TEST_F(ChatClientLoopbackTest, AuthProviderRenewRecoversFromExpiredToken) {
   LoginScript script;
   {
@@ -2664,7 +2670,7 @@ TEST_F(ChatClientLoopbackTest, AuthProviderRenewRecoversFromExpiredToken) {
     login_promise.set_value(ec);
   });
 
-  // 游戏侧异步刷新 token 后调 renew。
+  // The game refreshes its token asynchronously and then calls renew.
   for (int i = 0; i < 2500 && provider->expired_calls.load() == 0; ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
@@ -2682,7 +2688,7 @@ TEST_F(ChatClientLoopbackTest, AuthProviderRenewRecoversFromExpiredToken) {
   }
   {
     std::lock_guard<std::mutex> lock(listener->mu);
-    // 两次判定:先 AUTH_FAILED(续期前),再 OK。
+    // Two verdicts: first AUTH_FAILED (before renewal), then OK.
     const std::vector<int> want_codes = {
         static_cast<int>(chirp::common::AUTH_FAILED),
         static_cast<int>(chirp::common::OK),
@@ -2705,9 +2711,10 @@ TEST_F(ChatClientLoopbackTest, AuthProviderRenewRecoversFromExpiredToken) {
   client.Disconnect();
 }
 
-// 游戏不调 renew:续期超时后按设计文档进入 Disconnected 并回报失败。
+// The game never calls renew: after the renewal times out the design doc says
+// to enter Disconnected and report the failure.
 TEST_F(ChatClientLoopbackTest, AuthProviderUnrenewedLoginTimesOutToDisconnected) {
-  ChatConfig config = LoopbackConfig(0);  // port 稍后填
+  ChatConfig config = LoopbackConfig(0);  // port filled in later
   config.request_timeout_ms = 200;
 
   LoginScript script;
@@ -2738,11 +2745,11 @@ TEST_F(ChatClientLoopbackTest, AuthProviderUnrenewedLoginTimesOutToDisconnected)
             std::future_status::ready);
   EXPECT_EQ(login_future.get(), make_error_code(ChatError::LoginFailed));
   EXPECT_EQ(provider->expired_calls.load(), 1);
-  // 超时路径先 SetState 再回调,这里状态必已是 Disconnected。
+  // The timeout path calls SetState before the callback, so the state here is necessarily already Disconnected.
   EXPECT_EQ(client.GetState(), ConnectionState::Disconnected);
 }
 
-// 续期后仍 AUTH_FAILED:不再触发第二次 OnTokenExpired,直接失败。
+// Still AUTH_FAILED after renewal: OnTokenExpired is not fired a second time; it fails directly.
 TEST_F(ChatClientLoopbackTest, AuthProviderRenewedFailureDoesNotRenewAgain) {
   LoginScript script;
   {
@@ -2777,11 +2784,11 @@ TEST_F(ChatClientLoopbackTest, AuthProviderRenewedFailureDoesNotRenewAgain) {
             std::future_status::ready);
   EXPECT_EQ(login_future.get(), make_error_code(ChatError::LoginFailed));
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
-  EXPECT_EQ(provider->expired_calls.load(), 1);  // 不二次续期
+  EXPECT_EQ(provider->expired_calls.load(), 1);  // no second renewal
   client.Disconnect();
 }
 
-// 续期挂起期间发起新一轮 Login:旧回调以 LoginFailed 收尾,新链接管。
+// A new Login started while a renewal is pending: the old callback finishes as LoginFailed and the new connection takes over.
 TEST_F(ChatClientLoopbackTest, AuthProviderPendingRenewalSupersededByNewLogin) {
   LoginScript script;
   {
@@ -2810,7 +2817,7 @@ TEST_F(ChatClientLoopbackTest, AuthProviderPendingRenewalSupersededByNewLogin) {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
   ASSERT_EQ(provider->expired_calls.load(), 1);
-  // 不调 renew,直接发起新登录(显式 token)。
+  // No renew call; a new login starts directly (explicit token).
   std::promise<std::error_code> second_done;
   auto second_future = second_done.get_future();
   client.Login("direct-token",
@@ -2832,14 +2839,18 @@ TEST_F(ChatClientLoopbackTest, AuthProviderPendingRenewalSupersededByNewLogin) {
   client.Disconnect();
 }
 
-// 超时已被判定后游戏侧才调 renew:迟到闭包必须被无视,不得复活状态机
-// 或再发登录包。
+// The game calls renew after the timeout has already been decided: the late
+// closure must be ignored, neither reviving the state machine nor sending
+// another login packet.
 TEST_F(ChatClientLoopbackTest, AuthProviderLateRenewIgnoredAfterTimeout) {
   ChatConfig config = LoopbackConfig(0);
-  // 预算要远大于回环响应在 io 线程上的处理延迟:200ms 时高负载下通用
-  // 请求超时会先于 AUTH_FAILED 响应处理落地,登录以 Timeout(6) 收尾、
-  // 续期路径(expired_calls)根本没走到。2s 只影响"游戏不调 renew"的
-  // 等待窗,迟到续期断言在 login 完成后才发生,预算放宽不弱化语义。
+  // The budget must be far larger than the loopback response's processing
+  // latency on the io thread: at 200ms, under heavy load the generic request
+  // timeout lands before the AUTH_FAILED response is processed, the login ends
+  // in Timeout(6), and the renewal path (expired_calls) is never reached. The
+  // 2s only widens the wait window for the "game never calls renew" case; the
+  // late-renewal assertion happens after login completes, so a looser budget
+  // does not weaken the semantics.
   config.request_timeout_ms = 2000;
 
   LoginScript script;
@@ -2870,7 +2881,7 @@ TEST_F(ChatClientLoopbackTest, AuthProviderLateRenewIgnoredAfterTimeout) {
   EXPECT_EQ(login_future.get(), make_error_code(ChatError::LoginFailed));
   ASSERT_EQ(provider->expired_calls.load(), 1);
 
-  // 超时判定后迟到续期:闭包照常 post,但必须原地返回。
+  // A late renewal after the timeout verdict: the closure is posted as usual but must return immediately.
   provider->last_renew("late-token");
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
   EXPECT_EQ(client.GetState(), ConnectionState::Disconnected);
@@ -2882,7 +2893,7 @@ TEST_F(ChatClientLoopbackTest, AuthProviderLateRenewIgnoredAfterTimeout) {
   client.Disconnect();
 }
 
-// 续期回调交回空 token:本轮登录以 LoginFailed 收尾,连接保持不拆。
+// The renewal callback hands back an empty token: this login ends as LoginFailed while the connection stays up.
 TEST_F(ChatClientLoopbackTest, AuthProviderRenewWithEmptyTokenFailsLogin) {
   LoginScript script;
   {
@@ -2911,12 +2922,12 @@ TEST_F(ChatClientLoopbackTest, AuthProviderRenewWithEmptyTokenFailsLogin) {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
   ASSERT_EQ(provider->expired_calls.load(), 1);
-  provider->last_renew("");  // 游戏侧续期失败,交回空 token
+  provider->last_renew("");  // the game's renewal failed and handed back an empty token
 
   ASSERT_EQ(login_future.wait_for(std::chrono::milliseconds(kWaitMs)),
             std::future_status::ready);
   EXPECT_EQ(login_future.get(), make_error_code(ChatError::LoginFailed));
-  // 与超时路径不同:活跃续期只报失败,不主动拆掉还活着的连接。
+  // Unlike the timeout path, an active renewal only reports failure and does not actively tear down the still-live connection.
   EXPECT_EQ(client.GetState(), ConnectionState::Connected);
   EXPECT_EQ(provider->expired_calls.load(), 1);
   {
@@ -2926,7 +2937,7 @@ TEST_F(ChatClientLoopbackTest, AuthProviderRenewWithEmptyTokenFailsLogin) {
   client.Disconnect();
 }
 
-// 续期挂起期间显式断开:悬挂的 Login 回调以 Closed 收尾,不悬挂到超时。
+// Explicit disconnect while a renewal is pending: the hanging Login callback finishes as Closed instead of waiting for the timeout.
 TEST_F(ChatClientLoopbackTest, DisconnectFlushesPendingRenewal) {
   LoginScript script;
   {
@@ -2960,7 +2971,7 @@ TEST_F(ChatClientLoopbackTest, DisconnectFlushesPendingRenewal) {
   ASSERT_EQ(login_future.wait_for(std::chrono::milliseconds(kWaitMs)),
             std::future_status::ready);
   EXPECT_EQ(login_future.get(), make_error_code(ChatError::Closed));
-  // flush 回调先于 DoClose 之后的 SetState 执行,状态用等待收敛。
+  // The flush callback runs before SetState (which follows DoClose), so wait for the state to converge.
   WaitState(client, ConnectionState::Disconnected);
   EXPECT_EQ(client.GetState(), ConnectionState::Disconnected);
 }
@@ -2981,7 +2992,7 @@ TEST_F(ChatClientLoopbackTest, CommandIsHandledLocallyWithoutSending) {
     }
   });
 
-  // 所有权交给 SDK(唯一),测试侧用裸指针读取记录。
+  // Ownership is handed to the SDK (sole owner); the test side reads the records through a raw pointer.
   auto* trade = new RecordingCommand("trade", true);
   ChatClient client(LoopbackConfig(gateway.port()));
   client.RegisterCommand(std::unique_ptr<chirp::sdk::CommandHandler>(trade));
@@ -3002,7 +3013,7 @@ TEST_F(ChatClientLoopbackTest, CommandIsHandledLocallyWithoutSending) {
   client.Disconnect();
 }
 
-// 命令名匹配但 Execute 返回 false,且没有其他 handler:消息本地丢弃。
+// The command name matches but Execute returns false, and no other handler exists: the message is dropped locally.
 TEST_F(ChatClientLoopbackTest, UnclaimedCommandIsDroppedLocally) {
   SendCapture sends;
   FakeGateway gateway([&](const chirp::gateway::Packet& pkt, auto send) {
@@ -3026,22 +3037,22 @@ TEST_F(ChatClientLoopbackTest, UnclaimedCommandIsDroppedLocally) {
   WaitState(client, ConnectionState::Connected);
   LoginSync(client, "t");
 
-  // "/trade"(无参数):命令名匹配、Execute 返回 false -> 本地丢弃。
+  // "/trade" (no arguments): command name matches, Execute returns false → dropped locally.
   client.SendMessage("bob", "/trade");
-  // "/dance":无 handler 认领 -> 本地丢弃,Execute 不会被调用。
+  // "/dance": no handler claims it → dropped locally, Execute is never invoked.
   client.SendMessage("bob", "/dance");
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
 
   EXPECT_EQ(sends.Count(), 0);
   {
     std::lock_guard<std::mutex> lock(trade->mu);
-    ASSERT_EQ(trade->executed_args.size(), 1u);  // 只有 "/trade" 命中
+    ASSERT_EQ(trade->executed_args.size(), 1u);  // only "/trade" hit
     EXPECT_EQ(trade->executed_args[0], "");
   }
   client.Disconnect();
 }
 
-// 零命令注册:'/' 消息按普通文本发送(向后兼容)。
+// Zero commands registered: a '/' message is sent as ordinary text (backwards compatible).
 TEST_F(ChatClientLoopbackTest, SlashMessagePassesThroughWithoutCommands) {
   SendCapture sends;
   FakeGateway gateway([&](const chirp::gateway::Packet& pkt, auto send) {
@@ -3075,7 +3086,7 @@ TEST_F(ChatClientLoopbackTest, SlashMessagePassesThroughWithoutCommands) {
   client.Disconnect();
 }
 
-// 收发消息都落 store;转发查询 newest-first。
+// Both sent and received messages land in the store; forwarding queries are newest-first.
 TEST_F(ChatClientLoopbackTest, StoreSavesReceivedAndSentMessages) {
   FakeGateway gateway([&](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() == chirp::gateway::LOGIN_REQ) {
@@ -3104,7 +3115,7 @@ TEST_F(ChatClientLoopbackTest, StoreSavesReceivedAndSentMessages) {
   EXPECT_EQ(world[0].content(), "recv-text");
 
   client.SendMessage("bob", "sent-text");
-  // user_id_="user-1" > "bob",私聊 channel_id 为 "bob|user-1"。
+  // user_id_="user-1" > "bob", so the private channel_id is "bob|user-1".
   const std::string private_channel = "bob|user-1";
   for (int i = 0; i < 2500; ++i) {
     if (!client.LoadHistory(chirp::chat::PRIVATE, private_channel, 10).empty()) {
@@ -3119,14 +3130,14 @@ TEST_F(ChatClientLoopbackTest, StoreSavesReceivedAndSentMessages) {
 
   client.MarkRead(chirp::chat::PRIVATE, private_channel, priv[0].message_id());
   EXPECT_EQ(client.GetUnreadCount(chirp::chat::PRIVATE, private_channel), 0);
-  // 清理"远期之前"的全部消息。
+  // Cleanup everything "before the far future".
   client.CleanupMessages(9999999999999LL);
   EXPECT_TRUE(client.LoadHistory(chirp::chat::PRIVATE, private_channel, 10).empty());
   client.Disconnect();
 }
 
 TEST_F(ChatClientLoopbackTest, StorePassThroughWithoutStoreIsNoop) {
-  // 端口 1 仅为占位:不调用 Connect(),不会有任何 TCP 活动。
+  // Port 1 is only a placeholder: Connect() is never called, so there is no TCP activity at all.
   ChatClient client(LoopbackConfig(1));
   EXPECT_TRUE(client.LoadHistory(chirp::chat::WORLD, "world", 10).empty());
   EXPECT_EQ(client.GetUnreadCount(chirp::chat::WORLD, "world"), 0);
@@ -3576,12 +3587,14 @@ TEST_F(SdkClientTest, ConvenienceMethodsLongArgsHeapCallbacksReportNotConnected)
 }
 
 // ---------------------------------------------------------------------------
-// Convenience API(类型化请求-响应便捷方法)端到端:每个方法至少一条往返
-// 用例(请求字段透传 + 响应解析);本地参数校验、NotConnected、BadResponse、
-// 超时各有一条专属用例。ec 契约:只报传输/协议错误,业务码读 resp.code()。
+// Convenience API (typed request-response helpers) end-to-end: each method has
+// at least one round-trip case (request field pass-through + response parsing);
+// local param validation, NotConnected, BadResponse, and timeout each get a
+// dedicated case. The ec contract: only transport/protocol errors go into ec,
+// business codes are read from resp.code().
 // ---------------------------------------------------------------------------
 
-// 同步发起一次便捷调用:等待回调,返回响应体,ec 写回 ec_out。
+// Issues one convenience call synchronously: waits for the callback, returns the response body, and writes ec back to ec_out.
 template <typename Resp>
 Resp WaitConvenienceRpc(
     const std::function<void(std::function<void(const std::error_code&, const Resp&)>)>& invoke,
@@ -3598,8 +3611,9 @@ Resp WaitConvenienceRpc(
 
 class ConvenienceApiTest : public ChatClientLoopbackTest {
  protected:
-  // 登录脚本化;LOGIN 之外的包交给用例提供的 dispatcher(未匹配的帧忽略,
-  // 以免 TearDown 的 LOGOUT_REQ 触发误断言)。
+  // Login is scripted; packets other than LOGIN go to the dispatcher supplied
+  // by the case (unmatched frames are ignored so TearDown's LOGOUT_REQ does not
+  // trigger a false assertion).
   void StartGateway(FramedHandler dispatcher) {
     gateway_ = std::make_unique<FakeGateway>(
         [dispatcher = std::move(dispatcher)](const chirp::gateway::Packet& pkt, auto send) {
@@ -3644,7 +3658,7 @@ class ConvenienceApiTest : public ChatClientLoopbackTest {
     gateway_.reset();
   }
 
-  // 响应帧样板:回显 sequence,挂 resp_msg_id 与序列化 body。
+  // Response frame template: echoes the sequence, attaches resp_msg_id and the serialized body.
   static chirp::gateway::Packet RespFor(const chirp::gateway::Packet& req,
                                         chirp::gateway::MsgID resp_msg_id,
                                         const std::string& body) {
@@ -3696,7 +3710,7 @@ TEST_F(ConvenienceApiTest, SendOptionsPrivateCarriesReplyAndNormalizesChannelId)
   ASSERT_FALSE(ec);
   EXPECT_EQ(resp.code(), chirp::common::OK);
   EXPECT_EQ(resp.message_id(), "m-42");
-  // 归一化契约:"alice" <= "sdk-user" → "alice|sdk-user"(与服务端一致)。
+  // Normalization contract: "alice" <= "sdk-user" → "alice|sdk-user" (matches the server).
   EXPECT_EQ(seen_receiver, "alice");
   EXPECT_EQ(seen_channel, "alice|sdk-user");
   EXPECT_EQ(seen_reply, "orig-1");
@@ -3722,7 +3736,7 @@ TEST_F(ConvenienceApiTest, SendOptionsNonPrivateCarriesExplicitChannelId) {
   });
   ConnectAndLogin();
 
-  // 非 PRIVATE 通道不走归一化:显式 channel_id 原样透传。
+  // Non-PRIVATE channels skip normalization: an explicit channel_id is passed through verbatim.
   ChatClient::SendOptions opts;
   opts.channel_type = chirp::chat::WORLD;
   opts.channel_id = "world-0";
@@ -3753,7 +3767,7 @@ TEST_F(ConvenienceApiTest, SendOptionsCarriesMsgTypeAndMetadata) {
   });
   ConnectAndLogin();
 
-  // 坐标链接（P1）：扩展口带 msg_type + metadata 一起上链。
+  // Coord link (P1): the extension entry carries msg_type + metadata onto the wire together.
   ChatClient::SendOptions opts;
   opts.receiver_id = "alice";
   opts.msg_type = chirp::chat::COORD_LINK;
@@ -3774,7 +3788,7 @@ TEST_F(ConvenienceApiTest, SendOptionsCarriesMsgTypeAndMetadata) {
   EXPECT_EQ(parsed.x(), 120);
   EXPECT_EQ(parsed.y(), 88);
 
-  // 未设置的调用方字节不变：msg_type 仍 TEXT、metadata 仍空。
+  // Bytes the caller left unset are unchanged: msg_type stays TEXT and metadata stays empty.
   ChatClient::SendOptions plain;
   plain.receiver_id = "alice";
   (void)WaitRpc<chirp::chat::SendMessageResponse>([&](auto cb) {
@@ -3833,7 +3847,7 @@ TEST_F(ConvenienceApiTest, SendOptionsBusinessCodeStaysInResponseNotErrorCode) {
   auto resp = WaitRpc<chirp::chat::SendMessageResponse>([&](auto cb) {
     client_->SendMessage(opts, "way too long...", cb);
   }, ec);
-  // 业务拒绝不折进 ec:传输层 OK,结果读 resp.code()。
+  // A business rejection is not folded into ec: transport is OK and the result is read from resp.code().
   EXPECT_FALSE(ec);
   EXPECT_EQ(resp.code(), chirp::common::CONTENT_TOO_LONG);
 }
@@ -3872,7 +3886,7 @@ TEST_F(ConvenienceApiTest, OptionsSendRunsInterceptorAndLocalStore) {
     client_->SendMessage(opts, "secret", cb);
   }, ec);
   ASSERT_FALSE(ec);
-  // 拦截器改写后上服务端;本地存档保留改写内容与引用字段(同一归一化 key)。
+  // The interceptor's rewrite goes up to the server; the local archive keeps the rewritten content and the reference fields (same normalization key).
   EXPECT_EQ(seen_content, "censored");
   const auto local = store_ptr->Load(chirp::chat::PRIVATE, "alice|sdk-user", 10);
   ASSERT_FALSE(local.empty());
@@ -3911,7 +3925,7 @@ TEST_F(ConvenienceApiTest, WordFilterRewritesContentBeforeWireAndArchive) {
     client_->SendMessage(send_opts, "well damn, hi", cb);
   }, ec);
   ASSERT_FALSE(ec);
-  // 服务端与本地存档拿到的都是改写后的内容。
+  // What the server and the local archive both receive is the rewritten content.
   EXPECT_EQ(seen_content, "well **, hi");
   const auto local = store_ptr->Load(chirp::chat::PRIVATE, "alice|sdk-user", 10);
   ASSERT_FALSE(local.empty());
@@ -3963,7 +3977,7 @@ TEST_F(ConvenienceApiTest, OptionsSendBlockedByInterceptorReportsSendFailed) {
   (void)WaitRpc<chirp::chat::SendMessageResponse>([&](auto cb) {
     client_->SendMessage(opts, "banned", cb);
   }, ec);
-  // 拦截器拒绝以传输层错误上报(本地未发包),不产生服务端往返。
+  // An interceptor rejection is reported as a transport error (no packet sent locally) and produces no server round-trip.
   EXPECT_EQ(ec, chirp::sdk::make_error_code(chirp::sdk::ChatError::SendFailed));
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   EXPECT_EQ(sends.load(), 0);
@@ -4148,7 +4162,7 @@ TEST_F(ConvenienceApiTest, ChannelMuteRoundTrip) {
 TEST_F(ConvenienceApiTest, TypingIndicatorBroadcastAndQuery) {
   StartGateway([&](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() == chirp::gateway::TYPING_INDICATOR_NOTIFY) {
-      // 客户端裸发:sequence==0,不进 pending(无响应帧)。
+      // Client sends raw: sequence==0, does not enter pending (no response frame).
       EXPECT_EQ(pkt.sequence(), 0);
       chirp::chat::TypingIndicator req;
       ASSERT_TRUE(req.ParseFromString(pkt.body()));
@@ -4169,7 +4183,7 @@ TEST_F(ConvenienceApiTest, TypingIndicatorBroadcastAndQuery) {
   });
   ConnectAndLogin();
 
-  // 裸发无回调;同连接 TCP 有序,后续往返必然晚于 typing 帧到达。
+  // A raw send has no callback; TCP on the same connection is ordered, so later round-trips necessarily arrive after the typing frame.
   client_->SendTypingIndicator(chirp::chat::WORLD, "world-1", true);
   std::error_code ec;
   const auto typing = WaitRpc<chirp::chat::GetTypingUsersResponse>([&](auto cb) {
@@ -4222,7 +4236,7 @@ TEST_F(ConvenienceApiTest, EditDeleteReactionsAndReceiptsRoundTrip) {
     case chirp::gateway::GET_REACTIONS_REQ: {
       chirp::chat::GetReactionsRequest req;
       ASSERT_TRUE(req.ParseFromString(pkt.body()));
-      EXPECT_TRUE(req.emoji().empty());  // 空 emoji = 拉全部
+      EXPECT_TRUE(req.emoji().empty());  // empty emoji = fetch all
       chirp::chat::GetReactionsResponse resp;
       resp.set_code(chirp::common::OK);
       send(RespFor(pkt, chirp::gateway::GET_REACTIONS_RESP, resp.SerializeAsString()));
@@ -4283,7 +4297,7 @@ TEST_F(ConvenienceApiTest, RecallSendsSoftDeleteForTheAuthor) {
       ASSERT_TRUE(req.ParseFromString(pkt.body()));
       EXPECT_EQ(req.message_id(), "m-7");
       EXPECT_EQ(req.user_id(), "sdk-user");
-      // 撤回就是软删：hard_delete 保持 false，由服务端按撤回窗口/频道判定。
+      // Recall is a soft delete: hard_delete stays false; the server decides by recall window/channel.
       EXPECT_FALSE(req.is_hard_delete());
       chirp::chat::DeleteMessageResponse resp;
       resp.set_code(chirp::common::OK);
@@ -4381,7 +4395,7 @@ TEST_F(ConvenienceApiTest, SearchMessagesAndSetMemberAliasRoundTrip) {
   EXPECT_FALSE(ec);
   EXPECT_EQ(search.code(), chirp::common::OK);
   EXPECT_FALSE(search.has_more());
-  // 词缺省短路：keyword 为空直接 InvalidParam，不发包。
+  // Missing keyword short-circuits: an empty keyword returns InvalidParam directly without sending a packet.
   const auto invalid = chirp::sdk::make_error_code(chirp::sdk::ChatError::InvalidParam);
   (void)WaitRpc<chirp::chat::SearchMessageResponse>([&](auto cb) {
     client_->SearchMessages("", cb);
@@ -4404,7 +4418,7 @@ TEST_F(ConvenienceApiTest, SetGroupMuteRoundTrip) {
       ASSERT_TRUE(req.ParseFromString(pkt.body()));
       EXPECT_EQ(req.group_id(), "g-1");
       EXPECT_EQ(req.target_user_id(), "u-2");
-      // 首次禁言 3600,再次调用为解禁(duration 0),同一 msg_id 分支按序断言
+      // First call mutes for 3600, the second unmutes (duration 0); assertions are ordered per branch on the same msg_id
       ++mute_calls;
       EXPECT_EQ(req.duration_sec(), mute_calls == 1 ? 3600 : 0);
       chirp::chat::SetGroupMuteResponse resp;
@@ -4426,7 +4440,7 @@ TEST_F(ConvenienceApiTest, SetGroupMuteRoundTrip) {
   EXPECT_EQ(mute.code(), chirp::common::OK);
   EXPECT_EQ(mute.muted_until_ts(), 1700000000000LL);
 
-  // 解禁（duration_sec=0）原样透传。
+  // Unmute (duration_sec=0) passes through verbatim.
   ec.clear();
   const auto unmute = WaitRpc<chirp::chat::SetGroupMuteResponse>([&](auto cb) {
     client_->SetGroupMute("g-1", "u-2", 0, cb);
@@ -4442,7 +4456,7 @@ TEST_F(ConvenienceApiTest, ReportMessageRoundTrip) {
       chirp::chat::ReportMessageRequest req;
       ASSERT_TRUE(req.ParseFromString(pkt.body()));
       EXPECT_EQ(req.message_id(), "m-1");
-      // 首次带理由,再次调用理由为空,同一 msg_id 分支按序断言
+      // First call carries a reason, the second has none; assertions are ordered per branch on the same msg_id
       ++report_calls;
       EXPECT_EQ(req.reason(), report_calls == 1 ? "spam" : "");
       chirp::chat::ReportMessageResponse resp;
@@ -4463,7 +4477,7 @@ TEST_F(ConvenienceApiTest, ReportMessageRoundTrip) {
   EXPECT_EQ(report.code(), chirp::common::OK);
   EXPECT_EQ(report.report_count(), 1);
 
-  // 再次调用原样透传(去重幂等语义由服务端单测覆盖)。
+  // A repeated call passes through verbatim (dedup/idempotence semantics are covered by server unit tests).
   ec.clear();
   const auto again = WaitRpc<chirp::chat::ReportMessageResponse>([&](auto cb) {
     client_->ReportMessage("m-1", "", cb);
@@ -4490,7 +4504,7 @@ TEST_F(ConvenienceApiTest, DmRestrictionRoundTrip) {
     }
     case chirp::gateway::GET_DM_RESTRICTION_REQ: {
       chirp::chat::GetDmRestrictionRequest req;
-      EXPECT_TRUE(req.ParseFromString(pkt.body()));  // 空请求体
+      EXPECT_TRUE(req.ParseFromString(pkt.body()));  // empty request body
       chirp::chat::GetDmRestrictionResponse resp;
       resp.set_code(chirp::common::OK);
       resp.set_enabled(enabled_seen);
@@ -4512,7 +4526,7 @@ TEST_F(ConvenienceApiTest, DmRestrictionRoundTrip) {
   EXPECT_EQ(set.code(), chirp::common::OK);
   EXPECT_TRUE(set.enabled());
 
-  // 读回回显开关态(陌生人判定语义由服务端单测覆盖)。
+  // Reads back the echoed switch state (stranger-determination semantics are covered by server unit tests).
   ec.clear();
   const auto get = WaitRpc<chirp::chat::GetDmRestrictionResponse>([&](auto cb) {
     client_->FetchDmRestriction(cb);
@@ -4531,7 +4545,7 @@ TEST_F(ConvenienceApiTest, GroupLifecycleRoundTrip) {
       EXPECT_EQ(req.creator_id(), "sdk-user");
       EXPECT_EQ(req.group_name(), "guild");
       EXPECT_EQ(req.description(), "desc");
-      EXPECT_EQ(req.ttl_seconds(), 0);  // 两参形态 = 永久群
+      EXPECT_EQ(req.ttl_seconds(), 0);  // two-arg form = permanent group
       chirp::chat::CreateGroupResponse resp;
       resp.set_code(chirp::common::OK);
       resp.set_group_id("g-1");
@@ -4654,7 +4668,7 @@ TEST_F(ConvenienceApiTest, CreateGroupTtlOverloadCarriesSeconds) {
     chirp::chat::CreateGroupRequest req;
     ASSERT_TRUE(req.ParseFromString(pkt.body()));
     EXPECT_EQ(req.group_name(), "event");
-    EXPECT_EQ(req.ttl_seconds(), 3600);  // 四参形态透传 ttl
+    EXPECT_EQ(req.ttl_seconds(), 3600);  // four-arg form passes the ttl through
     chirp::chat::CreateGroupResponse resp;
     resp.set_code(chirp::common::OK);
     resp.set_group_id("g-ttl");
@@ -4680,8 +4694,9 @@ TEST_F(SdkClientTest, ConvenienceRequestsFailFastWhenNotConnected) {
   EXPECT_EQ(ec, not_connected);
 }
 
-// 全量矩阵:26 个待回调便捷方法的 NotConnected 快速失败臂逐一覆盖
-// (所有方法共享同一守卫,但代码是按方法展开的,需逐个触达)。
+// Full matrix: the NotConnected fast-fail arm of all 26 callback-taking
+// convenience methods, covered one by one (they all share the same guard, but
+// the code is expanded per method, so each must be touched individually).
 TEST_F(SdkClientTest, AllConvenienceMethodsFailFastWhenNotConnected) {
   ChatClient client(TcpConfig());
   const auto not_connected = chirp::sdk::make_error_code(chirp::sdk::ChatError::NotConnected);
@@ -4794,12 +4809,12 @@ TEST_F(SdkClientTest, AllConvenienceMethodsFailFastWhenNotConnected) {
   }, ec, 5000);
   EXPECT_EQ(ec, not_connected);
 
-  // 裸发路径:未连接时 SendPacket 无 socket,静默丢弃(覆盖 socket_ 空臂)。
+  // Raw-send path: when disconnected SendPacket has no socket and drops silently (covers the empty-socket_ arm).
   client.SendTypingIndicator(chirp::chat::WORLD, "w", true);
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
-// ec 文案映射:message(int) 按枚举逐一分支,全部断言一遍(未知码走 default)。
+// ec message mapping: message(int) branches per enum and every branch is asserted (unknown codes fall to default).
 TEST(SdkErrorMessages, EveryChatErrorCodeHasExpectedMessage) {
   using chirp::sdk::make_error_code;
   using CE = chirp::sdk::ChatError;
@@ -4821,7 +4836,7 @@ TEST_F(ConvenienceApiTest, UnparseableResponseReportsBadResponse) {
     if (pkt.msg_id() != chirp::gateway::GET_HISTORY_REQ) {
       return;
     }
-    // 'n' 解出 tag(field 13, wire type 6):非法 wire type,ParseFromString 必败。
+    // 'n' decodes tag(field 13, wire type 6): an illegal wire type, so ParseFromString must fail.
     send(RespFor(pkt, chirp::gateway::GET_HISTORY_RESP, "not-proto"));
   });
   ConnectAndLogin();
@@ -4833,9 +4848,11 @@ TEST_F(ConvenienceApiTest, UnparseableResponseReportsBadResponse) {
 }
 
 TEST_F(ConvenienceApiTest, FetchHistoryInflatesGzipFormAndAcceptsPlainForm) {
-  // gzip 形态拆封(消息压缩消费面):服务端把消息清单装进同型 GetHistory-
-  // Response 压缩后放 messages_gzip;SDK 解压搬回明文 messages,回调只见
-  // 统一形态。明文形态照旧直读。
+  // Gzip-form unwrapping (message-compression consumer side): the server packs
+  // the message list into a same-shaped GetHistoryResponse, compresses it, and
+  // puts it in messages_gzip; the SDK decompresses and moves it back into
+  // plaintext messages, so the callback only ever sees the unified form. The
+  // plaintext form is still read directly.
   StartGateway([&](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() != chirp::gateway::GET_HISTORY_REQ) {
       return;
@@ -4878,7 +4895,7 @@ TEST_F(ConvenienceApiTest, FetchHistoryInflatesGzipFormAndAcceptsPlainForm) {
 }
 
 TEST_F(ConvenienceApiTest, FetchHistoryRejectsCorruptGzipAsBadResponse) {
-  // 坏容器:messages_gzip 不是合法 gzip 流,拆封失败上抛 BadResponse,不吞错。
+  // Bad container: messages_gzip is not a valid gzip stream; unwrapping fails and BadResponse is raised, nothing swallowed.
   StartGateway([&](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() != chirp::gateway::GET_HISTORY_REQ) {
       return;
@@ -4897,7 +4914,7 @@ TEST_F(ConvenienceApiTest, FetchHistoryRejectsCorruptGzipAsBadResponse) {
 }
 
 TEST_F(ConvenienceApiTest, FetchHistoryRejectsGarbageGzipPayloadAsBadResponse) {
-  // 坏载荷:容器可解压但内容不是合法 GetHistoryResponse,同样 BadResponse。
+  // Bad payload: the container decompresses but the content is not a valid GetHistoryResponse — BadResponse likewise.
   StartGateway([&](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() != chirp::gateway::GET_HISTORY_REQ) {
       return;
@@ -4938,9 +4955,9 @@ TEST_F(ConvenienceApiTest, UnansweredConvenienceRequestTimesOut) {
 }
 
 TEST_F(ConvenienceApiTest, UnparseableUnreadResponseReportsBadResponse) {
-  // TypedRequest 的解析失败臂:FetchUnreadCount 回不可解析 body 时报
-  // BadResponse(消息压缩把 FetchHistory 拆出 TypedRequest 后,该臂由其余
-  // API 续保覆盖)。
+  // TypedRequest's parse-failure arm: FetchUnreadCount reports BadResponse on
+  // an unparseable body (once message compression splits FetchHistory out into
+  // TypedRequest, this arm stays covered by the other APIs).
   StartGateway([&](const chirp::gateway::Packet& pkt, auto send) {
     if (pkt.msg_id() != chirp::gateway::GET_UNREAD_COUNT_REQ) {
       return;
@@ -4956,7 +4973,7 @@ TEST_F(ConvenienceApiTest, UnparseableUnreadResponseReportsBadResponse) {
 }
 
 TEST_F(ConvenienceApiTest, FetchHistoryTimeoutReportsTimeout) {
-  // FetchHistory 的传输错误臂:网关沉默超时,ec 上抛 Timeout,回调收到空响应。
+  // FetchHistory's transport-error arm: the gateway stays silent and times out, ec raises Timeout, the callback gets an empty response.
   StartGateway([](const chirp::gateway::Packet&, auto) {});
   auto config = LoopbackConfig(gateway_->port());
   config.request_timeout_ms = 200;
@@ -5155,7 +5172,7 @@ TEST_F(FileMessageStoreTest, SendSideEntriesWithoutIdNeverCountUnread) {
 
 
 // ---------------------------------------------------------------------------
-// VoiceClient (VOICE-RT SDK 语音面): loopback 对拍 against a fake endpoint
+// VoiceClient (VOICE-RT SDK voice surface): loopback cross-check against a fake endpoint
 // that answers in the exact wire shapes the voice service emits (pinned by
 // voice_tests). Covers login identity stamping, the room/join tier fields,
 // mic-queue ops, and every voice notify callback.
@@ -5405,7 +5422,7 @@ TEST_F(ChatClientLoopbackTest, VoiceClientRoomAndMicQueueLoopback) {
             std::future_status::ready);
   EXPECT_EQ(joined_future.get().participant().user_id(), "voice-user");
 
-  // 麦序: managed -> apply -> approve head -> speak -> mute -> release -> leave.
+  // Mic order: managed -> apply -> approve head -> speak -> mute -> release -> leave.
   client.SetMicMode(created.room_id(), chirp::voice::MIC_MANAGED,
                     [&](const std::error_code& ec, chirp::common::ErrorCode code) {
                       EXPECT_FALSE(ec);

@@ -25,47 +25,47 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// 聊天消息类型
+/// Chat message type
 public nonisolated enum Chirp_Chat_MsgType: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
 
-  /// 文本消息
+  /// Text message
   case text // = 0
 
-  /// 表情
+  /// Emoji/sticker
   case emoji // = 1
 
-  /// 语音片段
+  /// Voice clip
   case voice // = 2
 
-  /// 图片
+  /// Image
   case image // = 3
 
-  /// 物品链接
+  /// Item link
   case itemLink // = 10
 
-  /// 技能链接
+  /// Skill link
   case skillLink // = 11
 
-  /// 成就分享
+  /// Achievement share
   case achievement // = 12
 
-  /// NPC 对话
+  /// NPC dialogue
   case npcDialog // = 13
 
-  /// 交易状态
+  /// Trade status
   case tradeStatus // = 14
 
-  /// 坐标链接（metadata = CoordMetadata）
+  /// Coordinate link (metadata = CoordMetadata)
   case coordLink // = 15
 
-  /// 公会招募（metadata = GuildRecruitMetadata）
+  /// Guild recruitment (metadata = GuildRecruitMetadata)
   case guildRecruit // = 16
 
-  /// 组队招募（metadata = PartyRecruitMetadata）
+  /// Party recruitment (metadata = PartyRecruitMetadata)
   case partyRecruit // = 17
 
-  /// 系统消息
+  /// System message
   case system // = 99
   case UNRECOGNIZED(Int)
 
@@ -130,26 +130,26 @@ public nonisolated enum Chirp_Chat_MsgType: SwiftProtobuf.Enum, Swift.CaseIterab
 
 }
 
-/// 聊天频道类型
+/// Chat channel type
 public nonisolated enum Chirp_Chat_ChannelType: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
 
-  /// 私聊 (1v1)
+  /// Direct message (1v1)
   case `private` // = 0
 
-  /// 队伍频道
+  /// Team channel
   case team // = 1
 
-  /// 公会频道
+  /// Guild channel
   case guild // = 2
 
-  /// 世界频道
+  /// World channel
   case world // = 3
 
-  /// 系统公告频道
+  /// System announcement channel
   case systemChannel // = 4
 
-  /// 走马灯（滚动展示）
+  /// Marquee (scrolling display)
   case marquee // = 5
   case UNRECOGNIZED(Int)
 
@@ -193,20 +193,20 @@ public nonisolated enum Chirp_Chat_ChannelType: SwiftProtobuf.Enum, Swift.CaseIt
 
 }
 
-/// 消息优先级
+/// Message priority
 public nonisolated enum Chirp_Chat_Priority: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
 
-  /// 普通聊天
+  /// Ordinary chat
   case low // = 0
 
-  /// 默认
+  /// Default
   case normal // = 1
 
-  /// 重要通知（系统弹窗）
+  /// Important notice (system popup)
   case high // = 2
 
-  /// 走马灯/强制弹窗
+  /// Marquee / forced popup
   case urgent // = 3
   case UNRECOGNIZED(Int)
 
@@ -244,24 +244,24 @@ public nonisolated enum Chirp_Chat_Priority: SwiftProtobuf.Enum, Swift.CaseItera
 
 }
 
-/// 消息发送者类型
-/// 发送者类型。值域契约：与 game_server_gateway.SenderKind 对齐（1=SYSTEM /
-/// 2=NPC / 3=SERVICE 两侧同值），注入路径（inject_consumer）按此契约直传；
-/// 0=USER 仅玩家发送路径使用（SendMessageRequest 无 sender_kind 字段，客户端
-/// 结构上不可伪造）。
+/// Message sender type
+/// Sender type. Value-domain contract: aligned with game_server_gateway.SenderKind (1=SYSTEM /
+/// 2=NPC / 3=SERVICE share the same values on both sides); the injection path (inject_consumer) passes values through per this contract;
+/// 0=USER is only used on the player send path (SendMessageRequest has no sender_kind field, so the client
+/// cannot forge it structurally).
 public nonisolated enum Chirp_Chat_SenderKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
 
-  /// 普通玩家
+  /// Ordinary player
   case senderUser // = 0
 
-  /// 系统
+  /// System
   case senderSystem // = 1
 
   /// NPC
   case senderNpc // = 2
 
-  /// 后端服务
+  /// Backend service
   case senderService // = 3
   case UNRECOGNIZED(Int)
 
@@ -547,8 +547,8 @@ public nonisolated enum Chirp_Chat_MentionType: SwiftProtobuf.Enum, Swift.CaseIt
 
 }
 
-/// 命名避让 C++ 核心既有 chirp::chat::WordFilterPolicy（word_filter.h 的
-/// enum class）——下发通道的 proto 枚举用 Delivery 后缀，取值名保持一致。
+/// Name avoids collision with the C++ core's existing chirp::chat::WordFilterPolicy (the
+/// enum class in word_filter.h); the delivery-channel proto enum uses the Delivery suffix, with identical case names.
 public nonisolated enum Chirp_Chat_WordFilterDeliveryPolicy: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case wordFilterPolicyReplace // = 0
@@ -587,7 +587,7 @@ public nonisolated enum Chirp_Chat_WordFilterDeliveryPolicy: SwiftProtobuf.Enum,
 
 }
 
-/// 发送消息请求
+/// Send-message request
 public nonisolated struct Chirp_Chat_SendMessageRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -595,31 +595,31 @@ public nonisolated struct Chirp_Chat_SendMessageRequest: Sendable {
 
   public var senderID: String = String()
 
-  /// 私聊时的接收者
+  /// Recipient for a direct message
   public var receiverID: String = String()
 
   public var channelType: Chirp_Chat_ChannelType = .private
 
-  /// 频道 ID (队伍 ID、公会 ID 等)
+  /// Channel ID (team ID, guild ID, etc.)
   public var channelID: String = String()
 
   public var msgType: Chirp_Chat_MsgType = .text
 
-  /// 消息内容 (根据 MsgType 解析)
+  /// Message content (parsed according to MsgType)
   public var content: Data = Data()
 
   public var clientTimestamp: Int64 = 0
 
-  /// 消息优先级
+  /// Message priority
   public var priority: Chirp_Chat_Priority = .low
 
-  /// 扩展数据（物品/技能/成就的序列化）
+  /// Extended data (serialized item/skill/achievement)
   public var metadata: Data = Data()
 
-  /// 走马灯/公告的显示时长（秒）
+  /// Marquee/announcement display duration (seconds)
   public var ttlSeconds: Int32 = 0
 
-  /// 消息引用（P1）：被回复消息的 ID，空 = 非引用
+  /// Message quote (P1): ID of the message being replied to; empty = not a quote
   public var replyToMessageID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -627,7 +627,7 @@ public nonisolated struct Chirp_Chat_SendMessageRequest: Sendable {
   public init() {}
 }
 
-/// 发送消息响应
+/// Send-message response
 public nonisolated struct Chirp_Chat_SendMessageResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -635,7 +635,7 @@ public nonisolated struct Chirp_Chat_SendMessageResponse: Sendable {
 
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// 服务器分配的消息 ID
+  /// Server-assigned message ID
   public var messageID: String = String()
 
   public var serverTimestamp: Int64 = 0
@@ -645,7 +645,7 @@ public nonisolated struct Chirp_Chat_SendMessageResponse: Sendable {
   public init() {}
 }
 
-/// 聊天消息
+/// Chat message
 public nonisolated struct Chirp_Chat_ChatMessage: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -655,7 +655,7 @@ public nonisolated struct Chirp_Chat_ChatMessage: Sendable {
 
   public var senderID: String = String()
 
-  /// 私聊时的接收者
+  /// Recipient for a direct message
   public var receiverID: String = String()
 
   public var channelType: Chirp_Chat_ChannelType = .private
@@ -668,29 +668,29 @@ public nonisolated struct Chirp_Chat_ChatMessage: Sendable {
 
   public var timestamp: Int64 = 0
 
-  /// 消息优先级
+  /// Message priority
   public var priority: Chirp_Chat_Priority = .low
 
-  /// 扩展数据（物品/技能/成就的序列化）
+  /// Extended data (serialized item/skill/achievement)
   public var metadata: Data = Data()
 
-  /// 走马灯/公告的显示时长
+  /// Marquee/announcement display duration
   public var ttlSeconds: Int32 = 0
 
-  /// 发送者类型
+  /// Sender type
   public var senderKind: Chirp_Chat_SenderKind = .senderUser
 
-  /// 消息引用（P1）：服务端校验通过后回填，随通知/历史下发
+  /// Message quote (P1): filled in after server validation, delivered with notifications/history
   public var replyToMessageID: String = String()
 
-  /// 撤回墓碑：发送者撤回/版主软删后置位，随历史下发（客户端渲染"消息已撤回"）
+  /// Retraction tombstone: set when the sender retracts or a moderator soft-deletes; delivered with history (client renders "message retracted")
   public var isRecalled: Bool = false
 
-  /// 单次投递的主语（Communication Core P1-5，AT_MOST_ONCE dedup 位）。
-  /// 空 = 首次在线投递，投递主语即 message_id；离线补投副本由服务端铸造
-  /// 独立值，ack 超时回队重投保留原值（同一次投递的重投同 id）。消费端
-  /// 按 message_id 做 UI 幂等、按 delivery_id 做传输层去重；已读回执仍是
-  /// 消息级（message_id 主语），不随投递次数变化。
+  /// Subject of a single delivery (Communication Core P1-5, the AT_MOST_ONCE dedup bit).
+  /// Empty = first online delivery, whose subject is message_id; offline catch-up copies are minted
+  /// a distinct value by the server; re-delivery after an ack timeout requeues with the same value (same id for the same delivery). Consumers
+  /// use message_id for UI idempotence and delivery_id for transport-layer dedup; read receipts remain
+  /// message-level (message_id subject) and do not change with delivery count.
   public var deliveryID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -721,7 +721,7 @@ public nonisolated struct Chirp_Chat_NpcPlayerUtterance: Sendable {
   public init() {}
 }
 
-/// 拉取历史消息请求
+/// Fetch-history request
 public nonisolated struct Chirp_Chat_GetHistoryRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -733,10 +733,10 @@ public nonisolated struct Chirp_Chat_GetHistoryRequest: Sendable {
 
   public var channelID: String = String()
 
-  /// 拉取此时间之前的消息
+  /// Fetch messages before this timestamp
   public var beforeTimestamp: Int64 = 0
 
-  /// 最多拉取多少条，默认 50
+  /// Maximum number of messages to fetch; default 50
   public var limit: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -744,7 +744,7 @@ public nonisolated struct Chirp_Chat_GetHistoryRequest: Sendable {
   public init() {}
 }
 
-/// 拉取历史消息响应
+/// Fetch-history response
 public nonisolated struct Chirp_Chat_GetHistoryResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -754,7 +754,7 @@ public nonisolated struct Chirp_Chat_GetHistoryResponse: Sendable {
 
   public var messages: [Chirp_Chat_ChatMessage] = []
 
-  /// 是否还有更多历史消息
+  /// Whether more history messages are available
   public var hasMore_p: Bool = false
 
   /// gzip (RFC 1952) container of a GetHistoryResponse that carries only the
@@ -857,15 +857,15 @@ public nonisolated struct Chirp_Chat_GroupMember: Sendable {
   /// Last read message timestamp
   public var lastReadAt: Int64 = 0
 
-  /// 群昵称（message_search 批 2026-10-08）：成员在群内的显示别名；空 =
-  /// 未设置，渲染回退 username。GET_GROUP_MEMBERS_RESP 随成员列表下发；
-  /// 变更经 GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124) 推送。
+  /// Group nickname (message_search batch 2026-10-08): a member's display alias within the group; empty =
+  /// not set, falls back to username for rendering. GET_GROUP_MEMBERS_RESP delivers it with the member list;
+  /// changes are pushed via GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124).
   public var alias: String = String()
 
-  /// 群禁言（game_chat_features P1，2026-10-10）：禁言截止时刻（epoch 毫秒）；
-  /// 0 = 未禁言。GET_GROUP_MEMBERS_RESP 随成员列表下发；变更经
-  /// GROUP_MEMBER_MUTED_NOTIFY(2252) 推送。服务端惰性过期：到点后读取即视为
-  /// 未禁言。
+  /// Group mute (game_chat_features P1, 2026-10-10): mute expiry time (epoch milliseconds);
+  /// 0 = not muted. GET_GROUP_MEMBERS_RESP delivers it with the member list; changes are pushed via
+  /// GROUP_MEMBER_MUTED_NOTIFY(2252). The server expires lazily: once the time is reached, a read treats the member as
+  /// not muted.
   public var mutedUntilTs: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -873,10 +873,10 @@ public nonisolated struct Chirp_Chat_GroupMember: Sendable {
   public init() {}
 }
 
-/// 设置群昵称（2122）：operator 设置 target 在 group 内的显示别名。权限：
-/// target == operator（本人改名），或 operator 是该群 MODERATOR/ADMIN/OWNER
-/// （设他人）。alias 上限 64 码点（服务端校验，超限 INVALID_PARAM），
-/// 空串 = 清除别名。
+/// Set group nickname (2122): operator sets target's display alias within group. Permissions:
+/// target == operator (self-rename), or operator is a MODERATOR/ADMIN/OWNER of that group
+/// (renaming others). alias is capped at 64 code points (server-validated; INVALID_PARAM if exceeded),
+/// empty string = clear the alias.
 public nonisolated struct Chirp_Chat_SetMemberAliasRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -898,17 +898,17 @@ public nonisolated struct Chirp_Chat_SetMemberAliasResponse: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// OK / AUTH_FAILED（无权限或未登录）/
+  /// OK / AUTH_FAILED (no permission or not logged in) /
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// USER_NOT_FOUND（目标不是群成员）/
-  /// INVALID_PARAM（垃圾 body / 超长 alias）
+  /// USER_NOT_FOUND (target is not a group member) /
+  /// INVALID_PARAM (malformed body / alias too long)
   public var groupID: String = String()
 
-  /// 被改的成员
+  /// The member whose alias was changed
   public var userID: String = String()
 
-  /// 生效后的别名（回显，含清除时的空串）
+  /// Effective alias (echoed; empty string when cleared)
   public var alias: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -916,8 +916,8 @@ public nonisolated struct Chirp_Chat_SetMemberAliasResponse: Sendable {
   public init() {}
 }
 
-/// 2124：别名变更后推给全群在线成员（含操作者自身，多端同步）。sequence 0、
-/// 客户端只读、不要求 ACK。渲染两处消费：成员列表行 + 群聊消息发送者名。
+/// 2124: pushed to all online group members after an alias change (including the operator, for multi-device sync). sequence 0,
+/// read-only on the client, no ACK required. Consumed in two render paths: member-list rows and group-chat sender names.
 public nonisolated struct Chirp_Chat_GroupMemberAliasUpdatedNotify: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -927,7 +927,7 @@ public nonisolated struct Chirp_Chat_GroupMemberAliasUpdatedNotify: Sendable {
 
   public var userID: String = String()
 
-  /// 新别名；空 = 已清除
+  /// New alias; empty = cleared
   public var alias: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -935,12 +935,12 @@ public nonisolated struct Chirp_Chat_GroupMemberAliasUpdatedNotify: Sendable {
   public init() {}
 }
 
-/// 群管理员手动禁言（2250）：operator 是该群 MODERATOR/ADMIN/OWNER 时，禁言/
-/// 解禁 target（本群成员）。duration_sec = 0 表示解禁；上限 30 天
-/// （2,592,000 秒，超限 INVALID_PARAM）。禁言期间 target 在本群频道
-/// （GUILD，channel_id=群 id）的 SEND_MESSAGE 被拒（MUTED，消息不落任何
-/// 存储）；私聊/其他频道不受影响。chirp 无全局管理员身份，故为群域禁言；
-/// 全局禁言待全局管理员身份出现时另批。
+/// Manual group mute by an admin (2250): when operator is a MODERATOR/ADMIN/OWNER of the group, mute/
+/// unmute target (a group member). duration_sec = 0 means unmute; capped at 30 days
+/// (2,592,000 seconds; INVALID_PARAM if exceeded). While muted, target's SEND_MESSAGE in this group's channel
+/// (GUILD, channel_id = group id) is rejected (MUTED; the message is stored nowhere),
+/// while direct messages and other channels are unaffected. chirp has no global admin identity, so muting is group-scoped;
+/// global mute is deferred to a separate batch once a global admin identity exists.
 public nonisolated struct Chirp_Chat_SetGroupMuteRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -950,7 +950,7 @@ public nonisolated struct Chirp_Chat_SetGroupMuteRequest: Sendable {
 
   public var targetUserID: String = String()
 
-  /// 0 = 解禁；>0 = 禁言时长；上限 30 天
+  /// 0 = unmute; >0 = mute duration; capped at 30 days
   public var durationSec: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -963,17 +963,17 @@ public nonisolated struct Chirp_Chat_SetGroupMuteResponse: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// OK / AUTH_FAILED（操作者无 MODERATOR+ 权限
+  /// OK / AUTH_FAILED (operator lacks MODERATOR+ permission
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// 或未登录）/ USER_NOT_FOUND（群不存在或目标
-  /// 不是成员）/ INVALID_PARAM（垃圾 body / 超上限）
+  /// or is not logged in) / USER_NOT_FOUND (group does not exist or target
+  /// is not a member) / INVALID_PARAM (malformed body / over the cap)
   public var groupID: String = String()
 
-  /// 被禁言/解禁的成员
+  /// The member who was muted/unmuted
   public var userID: String = String()
 
-  /// 生效后的截止时刻；0 = 未禁言（回显）
+  /// Effective expiry time; 0 = not muted (echoed)
   public var mutedUntilTs: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -981,8 +981,8 @@ public nonisolated struct Chirp_Chat_SetGroupMuteResponse: Sendable {
   public init() {}
 }
 
-/// 2252：禁言态变更后推给全群在线成员（含操作者自身，多端同步）。sequence 0、
-/// 客户端只读、不要求 ACK。消费：成员列表行徽章 + 群聊发送被拒时的提示态。
+/// 2252: pushed to all online group members after a mute-state change (including the operator, for multi-device sync). sequence 0,
+/// read-only on the client, no ACK required. Consumed by: member-list row badges and the rejection prompt state for group-chat sends.
 public nonisolated struct Chirp_Chat_GroupMemberMutedNotify: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -990,13 +990,13 @@ public nonisolated struct Chirp_Chat_GroupMemberMutedNotify: Sendable {
 
   public var groupID: String = String()
 
-  /// 被禁言/解禁的成员
+  /// The member who was muted/unmuted
   public var userID: String = String()
 
-  /// 新的截止时刻；0 = 已解禁
+  /// New expiry time; 0 = unmuted
   public var mutedUntilTs: Int64 = 0
 
-  /// 执行禁言/解禁的操作者
+  /// Operator who performed the mute/unmute
   public var operatorID: String = String()
 
   public var timestamp: Int64 = 0
@@ -1006,12 +1006,12 @@ public nonisolated struct Chirp_Chat_GroupMemberMutedNotify: Sendable {
   public init() {}
 }
 
-/// 举报（2253）：玩家举报一条消息。服务端内存台账按 (message_id, reporter_id)
-/// 去重幂等——同一玩家重复举报同一消息不重复计数，响应回显去重后的累计数。
-/// 被举报消息必须在本进程编辑台账里（即本实例实际投递过的消息），台账外回
-/// USER_NOT_FOUND：与撤回的「台账外消息」同一语义，也挡住垃圾 message_id 刷
-/// 台账的内存增长。管理后台审核队列待全局管理员面另批（同群域禁言范围裁决），
-/// 台账按时间留痕（每消息封顶 100 条理由）供其消费。
+/// Report (2253): a player reports a message. The server's in-memory ledger deduplicates by (message_id, reporter_id)
+/// for idempotence — repeat reports of the same message by the same player are not counted twice; the response echoes the deduplicated total.
+/// The reported message must be in this process's editing ledger (i.e. actually delivered by this instance); otherwise the server returns
+/// USER_NOT_FOUND: the same semantics as retracting an out-of-ledger message, also blocking garbage message_ids from inflating
+/// the ledger's memory usage. The admin moderation queue awaits a separate batch with the global-admin surface (same scope ruling as group muting);
+/// the ledger keeps a time-stamped trail (up to 100 reasons per message) for it to consume.
 public nonisolated struct Chirp_Chat_ReportMessageRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1019,7 +1019,7 @@ public nonisolated struct Chirp_Chat_ReportMessageRequest: Sendable {
 
   public var messageID: String = String()
 
-  /// 可选；上限 500 码点（服务端校验，超限
+  /// Optional; capped at 500 code points (server-validated; over the cap
   public var reason: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1032,14 +1032,14 @@ public nonisolated struct Chirp_Chat_ReportMessageResponse: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// OK / AUTH_FAILED（未登录）/ USER_NOT_FOUND
+  /// OK / AUTH_FAILED (not logged in) / USER_NOT_FOUND
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// （消息不在本进程台账）/ INVALID_PARAM（垃圾
-  /// body / 空 message_id / 理由超长）
+  /// (message not in this process's ledger) / INVALID_PARAM (malformed
+  /// body / empty message_id / reason too long)
   public var messageID: String = String()
 
-  /// 去重后的累计举报数（重复举报幂等回显）
+  /// Deduplicated total report count (idempotently echoed for repeat reports)
   public var reportCount: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1047,13 +1047,13 @@ public nonisolated struct Chirp_Chat_ReportMessageResponse: Sendable {
   public init() {}
 }
 
-/// 防骚扰私聊限制（2255-2258，game_chat_features P2）：接收方开关，开启后
-/// 陌生人（非好友且无任何共同群）发给本用户的私聊被拒（DM_RESTRICTED，
-/// 消息不落任何存储）；好友、同群成员、本人会话与 NPC 接收方不受影响。
-/// 缺省关——既有部署零行为变化。好友判定读 social 平面持久化的好友快照
-/// （chirp:social:friends:<receiver>，services/social 落盘，快照无 TTL）；
-/// 无共享 Redis 时好友半边不可判定，仅同群半边生效（friend_graph.h 边界
-/// 注记）。开关态与黑名单同一 io 线程内存生命周期（进程重启回缺省关）。
+/// Anti-harassment DM restriction (2255-2258, game_chat_features P2): a receiver-side switch; when enabled,
+/// DMs to this user from strangers (not friends and sharing no group) are rejected (DM_RESTRICTED;
+/// the message is stored nowhere); friends, group mates, self-chats and NPC recipients are unaffected.
+/// Off by default — zero behavior change for existing deployments. Friend checks read the friend snapshot persisted by the social plane
+/// (chirp:social:friends:<receiver>, written by services/social, snapshot has no TTL);
+/// without shared Redis the friend half cannot be determined, so only the shared-group half applies (see the boundary note in
+/// friend_graph.h). The switch state shares the block list's I/O-thread memory lifetime (reverts to off on process restart).
 public nonisolated struct Chirp_Chat_SetDmRestrictionRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1071,11 +1071,11 @@ public nonisolated struct Chirp_Chat_SetDmRestrictionResponse: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// OK / AUTH_FAILED（未登录）/ INVALID_PARAM
+  /// OK / AUTH_FAILED (not logged in) / INVALID_PARAM
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// （垃圾 body）
-  /// 生效后的开关态（回显）
+  /// (malformed body)
+  /// Effective switch state (echoed)
   public var enabled: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1098,10 +1098,10 @@ public nonisolated struct Chirp_Chat_GetDmRestrictionResponse: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// OK / AUTH_FAILED（未登录）
+  /// OK / AUTH_FAILED (not logged in)
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// 当前开关态
+  /// Current switch state
   public var enabled: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1632,9 +1632,9 @@ public nonisolated struct Chirp_Chat_MessageAck: Sendable {
 
   public var receivedAt: Int64 = 0
 
-  /// 单次投递主语（Communication Core P1-5）：客户端确认的是哪一次投递。
-  /// 空 = 旧客户端/首投场景，服务端按 message_id 兼容匹配首投的在途投递；
-  /// 非空时精确匹配（同一 message_id 的多笔投递互不干扰）。
+  /// Single-delivery subject (Communication Core P1-5): which delivery the client acknowledges.
+  /// Empty = legacy-client/first-delivery case; the server falls back to matching the in-flight first delivery by message_id;
+  /// when non-empty, an exact match is used (multiple deliveries of the same message_id do not interfere).
   public var deliveryID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1658,7 +1658,7 @@ public nonisolated struct Chirp_Chat_MessageNack: Sendable {
 
   public var failedAt: Int64 = 0
 
-  /// 同 MessageAck.delivery_id：负确认携带投递主语，服务端据此定位失败投递。
+  /// Same as MessageAck.delivery_id: a negative ack carries the delivery subject, which the server uses to locate the failed delivery.
   public var deliveryID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1841,7 +1841,7 @@ public nonisolated struct Chirp_Chat_TrackMessageResponse: Sendable {
 
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// 投递跟踪主语（delivery 跟踪 id，Communication Core P1-5 口径）
+  /// Delivery-tracking subject (delivery tracking id, Communication Core P1-5 contract)
   public var trackingID: String = String()
 
   public var serverTime: Int64 = 0
@@ -3157,7 +3157,7 @@ public nonisolated struct Chirp_Chat_FileMessage: Sendable {
   fileprivate var _baseMessage: Chirp_Chat_ChatMessage? = nil
 }
 
-/// 物品链接（msg_type = ITEM_LINK 时，metadata 序列化为此消息）
+/// Item link (when msg_type = ITEM_LINK, metadata is serialized as this message)
 public nonisolated struct Chirp_Chat_ItemMetadata: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3167,15 +3167,15 @@ public nonisolated struct Chirp_Chat_ItemMetadata: Sendable {
 
   public var itemName: String = String()
 
-  /// 品质（决定颜色：白/绿/蓝/紫/橙）
+  /// Quality (determines color: white/green/blue/purple/orange)
   public var quality: Int32 = 0
 
   public var iconURL: String = String()
 
-  /// 数量
+  /// Quantity
   public var count: Int32 = 0
 
-  /// 额外属性（攻击力、防御力等）
+  /// Extra attributes (attack, defense, etc.)
   public var attrs: Dictionary<String,String> = [:]
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3183,7 +3183,7 @@ public nonisolated struct Chirp_Chat_ItemMetadata: Sendable {
   public init() {}
 }
 
-/// 技能链接（msg_type = SKILL_LINK 时）
+/// Skill link (when msg_type = SKILL_LINK)
 public nonisolated struct Chirp_Chat_SkillMetadata: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3204,7 +3204,7 @@ public nonisolated struct Chirp_Chat_SkillMetadata: Sendable {
   public init() {}
 }
 
-/// 成就分享（msg_type = ACHIEVEMENT 时）
+/// Achievement share (when msg_type = ACHIEVEMENT)
 public nonisolated struct Chirp_Chat_AchievementMetadata: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3218,7 +3218,7 @@ public nonisolated struct Chirp_Chat_AchievementMetadata: Sendable {
 
   public var iconURL: String = String()
 
-  /// 稀有度
+  /// Rarity
   public var rarity: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3226,7 +3226,7 @@ public nonisolated struct Chirp_Chat_AchievementMetadata: Sendable {
   public init() {}
 }
 
-/// 交易状态（msg_type = TRADE_STATUS 时）
+/// Trade status (when msg_type = TRADE_STATUS)
 public nonisolated struct Chirp_Chat_TradeMetadata: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3237,7 +3237,7 @@ public nonisolated struct Chirp_Chat_TradeMetadata: Sendable {
   /// CREATED / ACCEPTED / COMPLETED / CANCELLED
   public var status: String = String()
 
-  /// 交易金额
+  /// Trade amount
   public var amount: Int64 = 0
 
   public var itemName: String = String()
@@ -3249,29 +3249,29 @@ public nonisolated struct Chirp_Chat_TradeMetadata: Sendable {
   public init() {}
 }
 
-/// 公会招募卡片（msg_type = GUILD_RECRUIT 时；game_chat_features P1「公会招募」）。
-/// 伴侣面无公会加入动作面（一键加入待公会申请协议），渲染为展示性卡片；
-/// 游戏内客户端的加入自渲染走 SDK 侧。
+/// Guild recruitment card (when msg_type = GUILD_RECRUIT; game_chat_features P1 "guild recruitment").
+/// The companion surface has no guild-join action (one-click join awaits a guild application protocol), so it renders as a display-only card;
+/// the in-game client renders its own join action on the SDK side.
 public nonisolated struct Chirp_Chat_GuildRecruitMetadata: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// 公会唯一 id（校验落点：空拒绝）
+  /// Unique guild id (validation: empty is rejected)
   public var guildID: String = String()
 
   public var guildName: String = String()
 
-  /// 公会等级
+  /// Guild level
   public var level: Int32 = 0
 
-  /// 当前人数
+  /// Current member count
   public var memberCount: Int32 = 0
 
-  /// 人数上限（0 = 不展示）
+  /// Member limit (0 = do not display)
   public var maxMembers: Int32 = 0
 
-  /// 招募语（可选）
+  /// Recruitment text (optional)
   public var description_p: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3279,27 +3279,27 @@ public nonisolated struct Chirp_Chat_GuildRecruitMetadata: Sendable {
   public init() {}
 }
 
-/// 组队招募卡片（msg_type = PARTY_RECRUIT 时；game_chat_features P1「组队招募」）。
-/// 伴侣面无申请动作面（一键申请待队伍申请协议），渲染为展示性卡片；
-/// 游戏内客户端的申请自渲染走 SDK 侧。
+/// Party recruitment card (when msg_type = PARTY_RECRUIT; game_chat_features P1 "party recruitment").
+/// The companion surface has no application action (one-click apply awaits a party application protocol), so it renders as a display-only card;
+/// the in-game client renders its own application action on the SDK side.
 public nonisolated struct Chirp_Chat_PartyRecruitMetadata: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// 队伍唯一 id（校验落点：空拒绝）
+  /// Unique party id (validation: empty is rejected)
   public var partyID: String = String()
 
-  /// 副本名
+  /// Dungeon name
   public var dungeonName: String = String()
 
-  /// 人数需求
+  /// Required member count
   public var needed: Int32 = 0
 
-  /// 当前已组人数（0 = 不展示）
+  /// Current party size (0 = do not display)
   public var current: Int32 = 0
 
-  /// 队长名（可选）
+  /// Leader name (optional)
   public var leaderName: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3307,7 +3307,7 @@ public nonisolated struct Chirp_Chat_PartyRecruitMetadata: Sendable {
   public init() {}
 }
 
-/// NPC 对话（msg_type = NPC_DIALOG 时）
+/// NPC dialogue (when msg_type = NPC_DIALOG)
 public nonisolated struct Chirp_Chat_NpcDialogMetadata: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3317,10 +3317,10 @@ public nonisolated struct Chirp_Chat_NpcDialogMetadata: Sendable {
 
   public var npcName: String = String()
 
-  /// 对话树节点 ID
+  /// Dialogue-tree node ID
   public var dialogID: String = String()
 
-  /// 玩家可选的回复选项
+  /// Reply options available to the player
   public var options: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3328,27 +3328,27 @@ public nonisolated struct Chirp_Chat_NpcDialogMetadata: Sendable {
   public init() {}
 }
 
-/// 坐标链接（msg_type = COORD_LINK 时，metadata 序列化为此消息；game_chat_features
-/// P1「坐标链接」）：游戏客户端点击后自动寻路到 (x, y, z)。坐标是地图格坐标
-/// (int32，米/格由游戏约定)；伴侣面（web/desktop）无寻路引擎，渲染为坐标卡片、
-/// 点击复制。服务端在发送门校验 metadata 能按 CoordMetadata 解析且 map_id 非空，
-/// 拒悬空坐标回 INVALID_PARAM（与 reply_to 校验同一档）。
+/// Coordinate link (when msg_type = COORD_LINK, metadata is serialized as this message; game_chat_features
+/// P1 "coordinate link"): the game client auto-paths to (x, y, z) on click. Coordinates are map-grid coordinates
+/// (int32; meters per grid cell are game-defined); the companion surface (web/desktop) has no pathfinding engine and renders a coordinate card,
+/// copying the coordinates on click. The send gate checks that metadata parses as CoordMetadata and map_id is non-empty,
+/// rejecting dangling coordinates with INVALID_PARAM (same tier as reply_to validation).
 public nonisolated struct Chirp_Chat_CoordMetadata: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// 地图/区域 ID
+  /// Map/region ID
   public var mapID: String = String()
 
   public var x: Int32 = 0
 
   public var y: Int32 = 0
 
-  /// 高度，缺省 0
+  /// Height; defaults to 0
   public var z: Int32 = 0
 
-  /// 展示标签（如「BOSS 刷新点」）；渲染标题
+  /// Display label (e.g. "BOSS spawn point"); used as the rendered title
   public var label: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3356,12 +3356,12 @@ public nonisolated struct Chirp_Chat_CoordMetadata: Sendable {
   public init() {}
 }
 
-/// ---- 频道屏蔽（玩家级推送过滤） ----
+/// ---- Channel mute (player-level push filtering) ----
 ///
-/// 玩家可关闭特定频道的推送（如关闭世界频道）。屏蔽只挡推送：历史仍可
-/// 拉取（屏蔽不是抹除），屏蔽生效后的频道消息也不再进入离线队列。
-/// 可屏蔽范围：WORLD / GUILD / TEAM——MARQUEE 与 SYSTEM_CHANNEL 是服务
-/// 广播不可关；「不想收到某人的私聊」归黑名单特性，不在此处。
+/// Players can turn off pushes for specific channels (e.g. the world channel). Muting blocks pushes only: history can still be
+/// fetched (mute is not erasure), and channel messages after the mute takes effect no longer enter the offline queue.
+/// Mutable scope: WORLD / GUILD / TEAM — MARQUEE and SYSTEM_CHANNEL are server
+/// broadcasts and cannot be turned off; not wanting someone's DMs belongs to the block-list feature, not here.
 public nonisolated struct Chirp_Chat_SetChannelMuteRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3383,10 +3383,10 @@ public nonisolated struct Chirp_Chat_SetChannelMuteResponse: Sendable {
 
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// 回显请求值
+  /// Echoed request value
   public var channelType: Chirp_Chat_ChannelType = .private
 
-  /// 回显生效后的状态
+  /// Echoed effective state
   public var muted: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3425,7 +3425,7 @@ public nonisolated struct Chirp_Chat_GetChannelMutesResponse: Sendable {
 
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// 固定含全部三个可屏蔽频道（含未屏蔽的），顺序稳定（WORLD/GUILD/TEAM）。
+  /// Always contains all three mutable channels (including unmuted ones), in a stable order (WORLD/GUILD/TEAM).
   public var states: [Chirp_Chat_ChannelMuteState] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3433,10 +3433,10 @@ public nonisolated struct Chirp_Chat_GetChannelMutesResponse: Sendable {
   public init() {}
 }
 
-/// 黑名单（game_chat_features P0）：拉黑某人后，对方发给自己的世界/公会/
-/// 队伍频道消息与私聊都不再投递——私聊对发送方静默成功（code=0，不暴露
-/// 拉黑态），频道消息按成员逐个过滤；拉黑前已入离线队列的消息照常补投。
-/// 与社交面的 BLOCK_USER（好友关系）互相独立，只影响消息投递。
+/// Block list (game_chat_features P0): after blocking someone, their world/guild/
+/// team channel messages and DMs to the blocker are no longer delivered — DMs silently succeed for the sender (code=0, not revealing
+/// the blocked state), channel messages are filtered per member; messages already in the offline queue before the block are still delivered.
+/// Independent of the social plane's BLOCK_USER (friend relation); only affects message delivery.
 public nonisolated struct Chirp_Chat_BlockMessageSenderRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3456,7 +3456,7 @@ public nonisolated struct Chirp_Chat_BlockMessageSenderResponse: Sendable {
 
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// 回显请求值
+  /// Echoed request value
   public var targetUserID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3483,7 +3483,7 @@ public nonisolated struct Chirp_Chat_UnblockMessageSenderResponse: Sendable {
 
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// 回显请求值
+  /// Echoed request value
   public var targetUserID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3520,7 +3520,7 @@ public nonisolated struct Chirp_Chat_WordFilterFetchRequest: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// 客户端当前词库版本；0 = 客户端还没有词库。
+  /// Client's current lexicon version; 0 = the client has no lexicon yet.
   public var knownVersion: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3528,24 +3528,24 @@ public nonisolated struct Chirp_Chat_WordFilterFetchRequest: Sendable {
   public init() {}
 }
 
-/// FETCH_RESP 与 UPDATE_NOTIFY 共用的词库载荷。
+/// Lexicon payload shared by FETCH_RESP and UPDATE_NOTIFY.
 public nonisolated struct Chirp_Chat_WordFilterLexicon: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// 服务端当前版本；0 = 服务端未启用词库
+  /// Server's current version; 0 = no lexicon enabled on the server
   public var version: Int64 = 0
 
-  /// 服务端过滤是否生效（词库非空）
+  /// Whether server-side filtering is in effect (lexicon non-empty)
   public var enabled: Bool = false
 
   public var policy: Chirp_Chat_WordFilterDeliveryPolicy = .wordFilterPolicyReplace
 
-  /// replace 策略的替换文本（服务端默认 "**"）
+  /// Replacement text for the replace policy (server default "**")
   public var replacement: String = String()
 
-  /// 规范化词库文本；条件 GET 命中（known_version == version）时为空。
+  /// Normalized lexicon text; empty when the conditional GET hits (known_version == version).
   public var lexicon: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3558,7 +3558,7 @@ public nonisolated struct Chirp_Chat_WordFilterFetchResponse: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// OK / AUTH_FAILED（未登录） / INVALID_PARAM（垃圾 body）
+  /// OK / AUTH_FAILED (not logged in) / INVALID_PARAM (malformed body)
   public var code: Chirp_Common_ErrorCode = .ok
 
   public var lexicon: Chirp_Chat_WordFilterLexicon {
@@ -3582,7 +3582,7 @@ public nonisolated struct Chirp_Chat_WordFilterUpdateNotify: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// 恒带全量新词库
+  /// Always carries the full new lexicon
   public var lexicon: Chirp_Chat_WordFilterLexicon {
     get {_lexicon ?? Chirp_Chat_WordFilterLexicon()}
     set {_lexicon = newValue}
@@ -3604,23 +3604,23 @@ public nonisolated struct Chirp_Chat_SearchMessageRequest: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// 关键词，必填；UTF-8，服务端按「CJK 单字成 token + 拉丁按词」两侧一致
-  /// 地分词后做 FTS5 短语匹配（中文子串命中、拉丁按词命中）。
+  /// Keyword, required; UTF-8. The server tokenizes with single CJK characters as tokens plus word-based Latin tokens, consistently on both sides,
+  /// then performs FTS5 phrase matching (Chinese substring hits, Latin whole-word hits).
   public var keyword: String = String()
 
-  /// 会话范围；空 = 请求者全可见面（与 GET_HISTORY 现行基线一致的频道集）。
+  /// Conversation scope; empty = the requester's full visible surface (the channel set matching the current GET_HISTORY baseline).
   public var channelID: String = String()
 
-  /// 内容类型过滤（chat.MsgType 值）；空 = 全部类型。
+  /// Content-type filter (chat.MsgType values); empty = all types.
   public var contentTypes: [Int32] = []
 
-  /// 复合游标：返回 (timestamp, message_id) 严格小于该键的更早消息，首页
-  /// 两者都留零值。排序 timestamp DESC, message_id DESC。
+  /// Composite cursor: returns earlier messages whose (timestamp, message_id) is strictly less than the key; on the first page
+  /// both are left at zero. Sorted by timestamp DESC, message_id DESC.
   public var beforeTimestamp: Int64 = 0
 
   public var beforeMessageID: String = String()
 
-  /// 单页上限；0/缺省 = 20，服务端钳到 [1,50]。
+  /// Per-page limit; 0/default = 20, clamped by the server to [1,50].
   public var limit: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3650,7 +3650,7 @@ public nonisolated struct Chirp_Chat_SearchMessageMatch: Sendable {
 
   public var timestamp: Int64 = 0
 
-  /// 原文；高亮由客户端做，服务端不回 snippet
+  /// Original text; highlighting is done by the client, the server returns no snippet
   public var content: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3663,14 +3663,14 @@ public nonisolated struct Chirp_Chat_SearchMessageResponse: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// OK / AUTH_FAILED（未登录）/ INVALID_PARAM
+  /// OK / AUTH_FAILED (not logged in) / INVALID_PARAM
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// （空 keyword）/ INTERNAL_ERROR（索引或
-  /// MySQL 核对不可用，失败关闭不降级）
+  /// (empty keyword) / INTERNAL_ERROR (index or
+  /// MySQL verification unavailable; fail closed, no degradation)
   public var matches: [Chirp_Chat_SearchMessageMatch] = []
 
-  /// 以本页最后一条的 (timestamp, message_id)
+  /// Based on the (timestamp, message_id) of the last item on this page
   public var hasMore_p: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()

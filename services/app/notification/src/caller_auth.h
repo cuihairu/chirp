@@ -1,7 +1,8 @@
 #ifndef CHIRP_SERVICES_NOTIFICATION_CALLER_AUTH_H_
 #define CHIRP_SERVICES_NOTIFICATION_CALLER_AUTH_H_
 
-// Caller authentication gate for the notification plane (audit 表一 P0 half:
+// Caller authentication gate for the notification plane (audit table 1 P0
+// half:
 // the 6xxx handlers trusted whoever could reach the port, so any caller with
 // network access could register devices, read device lists or fire pushes for
 // arbitrary users).

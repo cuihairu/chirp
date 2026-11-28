@@ -1,18 +1,20 @@
-// chirp_load_client:并发发送/RTT 压测工具。
+// chirp_load_client: a concurrent send / RTT load test tool.
 //
-// N 条连接登录为 N 个互不相同的用户,按环形配对(i -> i+1)互发私聊,
-// 统计 SEND_MESSAGE_REQ -> RESP 的往返延迟分位数与吞吐。所有发送方与
-// 接收方都在线,测的是纯服务端处理 RTT,不掺离线队列路径。
+// N connections log in as N distinct users, exchange direct messages in a
+// ring pairing (i -> i+1), and measure the SEND_MESSAGE_REQ -> RESP
+// round-trip latency percentiles and throughput. All senders and receivers
+// are online, so the numbers are pure server-side RTT with no offline queue path.
 //
-// 用法示例(对着本机 basic chat):
+// Usage example (against a local basic chat):
 //   ./chirp_load_client --host 127.0.0.1 --port 7000 --conns 32 --rounds 20
 //
-// 注意服务端的发送防线(见 docs/guide/integration-pitfalls.md):
-//   - 私聊节奏 1s/用户:默认 --interval-ms 1100 避开;调低会拿到
-//     RATE_LIMITED(计入分码统计,不算失败);
-//   - 模糊闸默认 120 条/分/用户:压测吞吐受它约束,要压上限先调
-//     --send_rate_limit_per_min;
-//   - 私聊长度上限 200 码点:--size 默认 32。
+// Mind the server's send defenses (see docs/guide/integration-pitfalls.md):
+//   - direct-message pacing 1s/user: the default --interval-ms 1100 avoids
+//     it; going lower gets RATE_LIMITED (counted in the per-code stats, not
+//     counted as failures);
+//   - the flood gate defaults to 120 msgs/min/user: load throughput is bound
+//     by it; to push the ceiling raise --send_rate_limit_per_min first;
+//   - direct-message length cap 200 code points: --size defaults to 32.
 
 #include <algorithm>
 #include <atomic>
@@ -65,9 +67,10 @@ bool ReadFrame(asio::ip::tcp::socket& sock, std::string* payload) {
   return !ec;
 }
 
-// 发一帧、等对应 sequence 的响应;中途到达的 notify(聊天推送等)跳过。
-// trace_frames > 0 时把读到的每一帧(类型/sequence)打到 stderr,用来验证
-// 「跳过不匹配帧」是否会误吞真正的响应。
+// Sends one frame and waits for the response with the matching sequence;
+// notifies arriving mid-wait (chat pushes etc.) are skipped.
+// With trace_frames > 0, every frame read (type/sequence) goes to stderr to
+// verify that "skipping non-matching frames" is not swallowing real responses.
 bool SendAndRead(asio::ip::tcp::socket& sock,
                  chirp::gateway::MsgID msg_id, int64_t seq,
                  const std::string& body,
@@ -98,23 +101,34 @@ bool SendAndRead(asio::ip::tcp::socket& sock,
   }
 }
 
-// 建连栅栏:所有 worker 登录后先在这里会合,再同时进入测量阶段。
-// 「N 条并发连接」要求 N 条连接在同一时刻都在线——若各连接连上就立刻发完
-// 走人,任意时刻的在线数远小于 N,量到的不是并发容量。
-// 退出条件三选一:全部到达 / 静默 quiet_ms(有人失败时不必干等) / 总超时。
+// Connection barrier: all workers rendezvous here after login, then enter the
+// measurement phase simultaneously. "N concurrent connections" requires N
+// connections online at the same instant — if each connection fires its
+// messages and leaves right after connecting, the online count at any moment
+// is far below N and what is measured is not concurrency capacity.
+// Exit condition is one of three: all arrived / quiet for quiet_ms (no need
+// to wait forever when someone failed) / total timeout.
 //
-// 为什么不是「等 2ms 再问一遍」的轮询栅栏:万级连接时那是 conns/2ms 次唤醒
-// (12000 连接 ≈ 600 万次/秒),压测客户端自己把核抢光——实测 loadavg 打到 1181,
-// 而被测的 chat/gateway 只能分到零星核,量出来的 RTT 是客户端排队不是服务能力。
-// 这里改成条件变量:等住的 worker 各自只醒一次(全员到齐或 watchdog 判超时),
-// 静默/总超时两个条件由单个 watchdog 线程按「最后一次到达时刻」重算触发时刻。
+// Why not a polling barrier that "re-asks every 2ms": at tens of thousands of
+// connections that is conns/2ms wakeups (12000 conns ≈ 6M/s), the load client
+// itself starves the cores — observed loadavg hit 1181, while the chat/gateway
+// under test got only scattered cores, so the measured RTT was client-side
+// queuing, not server capacity.
+// This instead uses a condition variable: each waiting worker wakes only once
+// (everyone arrived, or the watchdog declares timeout), and the quiet/total
+// timeout conditions are recomputed by a single watchdog thread from the
+// "last arrival moment".
 class Barrier {
  public:
-  // 初始化顺序须与成员声明顺序一致(-Wreorder)。
-  // 静默时钟必须以「构造时刻」起算:留 0 的话 fire=min(0+quiet, deadline)
-  // 相对 steady_clock(自开机毫秒)是过去的时刻,watchdog 第一拍就判静默超时
-  // 放行——全员一个都没等到(实测同刻在线峰值恒为 0,容量档退化成「60s 登录
-  // 流水」而非「同刻在线」,握手超时/吞吐数字全部失真)。
+  // Initialization order must match member declaration order (-Wreorder).
+  // The quiet clock must start from the "construction moment": leaving 0
+  // makes fire=min(0+quiet, deadline) a moment in the past relative to
+  // steady_clock (milliseconds since boot), so the watchdog's very first beat
+  // declares quiet-timeout and releases — nobody gets waited for at all (in
+  // practice the same-instant online peak stayed constant at 0, and the
+  // capacity mode degenerated into a "60s login pipeline" instead of "online
+  // at the same instant"; handshake timeouts and throughput numbers were all
+  // distorted).
   Barrier(int expected, int64_t quiet_ms, int64_t deadline_ms)
       : last_arrival_ms_(NowMs()), expected_(expected), quiet_ms_(quiet_ms),
         deadline_ms_(deadline_ms) {
@@ -136,16 +150,18 @@ class Barrier {
     last_arrival_ms_ = NowMs();
     if (++arrived_ >= expected_) {
       peak_arrived_ = arrived_;
-      state_ = kSatisfied;  // 最后一名:叫醒所有等住的连接一起进场
+      state_ = kSatisfied;  // last arrival: wake all waiting connections to enter together
       release_cv_.notify_all();
       return;
     }
     if (arrived_ > peak_arrived_) peak_arrived_ = arrived_;
-    arrive_cv_.notify_one();  // 只叫 watchdog 重算静默时刻,不叫等住的连接
+    arrive_cv_.notify_one();  // wake only the watchdog to recompute the quiet moment, not the waiting connections
   }
 
-  // 任一时刻「已到达且持连接在等」的峰值。放行(无论满足/超时)后早到者会
-  // 陆续退出,峰值就是可证明的同刻在线连接数——比「最终 established」口径严格。
+  // The peak of "arrived and holding a live connection while waiting" at any
+  // moment. After release (satisfied or timed out) early arrivals exit one by
+  // one, so the peak is a provable same-instant online connection count — a
+  // stricter contract than "eventually established".
   int peak_arrived() {
     std::lock_guard<std::mutex> lk(mu_);
     return peak_arrived_;
@@ -167,27 +183,28 @@ class Barrier {
  private:
   enum State { kOpen, kSatisfied, kBail };
 
-  // 单线程看门:等到「最后一次到达 + quiet_ms」或总截止时刻,到点仍未齐就放行。
+  // Single watchdog thread: wait until "last arrival + quiet_ms" or the total
+  // deadline; if not everyone is in by then, release anyway.
   void Watchdog() {
     std::unique_lock<std::mutex> lk(mu_);
     while (!stop_ && state_ == kOpen) {
       const int64_t now = NowMs();
       const int64_t fire = std::min(last_arrival_ms_ + quiet_ms_, deadline_ms_);
       if (now >= fire) break;
-      // 新到达会 notify 本 cv,醒来后重算 fire(静默窗口被顺延)
+      // A new arrival notifies this cv; after waking, recompute fire (the quiet window is pushed back)
       arrive_cv_.wait_until(
           lk, std::chrono::steady_clock::now() + std::chrono::milliseconds(fire - now),
           [this] { return stop_ || state_ != kOpen; });
     }
     if (!stop_ && state_ == kOpen) {
-      state_ = kBail;  // 静默或总超时:到点进场,让已建立的连接照常参与测量
+      state_ = kBail;  // quiet or total timeout: enter at the deadline, established connections still join the measurement
       release_cv_.notify_all();
     }
   }
 
   std::mutex mu_;
-  std::condition_variable arrive_cv_;    // 只对 watchdog 广播
-  std::condition_variable release_cv_;  // 只对等住的连接广播
+  std::condition_variable arrive_cv_;    // broadcast to the watchdog only
+  std::condition_variable release_cv_;  // broadcast to waiting connections only
   std::thread watchdog_;
   int arrived_ = 0;
   int peak_arrived_ = 0;
@@ -200,26 +217,33 @@ class Barrier {
 };
 
 struct WorkerResult {
-  std::vector<int64_t> rtts_ms;      // 被 OK 受理的发送 RTT
-  std::vector<int> reject_codes;     // 业务码非 OK 的响应
-  int transport_failures = 0;        // 读/写/解析失败(连接级)
+  std::vector<int64_t> rtts_ms;      // send RTTs accepted with OK
+  std::vector<int> reject_codes;     // responses whose business code is not OK
+  int transport_failures = 0;        // read/write/parse failures (connection-level)
   std::string detail;
-  int64_t login_ms = -1;             // 建连+登录往返(不进 RTT 分位)
-  int64_t send_begin_ms = -1;        // 首条发送发出的时刻(发送窗口起)
-  int64_t send_end_ms = -1;          // 最后一条响应回来的时刻(发送窗口止)
-  bool barrier_released = true;      // 栅栏是否等到全员(超时/静默为 false)
-  int worst_round = -1;              // 最慢 RTT 落在第几轮
+  int64_t login_ms = -1;             // connect+login round trip (not in RTT percentiles)
+  int64_t send_begin_ms = -1;        // moment the first send went out (start of send window)
+  int64_t send_end_ms = -1;          // moment the last response came back (end of send window)
+  bool barrier_released = true;      // whether the barrier waited for everyone (false on timeout/quiet)
+  int worst_round = -1;              // which round carried the slowest RTT
   int64_t worst_rtt_ms = -1;
 };
 
-// 单连接 worker:登录为 bench 用户 idx,向环形下家发 rounds 条私聊。
-// ramp_ms > 0 时按序号错峰启动(总铺展窗口),把连接建立速率压到
-// ramp_ms/conns 每条——避免同瞬连接洪峰把网关到 chat 的握手通道打穿。
-// barrier 关闭时不做会合:栅栏会把 ramp 铺开的相位重新对齐成一个
-// 惊群,量到的是「N 条同时首发」的排队,不是稳态发送延迟;测吞吐/稳态
-// 延迟要关掉它(并发连接数由「在线连接」一项单独作证)。
-// peer_mode = "fixed" 时全部发往同一个不发送的汇点用户,把发送侧容量与
-// 接收侧投递解耦(环模式下收发同一对会互相牵连,延迟数字不可归因)。
+// Single-connection worker: logs in as bench user idx and sends rounds direct
+// messages to the next user in the ring.
+// With ramp_ms > 0, starts are staggered by index across the total spread
+// window, capping the connection establishment rate at ramp_ms/conns per
+// connection — avoiding a same-instant connection flood punching through the
+// gateway->chat handshake channel.
+// With the barrier disabled there is no rendezvous: the barrier would re-align
+// the ramp-spread phases into one thundering herd, measuring the queuing of "N
+// simultaneous first sends" rather than steady-state send latency; turn it off
+// to measure throughput/steady latency (concurrency is attested separately by
+// the "online connections" figure).
+// With peer_mode = "fixed", everything goes to one sink user who never sends,
+// decoupling send-side capacity from receive-side delivery (in ring mode the
+// same pair sends and receives, entangling both and making the latency numbers
+// unattributable).
 WorkerResult RunWorker(const std::string& host, uint16_t port, int idx,
                        int conns, int rounds, int interval_ms, int size,
                        const std::string& prefix, int ramp_ms,
@@ -271,13 +295,14 @@ WorkerResult RunWorker(const std::string& host, uint16_t port, int idx,
   }
   res.login_ms = NowMs() - t_login;
 
-  // 会合:等所有连接登录完成,再同时进入测量阶段。
+  // Rendezvous: wait for all connections to finish login, then enter the
+  // measurement phase simultaneously.
   if (use_barrier && barrier != nullptr) {
     barrier->Arrive();
     res.barrier_released = barrier->Wait();
   }
   if (rounds == 0) {
-    return res;  // 纯连接容量档:到栅栏即止,不进入发消息阶段
+    return res;  // pure connection-capacity mode: stop at the barrier, no message phase
   }
 
   const std::string content(size, 'x');
@@ -285,8 +310,9 @@ WorkerResult RunWorker(const std::string& host, uint16_t port, int idx,
     if (r > 0 && interval_ms > 0) {
       std::this_thread::sleep_for(std::chrono::milliseconds(interval_ms));
     }
-    // 内容逐轮变化:相同内容连发 3 条会触发服务端重复禁言(5 分钟)，
-    // 固定内容的压测从第 3 条起全是 RATE_LIMITED。
+    // The content varies per round: sending the same content 3 times in a row
+    // triggers the server's duplicate-mute (5 minutes), so a fixed-content
+    // load run would be all RATE_LIMITED from the 3rd message on.
     const std::string varied =
         "r" + std::to_string(r) + "/" + content.substr(
             std::min<std::string::size_type>(content.size(),
@@ -368,14 +394,20 @@ int main(int argc, char** argv) {
       GetArg(argc, argv, "--peer-mode", "ring") == "fixed";
   const int trace_stride =
       std::atoi(GetArg(argc, argv, "--trace-stride", "0").c_str());
-  // --barrier on(默认):全员登录后会合再同时开测,证明 N 条连接同刻在线。
-  // --barrier off:各连接保持 ramp 铺开的相位直接开测,量稳态发送延迟/吞吐
-  // (栅栏会把相位重新对齐成惊群,尾部连接的 RTT 量到的是排队不是服务延迟)。
+  // --barrier on (default): rendezvous after everyone logs in and start
+  // measuring simultaneously, proving N connections online at the same instant.
+  // --barrier off: each connection keeps its ramp-spread phase and starts
+  // immediately, measuring steady-state send latency/throughput (the barrier
+  // would re-align the phases into a thundering herd, so tail connections'
+  // RTT would measure queuing, not server latency).
   const std::string barrier_mode = GetArg(argc, argv, "--barrier", "on");
   const bool use_barrier = barrier_mode != "off";
-  // 静默宽限:最后一次到达后多久判「能来的都来了」。默认 5s;共享机上负载
-  // 抖动可能把建连尾巴拖出 >5s 的空档,提前放行会让「全员到齐」的证明失效
-  // (放行后早到者退出、晚到者还在登录,established≠同刻在线)。压大档时调大。
+  // Quiet grace: how long after the last arrival to declare "everyone who can
+  // come has come". Default 5s; on shared machines load jitter can stretch the
+  // connection tail into a >5s gap, and releasing early breaks the
+  // "everyone arrived" proof (after release early arrivals exit while late
+  // ones are still logging in, so established ≠ online-at-the-same-instant).
+  // Raise it when pushing large capacity tiers.
   const int barrier_quiet_ms =
       std::atoi(GetArg(argc, argv, "--barrier-quiet-ms", "5000").c_str());
 
@@ -398,7 +430,8 @@ int main(int argc, char** argv) {
   std::vector<std::thread> threads;
   threads.reserve(conns);
   const int64_t t0 = NowMs();
-  // 栅栏期限:铺开窗口 + 兜底宽限(至少盖住静默窗,不与它互相打架)。
+  // Barrier deadline: spread window + backstop margin (at least covering the
+  // quiet window, so the two do not fight each other).
   const int64_t barrier_margin_ms =
       std::max<int64_t>(60000, static_cast<int64_t>(barrier_quiet_ms) + 10000);
   Barrier barrier(conns, barrier_quiet_ms, t0 + ramp_ms + barrier_margin_ms);
@@ -436,9 +469,11 @@ int main(int argc, char** argv) {
   const double throughput =
       wall_ms > 0 ? 1000.0 * total_ok / static_cast<double>(wall_ms) : 0.0;
 
-  // 发送窗口吞吐:只算「全员过栅栏后第一条发出」到「最后一条响应回来」。
-  // 全程吞吐把 ramp 建连 + 登录串行握手也算进分母,规模越大摊薄越狠,
-  // 不是稳态发送能力,两个数一起看才有意义。
+  // Send-window throughput: counts only from "first send after everyone
+  // passes the barrier" to "last response back". Whole-run throughput puts
+  // the ramp connect + serial login handshakes in the denominator too, which
+  // dilutes harder the bigger the scale and is not steady-state send
+  // capability; the two numbers only make sense read together.
   int64_t send_begin = -1;
   int64_t send_end = -1;
   for (const auto& r : results) {
@@ -478,8 +513,9 @@ int main(int argc, char** argv) {
     }
   }
 
-  // 建连/登录是网关→chat 握手串行化的窗口,单独出分位,便于把
-  // 「建连能力」与「稳态发送延迟」拆开看。
+  // Connect/login is the gateway->chat serialized-handshake window; report its
+  // own percentiles so "connect capacity" and "steady-state send latency" can
+  // be read apart.
   std::vector<int64_t> logins;
   for (const auto& r : results) {
     if (r.login_ms >= 0) {
@@ -494,7 +530,8 @@ int main(int argc, char** argv) {
               << " (成功 " << logins.size() << "/" << conns << ")\n";
   }
 
-  // 并发容量口径:真正同时在线的连接数(过栅栏的),以及建连速率。
+  // Concurrency-capacity contract: the count of connections genuinely online
+  // at the same time (those that passed the barrier), plus the connect rate.
   int established = 0;
   int barrier_timeout = 0;
   for (const auto& r : results) {
@@ -516,7 +553,8 @@ int main(int argc, char** argv) {
               << " conn/s (铺开窗口 " << ramp_ms << "ms)\n";
   }
 
-  // 逐轮分位:区分「延迟集中在某一轮(位置效应)」与「整体偏移(服务端压力)」。
+  // Per-round percentiles: distinguish "latency concentrated in one round
+  // (position effect)" from "a uniform shift (server pressure)".
   std::vector<std::vector<int64_t>> per_round(rounds);
   for (const auto& r : results) {
     for (size_t i = 0; i < r.rtts_ms.size() && i < per_round.size(); ++i) {
@@ -533,7 +571,8 @@ int main(int argc, char** argv) {
               << " max=" << Percentile(per_round[r], 1.0) << "\n";
   }
 
-  // 最慢 5 条连接:慢在建连还是慢在发送,round 号直接给出判据。
+  // Slowest 5 connections: slow at connect or slow at send — the round number
+  // gives the discriminator outright.
   std::vector<std::pair<int64_t, int>> by_worst;
   for (int i = 0; i < conns; ++i) {
     if (results[i].worst_rtt_ms >= 0) {

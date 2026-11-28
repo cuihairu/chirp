@@ -46,7 +46,7 @@ describe('OnlineDevicesDialog', () => {
         );
       },
     });
-    // 只有在线的端计数;离线的 android 不计。
+    // Only online devices are counted; the offline android is excluded.
     expect(screen.getByTestId('online-devices-entry-badge').textContent).toContain('1');
   });
 
@@ -96,7 +96,7 @@ describe('OnlineDevicesDialog 游戏在线状态开关', () => {
       deviceConn,
     });
     await waitFor(() => expect(services.gamePresence.get().loaded).toBe(true));
-    // 从未绑定/从未设置:开关开着,但提示还没有生效的游戏。
+    // Never bound / never configured: the switch is on, but no game is active yet.
     expect(screen.getByRole('switch')).toHaveProperty('checked', true);
     expect(screen.getByTestId('game-presence-state').textContent).toBe(
       zh.gamePresence.noGames,

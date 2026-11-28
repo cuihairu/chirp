@@ -2,8 +2,8 @@ import ChirpProtos
 import XCTest
 @testable import ChirpAppCore
 
-/// 语音房间镜像(P4d):三方向拼 roster——整表拉取、无操作者 notify、
-/// 自己 mute/deafen 本地回显。
+/// Voice-room mirror (P4d): three sources assemble the roster — whole-table pull, notify excluding the operator,
+/// and local echo of own mute/deafen.
 final class VoiceIndexTests: XCTestCase {
     private func room(_ id: String, members: [(String, Chirp_Voice_ParticipantState)])
         -> VoiceIndex.RoomSnapshot
@@ -28,7 +28,7 @@ final class VoiceIndexTests: XCTestCase {
 
     func testUpsertReplacesSameUserAndIgnoresNoRoom() {
         let index = VoiceIndex()
-        // 不在房:notify 一律忽略。
+        // Not in a room: all notifies are ignored.
         index.upsert(.init(userId: "alice", state: .connected))
         XCTAssertNil(index.room())
 
@@ -44,7 +44,7 @@ final class VoiceIndexTests: XCTestCase {
     func testRemoveParticipantGuardsStaleRoomId() {
         let index = VoiceIndex()
         index.apply(room("r1", members: [("alice", .connected), ("bob", .connected)]))
-        // 我们已换房 r2,晚到的 r1 left 不得误删。
+        // We have moved to room r2; a late r1 left must not delete us.
         index.apply(room("r2", members: [("alice", .connected)]))
         index.removeParticipant(roomId: "r1", userId: "alice")
         XCTAssertEqual(index.roomId(), "r2")

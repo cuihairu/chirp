@@ -129,8 +129,10 @@ public final class DeviceRegistrar {
         request.userID = userId
         request.deviceID = deviceId()
         request.platform = platform
-        // dart 降级对齐：无 token 也注册（token 槽留空，服务端推送降级
-        // 为日志投递），设备清单仍登记。槽位由 tokenSlot 决定（iOS=apns）。
+        // Mirrors the dart degradation: register even without a token (the
+        // token slot stays empty, server-side push degrades to log delivery),
+        // and the device still lands in the device list. The slot is chosen
+        // by tokenSlot (iOS = apns).
         switch tokenSlot {
         case .fcm: request.fcmToken = fetched ?? ""
         case .apns: request.apnsToken = fetched ?? ""

@@ -1,14 +1,18 @@
-// P1 富文本（game_chat_features P1 消息处理）：消息文本里的 **粗体** 与
-// *斜体* 标记在气泡内渲染为 strong/em，服务端按 TEXT 透传（内容面零改动，
-// 长度/敏感词门照常生效，与 P1 表情批同口径）。
+// P1 rich text (game_chat_features P1 message processing): **bold** and
+// *italic* markers in message text render as strong/em inside the bubble, the
+// server passes them through as TEXT (content surface unchanged, length/sensitive-word
+// gates still apply, same contract as the P1 emoji batch).
 //
-// 解析刻意保守：定界符左侧必须不是空白（串首算合法边界），跨度内必须非空
-// 且成对闭合——否则原样保留字面。于是 "2 * 3 = 4"、"user_id" 这类正文里的裸
-// 星号/下划线不会被吞掉，未闭合的 "**粗" 也照原样显示；右定界符后接空白不
-// 影响（中文正文里标记紧贴前字更常见）。
+// Parsing is deliberately conservative: the left side of a delimiter must not be
+// whitespace (the start of the string counts as a valid boundary), and the span must
+// be non-empty and closed in a pair — otherwise the literal text is preserved. So bare
+// asterisks/underscores in prose like "2 * 3 = 4" and "user_id" are not swallowed, and an
+// unclosed "**bold" also shows verbatim; whitespace after the right delimiter does not
+// matter (in Chinese prose markers more often hug the preceding character).
 //
-// 颜色（VIP 特权）不在本批：聊天面无 VIP 权益数据源（与聊天等级门槛同款
-// 缺口），等权益面出现再随其一起落。
+// Colors (VIP privilege) are out of this batch: the chat surface has no VIP entitlement
+// data source (the same gap as the chat level gate); they land together with the
+// entitlement surface once it exists.
 
 export interface RichRun {
   text: string;

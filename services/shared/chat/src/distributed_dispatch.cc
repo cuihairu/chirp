@@ -97,8 +97,9 @@ void DispatchDistributedPacket(const std::shared_ptr<network::Session>& session,
     case gateway::DELETE_MESSAGE_REQ: {
       chat::DeleteMessageRequest req;
       if (!req.ParseFromArray(pkt.body().data(), static_cast<int>(pkt.body().size()))) {
-        // 解析失败也要有回码（basic 的 DELETE_MESSAGE 分支同契约）：沉默会让
-        // 客户端的撤回请求永远悬着。
+        // Parse failure still needs a reply (same contract as basic's
+        // DELETE_MESSAGE branch): silence would leave the client's recall
+        // request hanging forever.
         chat::DeleteMessageResponse resp;
         resp.set_code(common::INVALID_PARAM);
         SendPacket(session, gateway::DELETE_MESSAGE_RESP, pkt.sequence(),

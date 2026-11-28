@@ -2,8 +2,9 @@ import { isPermissionGranted, requestPermission, sendNotification } from '@tauri
 import { shouldNotifyFor } from '../api/desktop_notify';
 
 /**
- * 桌面通知门面：Tauri 壳里走通知插件（webkit2gtk 的系统通知），纯浏览器
- * dev 环境回退 Web Notification API。两态都探测式降级，永不抛。
+ * Desktop notification facade: inside the Tauri shell it goes through the notification
+ * plugin (webkit2gtk system notifications); the pure-browser dev environment falls back
+ * to the Web Notification API. Both states degrade by probing and never throw.
  */
 const inTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -27,8 +28,9 @@ export function fireNotify(title: string, body: string, tag: string, onClick: ()
   try {
     if (inTauri()) {
       sendNotification({ title, body });
-      // Tauri 通知没有 onclick 回调（桌面端由系统通知中心接管）；窗口聚焦
-      // 由用户点任务栏完成。tag 语义保留给未来按会话去重。
+      // Tauri notifications have no onclick callback (the system notification center
+      // takes over on desktop); window focus is done by the user clicking the taskbar.
+      // The tag semantics are reserved for future per-conversation dedup.
       void tag;
       return;
     }
@@ -40,7 +42,7 @@ export function fireNotify(title: string, body: string, tag: string, onClick: ()
       n.close();
     };
   } catch {
-    // 通知失败静默：消息本体仍在会话里。
+    // Notification failures are silent: the message itself is still in the conversation.
   }
 }
 

@@ -1,22 +1,25 @@
 import ChirpProtos
 import Foundation
 
-/// 会话频道引用(P4e;web conversation key 同位):DM 与群共用一个键命名
-/// 空间——导航值、会话行、未读与历史都按 key 寻址。键形态与 web
-/// models.ts 逐字同构:'p:' + 排序对 'a|b'(私聊)、'g:' + 群 id(群)。
+/// Conversation channel reference (P4e; counterpart of the web conversation
+/// key): DM and group share one key namespace — navigation values,
+/// conversation rows, unread, and history are all addressed by key. The key
+/// shape is isomorphic word-for-word with the web models.ts: 'p:' + sorted
+/// pair 'a|b' (DM), 'g:' + group id (group).
 public struct SessionChannel: Equatable {
     public enum Kind: Equatable {
         case dm
         case group
     }
 
-    /// 服务端频道 id:DM = 排序对 'a|b',群 = 群 id。
+    /// Server channel id: DM = sorted pair 'a|b', group = group id.
     public let channelId: String
-    /// 对端用户 id(DM)/群 id(群)——web Conversation.peerId 同义。
+    /// Peer user id (DM) / group id (group) — synonymous with the web
+    /// Conversation.peerId.
     public let peerId: String
     public let kind: Kind
 
-    /// 导航与记账用的键('p:a|b' / 'g:gid')。
+    /// Key used for navigation and bookkeeping ('p:a|b' / 'g:gid').
     public var key: String {
         switch kind {
         case .dm: return "p:" + channelId
@@ -24,7 +27,8 @@ public struct SessionChannel: Equatable {
         }
     }
 
-    /// wire 面频道类型:群聊走 GUILD(web channelTypeOf 同款)。
+    /// Wire-surface channel type: group chats go out as GUILD (same as the
+    /// web channelTypeOf).
     public var channelType: Chirp_Chat_ChannelType {
         switch kind {
         case .dm: return .private
@@ -32,7 +36,8 @@ public struct SessionChannel: Equatable {
         }
     }
 
-    /// DM 引用:频道 id 与管线同款拼法(排序对,两侧落同一桶)。
+    /// DM reference: channel id assembled the same way as the pipeline
+    /// (sorted pair, both sides land in the same bucket).
     public static func dm(selfId: String, peerId: String) -> SessionChannel {
         SessionChannel(
             kind: .dm, channelId: SessionIndex.dmChannelId(selfId, peerId), peerId: peerId)
@@ -42,8 +47,10 @@ public struct SessionChannel: Equatable {
         SessionChannel(kind: .group, channelId: groupId, peerId: groupId)
     }
 
-    /// 从导航键反解。'p:' 的对端 = 不是自己的那一侧(两侧同 id 时取后位);
-    /// 结构不对返回 nil(登出竞态/坏键,壳层据此拒绝打开)。
+    /// Decode back from a navigation key. A 'p:' peer = the side that is not
+    /// me (when both sides share the id, take the latter); structurally wrong
+    /// keys return nil (logout race / bad key, the shell refuses to open on
+    /// this).
     public init?(key: String, selfId: String) {
         if key.hasPrefix("p:") {
             let pair = String(key.dropFirst(2)).split(separator: "|", omittingEmptySubsequences: false)

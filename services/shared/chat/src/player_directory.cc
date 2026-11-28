@@ -300,7 +300,8 @@ void PlayerDirectory::RefreshPresence(const std::string& player_id) {
   }
   // Desired state: the sorted game ids of the live bindings, but only while
   // the switch is on. Disabled players keep their bindings yet drop out of
-  // the roster entirely — that is the closed-state contract (状态不推).
+  // the roster entirely — that is the closed-state contract (no state
+  // push).
   std::set<std::string> desired;
   if (presence_.Enabled(player_id)) {
     for (const auto& binding : identities_.GetByPlayer(player_id)) {
@@ -371,7 +372,8 @@ size_t PlayerDirectory::RelayFriendMessage(const std::string& sender_player_id,
     return 0;
   }
   // The switch is the off switch for exactly this relay and the status
-  // push: a disabled player gets neither (关闭态回归语义, tested).
+  // push: a disabled player gets neither (closed-state regression semantics,
+  // tested).
   if (!presence_.Enabled(recipient_player_id)) {
     return 0;
   }

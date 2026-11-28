@@ -1,7 +1,7 @@
 import XCTest
 @testable import ChirpAppCore
 
-/// 群昵称快照数据面:名册整群重建 / 2124 单点折叠 / 随群行清理。
+/// Group-nickname snapshot data plane: whole-group rebuild from the roster / single-point fold from 2124 / cleanup with group rows.
 final class GroupAliasIndexTests: XCTestCase {
     func testAliasOfDefaultsToEmptyWhenUnknown() {
         let index = GroupAliasIndex()
@@ -12,28 +12,28 @@ final class GroupAliasIndexTests: XCTestCase {
         let index = GroupAliasIndex()
         index.replace(groupId: "g1", members: [
             ("alice", "群主大大"),
-            ("bob", ""),        // 空别名 = 未设,不落快照
+            ("bob", ""),        // Empty alias = not set, no snapshot entry
             ("carol", "小卡"),
         ])
         XCTAssertEqual(index.aliasOf(groupId: "g1", userId: "alice"), "群主大大")
         XCTAssertEqual(index.aliasOf(groupId: "g1", userId: "bob"), "")
         XCTAssertEqual(index.aliasOf(groupId: "g1", userId: "carol"), "小卡")
 
-        // 重建以名册为准:上轮有的别名,这轮没了即视为已清除。
+        // Rebuild is roster-authoritative: an alias present last round but absent this round is treated as cleared.
         index.replace(groupId: "g1", members: [("alice", "")])
         XCTAssertEqual(index.aliasOf(groupId: "g1", userId: "alice"), "")
     }
 
     func testFoldSetsClearsAndIgnoresUnknownGroup() {
         let index = GroupAliasIndex()
-        // 名册未载入的群不落快照:2124 先到也只是忽略(web 同款)。
+        // Groups with no loaded roster get no snapshot entry: an early 2124 is simply ignored (same as web).
         index.fold(groupId: "g9", userId: "bob", alias: "九爷")
         XCTAssertEqual(index.aliasOf(groupId: "g9", userId: "bob"), "")
 
         index.replace(groupId: "g1", members: [("bob", "老包")])
         index.fold(groupId: "g1", userId: "bob", alias: "包大人")
         XCTAssertEqual(index.aliasOf(groupId: "g1", userId: "bob"), "包大人")
-        // 空串 = 清除:移出快照,回退本名。
+        // Empty string = clear: remove from the snapshot, fall back to the real name.
         index.fold(groupId: "g1", userId: "bob", alias: "")
         XCTAssertEqual(index.aliasOf(groupId: "g1", userId: "bob"), "")
     }

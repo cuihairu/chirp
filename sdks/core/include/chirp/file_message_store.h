@@ -16,27 +16,33 @@
 namespace chirp {
 namespace sdk {
 
-// 文件持久化消息存储(header-only,与 C# SDK 的 FileMessageStore 同一文件
-// 格式):append-only 日志,文件头 `CHIRPLOG1` + 记录序列
-// `[1B kind][4B len(LE)][payload]`;kind 0x01 = 消息(ChatMessage protobuf
-// 字节),0x02 = 已读标记("`channelKey\nmessageId`" UTF-8 文本)。
+// File-persisted message store (header-only, same file format as the C#
+// SDK's FileMessageStore): an append-only log, file header `CHIRPLOG1` +
+// record sequence `[1B kind][4B len(LE)][payload]`; kind 0x01 = message
+// (ChatMessage protobuf bytes), 0x02 = read marker ("`channelKey\nmessageId`"
+// UTF-8 text).
 //
-// 语义与 C# 版逐条对齐:
-// - 启动重放建立内存索引;坏头(空文件/他源文件)按损坏处理,重置为新档;
-//   坏记录只保留之前重放成功的部分,不抛异常。
-// - 超限淘汰/Cleanup 只动内存索引,不重写文件——因此未 Compact 的频道
-//   重启后可能复活被淘汰的旧条目;需要紧收历史时调 Compact()
-//   (tmp + 原子替换,POSIX;重写成本 O(存量),勿在高频路径调用)。
-//   要淘汰条目真正落定,Compact 必须由"带上限的实例"执行:重放时旧条目
-//   在内存即被淘汰,Compact 快照才不含它。
-// - 残尾(崩溃时写了一半)在重放后就地截掉,后续追加永远接在干净边界上。
-// - Save 由 SDK io 线程调用,Load/MarkRead 等查询可从游戏线程直接调,
-//   内部互斥保护。
+// Semantics aligned entry-for-entry with the C# version:
+// - Replay at startup builds the in-memory index; a bad header (empty file
+// / another program's file) is treated as corruption and reset to a fresh
+// archive; a bad record keeps only what was replayed before it and does not
+// throw.
+// - Over-limit eviction / Cleanup only touch the in-memory index, never
+// rewriting the file - so an uncompacted channel can resurrect evicted old
+// entries after a restart; call Compact() when history must be tightened
+// (tmp + atomic replace, POSIX; rewrite cost O(existing data), so do not call
+// on a hot path). For an eviction to actually settle, Compact must be run
+// by "a capped instance": during replay the old entry is already evicted in
+// memory, so the Compact snapshot won't contain it.
+// - A torn tail (half-written at crash time) is truncated in place after
+// replay, and later appends always continue from a clean boundary.
+// - Save is called from the SDK io thread; queries such as Load/MarkRead can
+// be called directly from the game thread, protected by an internal mutex.
 class FileMessageStore : public MessageStore {
  public:
   struct Options {
-    std::string path;  // 存档文件路径;不存在则创建,存在则重放。
-    size_t max_per_channel = 200;  // 每频道内存上限,超出淘汰最旧;0 = 不设限。
+    std::string path;  // archive file path; created if missing, replayed if present.
+    size_t max_per_channel = 200;  // in-memory cap per channel; evicts the oldest past the cap; 0 = unlimited.
   };
 
   explicit FileMessageStore(Options opts);
@@ -51,7 +57,7 @@ class FileMessageStore : public MessageStore {
                      const std::string& channel_id) override;
   void Cleanup(int64_t older_than) override;
 
-  /// 把当前内存快照原子重写回文件:此后被淘汰/清理的条目不再随重放复活。
+  /// Atomically rewrite the current in-memory snapshot back to the file: evicted/cleaned entries no longer resurrect on replay.
   void Compact();
 
  private:
@@ -72,9 +78,9 @@ class FileMessageStore : public MessageStore {
   std::string path_;
   size_t max_per_channel_;
   mutable std::mutex mutex_;
-  // channel_key -> messages(按时间正序存储,Load 时倒序返回)
+  // channel_key -> messages (stored in ascending time order, returned reversed by Load)
   std::unordered_map<std::string, Bucket> channels_;
-  // channel_key -> 已读 message_id 集合
+  // channel_key -> set of read message_ids
   std::unordered_map<std::string, std::set<std::string>> reads_;
 };
 
@@ -136,7 +142,7 @@ inline void FileMessageStore::MarkRead(chirp::chat::ChannelType type,
   if (message_id.empty()) return;
   const auto key = Key(type, channel_id);
   std::lock_guard<std::mutex> lock(mutex_);
-  if (!reads_[key].insert(message_id).second) return;  // 已读:保持日志精简
+  if (!reads_[key].insert(message_id).second) return;  // already read: keep the log lean
   AppendRecordLocked(file_store_detail::kKindRead, key + "\n" + message_id);
 }
 
@@ -149,7 +155,7 @@ inline int FileMessageStore::GetUnreadCount(chirp::chat::ChannelType type,
   const auto ids = reads_.find(key);
   int unread = 0;
   for (const auto& message : bucket->second) {
-    // 发送侧本地存档的 message_id 为空,天然不计未读。
+    // The sender's local archive has an empty message_id, so it naturally does not count as unread.
     if (!message.message_id().empty() &&
         (ids == reads_.end() || ids->second.find(message.message_id()) ==
                                     ids->second.end())) {
@@ -222,11 +228,12 @@ inline void FileMessageStore::Replay() {
       // Corrupt record: keep everything replayed before it.
     }
 
-    // 残尾就地截掉,保证后续 append 永远接在干净边界上;完整记录一字节不动。
+    // Truncate the torn tail in place so later appends always continue from a
+    // clean boundary; complete records are not touched by a single byte.
     if (offset < blob.size()) TruncateTo(offset);
   }
 
-  // 坏头/空文件:铺一个新头;已识别的日志:只补缺失的头。
+  // Bad header / empty file: lay down a fresh header; a recognized log: only fill in the missing header.
   if (offset < magic_len) {
     std::lock_guard<std::mutex> lock(mutex_);
     WriteHeaderLocked();
@@ -267,14 +274,15 @@ inline void FileMessageStore::WriteHeaderLocked() {
 inline void FileMessageStore::TruncateTo(std::uintmax_t length) {
   std::error_code ec;
   std::filesystem::resize_file(path_, length, ec);
-  // 截不掉也不影响本次会话:内存索引已是干净前缀,残尾会在下次重放时
-  // 再次尝试移除。
+  // Failing to truncate does not affect this session: the in-memory index is
+  // already a clean prefix, and the torn tail will be removed by another
+  // attempt at the next replay.
 }
 
 inline void FileMessageStore::CompactLocked() {
   namespace d = file_store_detail;
-  // 已删消息的已读标记没有存在的意义:先丢弃,再落盘快照,保证 Compact
-  // 之后文件里不再有死条目。
+  // Read markers for deleted messages serve no purpose: drop them first, then
+  // persist the snapshot, so the file holds no dead entries after Compact.
   for (auto it = reads_.begin(); it != reads_.end();) {
     if (channels_.find(it->first) == channels_.end()) {
       it = reads_.erase(it);
@@ -292,8 +300,9 @@ inline void FileMessageStore::CompactLocked() {
     }
   }
 
-  // 先写临时文件再原子替换:重写中途崩溃也不会损坏旧档案(POSIX rename
-  // 原子覆盖;Windows 目标接入时按平台补 MoveFileEx 的 REPLACE_EXISTING)。
+  // Write the temp file first, then atomically replace: a crash mid-rewrite
+  // will not corrupt the old archive (POSIX rename atomically overwrites;
+  // on Windows targets add MoveFileEx REPLACE_EXISTING when porting).
   const std::string tmp = path_ + ".tmp";
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);

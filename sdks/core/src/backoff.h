@@ -10,8 +10,8 @@
 
 namespace chirp::sdk::internal {
 
-// 与 web/mobile/unity 客户端一致的退避参数:500ms 起步、翻倍、15s 封顶、
-// ±20% 抖动。
+// Backoff parameters consistent with the web/mobile/unity clients: start at
+// 500ms, double each time, cap at 15s, ±20% jitter.
 constexpr int64_t kReconnectBaseMs = 500;
 constexpr int64_t kReconnectMaxMs = 15000;
 
@@ -23,7 +23,8 @@ inline int64_t BackoffDelayMs(int attempt) {
   if (delay > kReconnectMaxMs) {
     delay = kReconnectMaxMs;
   }
-  // ±20% jitter:抖动幅度随延迟缩放,重连风暴不会整点对齐。
+  // ±20% jitter: the amplitude scales with the delay, so reconnect storms do
+  // not align on exact tick boundaries.
   const auto mod = static_cast<int64_t>(delay / 5);
   if (mod > 0) {
     const auto jitter = static_cast<int64_t>(std::rand() % (2 * mod + 1)) - mod;

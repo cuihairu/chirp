@@ -1,7 +1,7 @@
-// P1 表情/贴图：系统表情包（内置 16 个）。消息文本中的 [emoji:code] 展开为
-// 对应 emoji 字符渲染；未知 code 原样保留（向前兼容，与 sender_kind/品质/
-// 稀有度回落同口径）。输入面经选择器插入表情码，服务端按 TEXT 透传
-// （内容面零改动，长度/敏感词门照常生效）。
+// P1 emoji/stickers: the system emoji set (16 built in). `[emoji:code]` in message
+// text expands to the matching emoji character; unknown codes are kept verbatim
+// (forward compatible, same fallback contract as sender_kind / quality / rarity). The input
+// surface inserts emoji codes via the picker; the server passes them through as TEXT (no content-surface change, length/sensitive-word gates still apply).
 
 export interface SystemEmoji {
   code: string;

@@ -186,9 +186,10 @@ export class SocialApi {
   }
 
   /**
-   * 好友上线通知(FRIEND_ONLINE_NOTIFY 3029)订阅:服务端只在有效状态
-   * OFFLINE→非 OFFLINE 跃迁时补发,api 层再做两道去重——自己不弹、名册外
-   * 用户不弹(初次拉名单前/已删除好友不会误报)。返回退订函数。
+   * Subscription for the friend-online notify (FRIEND_ONLINE_NOTIFY 3029): the server only
+   * pushes on a valid OFFLINE→non-OFFLINE transition, and the api layer applies two more
+   * dedup filters — no popup for self, no popup for users outside the roster (no false
+   * positives before the first roster pull / for deleted friends). Returns the unsubscribe fn.
    */
   onFriendOnline(
     listener: (userId: string, status: PresenceStatus, statusMessage: string) => void,
@@ -197,7 +198,7 @@ export class SocialApi {
     return () => this.friendOnlineListeners.delete(listener);
   }
 
-  /** 好友上线通知开关(3025/3026):缺省全开,显式值上线。 */
+  /** Friend-online notify switch (3025/3026): all on by default, explicit values sent on the wire. */
   async setNotifyPrefs(friendOnlineNotify: boolean): Promise<number> {
     const userId = this.auth.get().userId;
     if (!userId) return -1;
@@ -208,7 +209,7 @@ export class SocialApi {
     return resp.code;
   }
 
-  /** 读取开关(3027/3028):无记录回全开;社交面不可用回 null。 */
+  /** Read the switch (3027/3028): no record means all on; social plane unavailable returns null. */
   async getNotifyPrefs(): Promise<boolean | null> {
     const userId = this.auth.get().userId;
     if (!userId) return null;

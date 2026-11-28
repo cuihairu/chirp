@@ -88,8 +88,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
 
     /**
      * <pre>
-     * Client-declared game level (game_chat_features P1 世界频道等级门槛,
-     * 2026-10-11 拍板形态①). Same trust class as the scaffolding identity
+     * Client-declared game level (game_chat_features P1 world-channel level gate,
+     * form ① decided 2026-10-11). Same trust class as the scaffolding identity
      * itself: the chat plane has no level data source, so the declaring
      * client is trusted at the same level as the login token it presented.
      * Consumed only by the world-channel send gate (--world_channel_min_level,
@@ -107,7 +107,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
      * GetHistoryResponse with messages_gzip set carries the message list in a
      * gzip (RFC 1952) container instead of the plain repeated field. The
      * server keeps the plain form for sessions that do not declare this, so
-     * legacy clients are unaffected (game_chat_features P2 消息压缩, 2026-10-15).
+     * legacy clients are unaffected (game_chat_features P2 message compression, 2026-10-15).
      * </pre>
      *
      * <code>bool supports_gzip = 6;</code>
@@ -301,8 +301,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     private int level_ = 0;
     /**
      * <pre>
-     * Client-declared game level (game_chat_features P1 世界频道等级门槛,
-     * 2026-10-11 拍板形态①). Same trust class as the scaffolding identity
+     * Client-declared game level (game_chat_features P1 world-channel level gate,
+     * form ① decided 2026-10-11). Same trust class as the scaffolding identity
      * itself: the chat plane has no level data source, so the declaring
      * client is trusted at the same level as the login token it presented.
      * Consumed only by the world-channel send gate (--world_channel_min_level,
@@ -325,7 +325,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
      * GetHistoryResponse with messages_gzip set carries the message list in a
      * gzip (RFC 1952) container instead of the plain repeated field. The
      * server keeps the plain form for sessions that do not declare this, so
-     * legacy clients are unaffected (game_chat_features P2 消息压缩, 2026-10-15).
+     * legacy clients are unaffected (game_chat_features P2 message compression, 2026-10-15).
      * </pre>
      *
      * <code>bool supports_gzip = 6;</code>
@@ -1038,8 +1038,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       private int level_ ;
       /**
        * <pre>
-       * Client-declared game level (game_chat_features P1 世界频道等级门槛,
-       * 2026-10-11 拍板形态①). Same trust class as the scaffolding identity
+       * Client-declared game level (game_chat_features P1 world-channel level gate,
+       * form ① decided 2026-10-11). Same trust class as the scaffolding identity
        * itself: the chat plane has no level data source, so the declaring
        * client is trusted at the same level as the login token it presented.
        * Consumed only by the world-channel send gate (--world_channel_min_level,
@@ -1055,8 +1055,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * Client-declared game level (game_chat_features P1 世界频道等级门槛,
-       * 2026-10-11 拍板形态①). Same trust class as the scaffolding identity
+       * Client-declared game level (game_chat_features P1 world-channel level gate,
+       * form ① decided 2026-10-11). Same trust class as the scaffolding identity
        * itself: the chat plane has no level data source, so the declaring
        * client is trusted at the same level as the login token it presented.
        * Consumed only by the world-channel send gate (--world_channel_min_level,
@@ -1076,8 +1076,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * Client-declared game level (game_chat_features P1 世界频道等级门槛,
-       * 2026-10-11 拍板形态①). Same trust class as the scaffolding identity
+       * Client-declared game level (game_chat_features P1 world-channel level gate,
+       * form ① decided 2026-10-11). Same trust class as the scaffolding identity
        * itself: the chat plane has no level data source, so the declaring
        * client is trusted at the same level as the login token it presented.
        * Consumed only by the world-channel send gate (--world_channel_min_level,
@@ -1101,7 +1101,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
        * GetHistoryResponse with messages_gzip set carries the message list in a
        * gzip (RFC 1952) container instead of the plain repeated field. The
        * server keeps the plain form for sessions that do not declare this, so
-       * legacy clients are unaffected (game_chat_features P2 消息压缩, 2026-10-15).
+       * legacy clients are unaffected (game_chat_features P2 message compression, 2026-10-15).
        * </pre>
        *
        * <code>bool supports_gzip = 6;</code>
@@ -1117,7 +1117,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
        * GetHistoryResponse with messages_gzip set carries the message list in a
        * gzip (RFC 1952) container instead of the plain repeated field. The
        * server keeps the plain form for sessions that do not declare this, so
-       * legacy clients are unaffected (game_chat_features P2 消息压缩, 2026-10-15).
+       * legacy clients are unaffected (game_chat_features P2 message compression, 2026-10-15).
        * </pre>
        *
        * <code>bool supports_gzip = 6;</code>
@@ -1137,7 +1137,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
        * GetHistoryResponse with messages_gzip set carries the message list in a
        * gzip (RFC 1952) container instead of the plain repeated field. The
        * server keeps the plain form for sessions that do not declare this, so
-       * legacy clients are unaffected (game_chat_features P2 消息压缩, 2026-10-15).
+       * legacy clients are unaffected (game_chat_features P2 message compression, 2026-10-15).
        * </pre>
        *
        * <code>bool supports_gzip = 6;</code>
@@ -1717,7 +1717,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
 
     /**
      * <pre>
-     * "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+     * "ios"/"android"/"web"/"pc", empty = normalized to "default"
      * </pre>
      *
      * <code>string platform = 1;</code>
@@ -1726,7 +1726,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     java.lang.String getPlatform();
     /**
      * <pre>
-     * "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+     * "ios"/"android"/"web"/"pc", empty = normalized to "default"
      * </pre>
      *
      * <code>string platform = 1;</code>
@@ -1765,8 +1765,9 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
   }
   /**
    * <pre>
-   * 多端在线（P0）：一台设备的在线快照。登录响应的初始清单里所有条目都是
-   * 在线的；变更事件里 online=false 表示该端已下线（断开/被顶）。
+   * Multi-device presence (P0): the online snapshot of one device. Every entry in
+   * the login response's initial list is online; in change events online=false
+   * means that device went offline (disconnect / kicked).
    * </pre>
    *
    * Protobuf type {@code chirp.auth.DevicePresence}
@@ -1812,7 +1813,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     private volatile java.lang.Object platform_ = "";
     /**
      * <pre>
-     * "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+     * "ios"/"android"/"web"/"pc", empty = normalized to "default"
      * </pre>
      *
      * <code>string platform = 1;</code>
@@ -1833,7 +1834,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     }
     /**
      * <pre>
-     * "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+     * "ios"/"android"/"web"/"pc", empty = normalized to "default"
      * </pre>
      *
      * <code>string platform = 1;</code>
@@ -2111,8 +2112,9 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     }
     /**
      * <pre>
-     * 多端在线（P0）：一台设备的在线快照。登录响应的初始清单里所有条目都是
-     * 在线的；变更事件里 online=false 表示该端已下线（断开/被顶）。
+     * Multi-device presence (P0): the online snapshot of one device. Every entry in
+     * the login response's initial list is online; in change events online=false
+     * means that device went offline (disconnect / kicked).
      * </pre>
      *
      * Protobuf type {@code chirp.auth.DevicePresence}
@@ -2293,7 +2295,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       private java.lang.Object platform_ = "";
       /**
        * <pre>
-       * "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+       * "ios"/"android"/"web"/"pc", empty = normalized to "default"
        * </pre>
        *
        * <code>string platform = 1;</code>
@@ -2313,7 +2315,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+       * "ios"/"android"/"web"/"pc", empty = normalized to "default"
        * </pre>
        *
        * <code>string platform = 1;</code>
@@ -2334,7 +2336,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+       * "ios"/"android"/"web"/"pc", empty = normalized to "default"
        * </pre>
        *
        * <code>string platform = 1;</code>
@@ -2351,7 +2353,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+       * "ios"/"android"/"web"/"pc", empty = normalized to "default"
        * </pre>
        *
        * <code>string platform = 1;</code>
@@ -2365,7 +2367,7 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+       * "ios"/"android"/"web"/"pc", empty = normalized to "default"
        * </pre>
        *
        * <code>string platform = 1;</code>
@@ -2611,9 +2613,11 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
   }
   /**
    * <pre>
-   * 清单变更事件（风格对齐 KickNotify：服务端主动推、客户端只读）。一次绑定
-   * 变化（登录/断开/被顶）至少一条；repeated 保留批量能力。推给该用户的
-   * 其他在线会话（变化的会话自己已经在登录响应里拿到初始清单）。
+   * List-change event (styled after KickNotify: server pushes, client read-only).
+   * One binding change (login / disconnect / kicked) yields at least one entry;
+   * repeated keeps the ability to batch. Pushed to the user's other online
+   * sessions (the session that changed already got the initial list in its login
+   * response).
    * </pre>
    *
    * Protobuf type {@code chirp.auth.DevicesPresenceNotify}
@@ -2855,9 +2859,11 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     }
     /**
      * <pre>
-     * 清单变更事件（风格对齐 KickNotify：服务端主动推、客户端只读）。一次绑定
-     * 变化（登录/断开/被顶）至少一条；repeated 保留批量能力。推给该用户的
-     * 其他在线会话（变化的会话自己已经在登录响应里拿到初始清单）。
+     * List-change event (styled after KickNotify: server pushes, client read-only).
+     * One binding change (login / disconnect / kicked) yields at least one entry;
+     * repeated keeps the ability to batch. Pushed to the user's other online
+     * sessions (the session that changed already got the initial list in its login
+     * response).
      * </pre>
      *
      * Protobuf type {@code chirp.auth.DevicesPresenceNotify}
@@ -3413,7 +3419,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
 
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -3422,7 +3429,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
         getOnlineDevicesList();
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -3430,7 +3438,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     chirp.auth.Auth.DevicePresence getOnlineDevices(int index);
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -3438,7 +3447,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     int getOnlineDevicesCount();
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -3447,7 +3457,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
         getOnlineDevicesOrBuilderList();
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -3658,7 +3669,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     private java.util.List<chirp.auth.Auth.DevicePresence> onlineDevices_;
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -3669,7 +3681,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     }
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -3681,7 +3694,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     }
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -3692,7 +3706,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     }
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -3703,7 +3718,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
     }
     /**
      * <pre>
-     * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+     * Multi-device presence (P0): the initial list of the user's other online
+     * devices at login time (excluding this session).
      * </pre>
      *
      * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4646,7 +4662,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
 
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4660,7 +4677,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4674,7 +4692,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4688,7 +4707,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4709,7 +4729,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4727,7 +4748,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4747,7 +4769,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4768,7 +4791,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4786,7 +4810,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4804,7 +4829,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4823,7 +4849,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4840,7 +4867,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4857,7 +4885,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4868,7 +4897,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4882,7 +4912,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4897,7 +4928,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4908,7 +4940,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>
@@ -4920,7 +4953,8 @@ public final class Auth extends com.google.protobuf.GeneratedFile {
       }
       /**
        * <pre>
-       * 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+       * Multi-device presence (P0): the initial list of the user's other online
+       * devices at login time (excluding this session).
        * </pre>
        *
        * <code>repeated .chirp.auth.DevicePresence online_devices = 7;</code>

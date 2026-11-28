@@ -2,15 +2,17 @@ import webSocket from '@ohos.net.webSocket';
 import type { WebSocketLike } from '@chirp/app-protocol/chirp_client';
 
 /**
- * WebSocketLike 的鸿蒙实现（@ohos.net.webSocket）：浏览器端默认工厂
- * `new WebSocket(url)` 在构造时即发起连接，协议核（ChirpClient）依赖该
- * 生命周期——工厂返回后才赋 onopen/onmessage/onclose/onerror——所以这里
- * 必须在构造函数内自启 connect，否则连接永远不会被拨出。
+ * Harmony implementation of WebSocketLike (@ohos.net.webSocket): the browser-side default
+ * factory `new WebSocket(url)` starts the connection right at construction, and the protocol
+ * core (ChirpClient) depends on that lifecycle — it assigns onopen/onmessage/onclose/onerror
+ * only after the factory returns — so connect must self-start inside the constructor here,
+ * or the connection is never dialed.
  *
- * 事件对象走「最小字面量 + cast 到契约事件形态」：协议核只读
- * message.data（chirp_client.ts:198），open/close/error 的载荷被整体
- * 忽略，而鸿蒙没有 DOM Event 构造器可造真事件。事件类型全部经
- * Parameters<> 从契约提取，不在本文件具名 DOM 类型。
+ * Event objects take the "minimal literal + cast to the contract event shape" route: the
+ * protocol core only reads message.data (chirp_client.ts:198), the payloads of
+ * open/close/error are ignored wholesale, and Harmony has no DOM Event constructor to build
+ * real events. All event types are extracted from the contract via Parameters<>, with no
+ * named DOM types in this file.
  */
 type OpenEvent = Parameters<NonNullable<WebSocketLike['onopen']>>[0];
 type MessageEventShape = Parameters<NonNullable<WebSocketLike['onmessage']>>[0];
@@ -30,14 +32,14 @@ export class HarmonyWebSocket implements WebSocketLike {
   constructor(url: string) {
     this.ws = webSocket.createWebSocket();
     this.wireEvents();
-    // fire-and-forget：失败走 onerror/onclose（协议核的状态机负责重连）。
+    // fire-and-forget: failures go through onerror/onclose (the protocol core's state machine handles reconnection).
     this.ws.connect(url, (err: Error | undefined) => {
       if (err) this.emitError(err.message);
     });
   }
 
   send(data: ArrayBufferView): void {
-    // ArrayBufferView → ArrayBuffer 拷贝（view 可能只是 buffer 的一段）。
+    // ArrayBufferView → ArrayBuffer copy (the view may be only a segment of the buffer).
     const view = data as Uint8Array;
     const buffer = view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength) as ArrayBuffer;
     this.ws.send(buffer, (err: Error | undefined) => {
@@ -47,8 +49,8 @@ export class HarmonyWebSocket implements WebSocketLike {
 
   close(code?: number, reason?: string): void {
     this.closedByUs = true;
-    // 未开成的 socket close 会报错：close 语义是「不再期待任何事件」，
-    // 协议核已按 closed 收尾，错误无需外抛。
+    // Closing a socket that never opened errors: the semantics of close are "expect no
+    // further events"; the protocol core has already wrapped up as closed, so no need to propagate.
     this.ws.close(code ?? 1000, reason ?? '', (_err: Error | undefined) => {});
   }
 
@@ -58,8 +60,9 @@ export class HarmonyWebSocket implements WebSocketLike {
     });
     this.ws.on('message', (_err: Error | undefined, value: string | ArrayBuffer) => {
       if (!this.onmessage) return;
-      // 文本帧仅可能来自服务器的非协议面（协议核只发二进制）；同样按
-      // 字节面交给 framing，不在适配层做第二套解码。
+      // Text frames can only come from a non-protocol surface of the server (the protocol
+      // core only sends binary); hand them to framing as bytes too, with no second decoding
+      // path in the adapter.
       const data: ArrayBuffer =
         typeof value === 'string' ? encodeToBuffer(value) : value;
       this.onmessage({ data } as MessageEventShape);

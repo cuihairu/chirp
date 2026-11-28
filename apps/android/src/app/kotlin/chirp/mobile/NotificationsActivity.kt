@@ -20,7 +20,7 @@ import java.time.format.DateTimeFormatter
  * (new messages outside the open chat, friend requests, party invites, push
  * registration) — the protocol has no server-side notification history, and
  * the note on screen says so. Unread rows (newest first) carry the accent
- * wash until 全部已读. MESSAGE rows deep-link into the chat window, FRIEND
+ * wash until mark-all-read. MESSAGE rows deep-link into the chat window, FRIEND
  * and PARTY rows jump to their tabs in the home shell.
  */
 class NotificationsActivity : AppCompatActivity() {
@@ -113,7 +113,7 @@ class NotificationsActivity : AppCompatActivity() {
         }
     }
 
-    /** The 系统推送 row reads real registration state, same as the devices tab. */
+    /** The system-push row reads real registration state, same as the devices tab. */
     private fun loadPushState() {
         val self = chirpSession.selfId ?: return
         chirpSession.request(

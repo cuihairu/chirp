@@ -25,7 +25,8 @@ struct GroupManagerInternalAccess {
   user_to_groups(GroupManager& mgr) {
     return mgr.user_to_groups_;
   }
-  // 钉住 NowMs() 的墙钟，单测里获得确定的到点裁决；0 恢复墙钟。
+  // Pin the wall clock behind NowMs() for deterministic expiry verdicts in
+  // unit tests; 0 restores the wall clock.
   static void set_now_override(GroupManager& mgr, int64_t now_ms) {
     mgr.now_override_ms_.store(now_ms);
   }
@@ -59,14 +60,14 @@ TEST(GroupManagerInternalTest, SetMemberAliasRejectsUnknownGroupAndMember) {
   chirp::chat::GroupManager mgr;
   const std::string gid = mgr.CreateGroup("alice", "g", "", "", 0, {});
 
-  // handler 层会先挡掉群不存在/成员不存在，这两个防御分支只可能从
-  // GroupManager 直达。
+  // The handler layer rejects nonexistent groups/members first, so these
+  // defensive branches are only reachable by calling GroupManager directly.
   EXPECT_FALSE(mgr.SetMemberAlias("ghost-group", "alice", "x"));
   EXPECT_FALSE(mgr.SetMemberAlias(gid, "stranger", "x"));
   EXPECT_TRUE(mgr.SetMemberAlias(gid, "alice", "x"));
   EXPECT_EQ(mgr.GetMemberAlias(gid, "alice"), "x");
 
-  // 未知群/未设置成员的读取分支：空串。
+  // Read arm for unknown group / unset member: empty string.
   EXPECT_TRUE(mgr.GetMemberAlias("ghost-group", "alice").empty());
   EXPECT_TRUE(mgr.GetMemberAlias(gid, "stranger").empty());
 }
@@ -75,29 +76,31 @@ TEST(GroupManagerInternalTest, MemberMuteRoundTripAndLazyExpiry) {
   chirp::chat::GroupManager mgr;
   const std::string gid = mgr.CreateGroup("alice", "g", "", "", 0, {"bob"});
 
-  // handler 层会先挡掉群不存在/成员不存在，这两个防御分支只可能从
-  // GroupManager 直达。
+  // The handler layer rejects nonexistent groups/members first, so these
+  // defensive branches are only reachable by calling GroupManager directly.
   EXPECT_FALSE(mgr.SetMemberMute("ghost-group", "bob", 1000));
   EXPECT_FALSE(mgr.SetMemberMute(gid, "stranger", 1000));
 
-  // 未禁言/未知群/未知成员：0。
+  // Not muted / unknown group / unknown member: 0.
   EXPECT_EQ(mgr.MutedUntil(gid, "bob", 0), 0);
   EXPECT_EQ(mgr.MutedUntil("ghost-group", "bob", 0), 0);
   EXPECT_EQ(mgr.MutedUntil(gid, "stranger", 0), 0);
 
-  // 写入后未到期可读回；到点即惰性过期（读到 0 且条目被清，再读仍 0）。
+  // After writing, readable until expiry; at expiry it lazily expires (reads
+  // 0 and the entry is cleared, still 0 on another read).
   EXPECT_TRUE(mgr.SetMemberMute(gid, "bob", 5'000));
   EXPECT_EQ(mgr.MutedUntil(gid, "bob", 4'999), 5'000);
   EXPECT_EQ(mgr.MutedUntil(gid, "bob", 5'000), 0);
   EXPECT_EQ(mgr.MutedUntil(gid, "bob", 6'000), 0);
 
-  // 解禁（until_ms <= 0 清除）：清除后再读 0。
+  // Unmute (until_ms <= 0 clears): reads 0 after clearing.
   EXPECT_TRUE(mgr.SetMemberMute(gid, "bob", 9'000));
   EXPECT_TRUE(mgr.SetMemberMute(gid, "bob", 0));
   EXPECT_EQ(mgr.MutedUntil(gid, "bob", 9'000), 0);
 
-  // GetMembers 随成员列表下发 muted_until_ts；过期项不出现（惰性清理已移除），
-  // 在禁项原值下发。
+  // GetMembers delivers muted_until_ts with the member list; expired entries
+  // do not appear (lazy cleanup removed them), still-muted entries carry
+  // their original value.
   EXPECT_TRUE(mgr.SetMemberMute(gid, "bob", 20'000));
   bool seen = false;
   for (const auto& member : mgr.GetMembers(gid)) {
@@ -109,7 +112,7 @@ TEST(GroupManagerInternalTest, MemberMuteRoundTripAndLazyExpiry) {
   EXPECT_TRUE(seen);
 }
 
-// ---- 临时频道（P1，2026-10-15）：TTL 存储、惰性摘除、周期清扫 ----
+// ---- Temporary channels (P1, 2026-10-15): TTL storage, lazy removal, periodic sweep ----
 
 TEST(GroupManagerInternalTest, GroupTtlStoredAndExposed) {
   chirp::chat::GroupManager mgr;
@@ -131,12 +134,13 @@ TEST(GroupManagerInternalTest, ExpiredGroupLazilyRemovedOnRead) {
   const std::string gid =
       mgr.CreateGroup("alice", "g", "", "", 0, {"bob"}, /*expires_at_ms=*/15'000);
 
-  // 未到期：正常可读。
+  // Not expired: reads normally.
   chirp::chat::GroupInfo info;
   ASSERT_TRUE(mgr.GetGroup(gid, &info));
   EXPECT_EQ(info.expires_at(), 15'000);
 
-  // 到点（expires_at <= NowMs() 即摘除）：所有读路径视同不存在。
+  // At expiry (expires_at <= NowMs() means removed): every read path treats
+  // the group as nonexistent.
   chirp::chat::GroupManagerInternalAccess::set_now_override(mgr, 15'000);
   EXPECT_FALSE(mgr.GetGroup(gid, &info));
   EXPECT_FALSE(mgr.HasGroup(gid));
@@ -145,14 +149,16 @@ TEST(GroupManagerInternalTest, ExpiredGroupLazilyRemovedOnRead) {
   EXPECT_TRUE(mgr.GetMembers(gid).empty());
   {
     std::lock_guard<std::mutex> lock(chirp::chat::GroupManagerInternalAccess::mutex(mgr));
-    // 成员映射同步解绑（惰性摘除 + unlink 一次完成）。
+    // The member mapping is unbound in the same step (lazy removal + unlink
+    // done together).
     EXPECT_TRUE(chirp::chat::GroupManagerInternalAccess::user_to_groups(mgr).empty());
   }
 }
 
 TEST(GroupManagerInternalTest, ShareAnyGroupBasics) {
   chirp::chat::GroupManager mgr;
-  // 同群 true；不同群 false；无群 false；本人恒 true（语义自洽）。
+  // Same group true; different group false; no group false; self always true
+  // (semantically self-consistent).
   mgr.CreateGroup("alice", "g1", "", "", 0, {"alice", "bob"});
   mgr.CreateGroup("carol", "g2", "", "", 0, {"carol"});
   EXPECT_TRUE(mgr.ShareAnyGroup("alice", "bob"));
@@ -169,7 +175,8 @@ TEST(GroupManagerInternalTest, ShareAnyGroupIgnoresExpiredGroup) {
   mgr.CreateGroup("alice", "g", "", "", 0, {"alice", "bob"}, /*expires_at_ms=*/15'000);
   EXPECT_TRUE(mgr.ShareAnyGroup("alice", "bob"));
 
-  // 到点后共同群被惰性摘除：同群判定随即翻 false。
+  // Once the shared group is lazily removed at expiry, the same-group verdict
+  // flips to false.
   chirp::chat::GroupManagerInternalAccess::set_now_override(mgr, 15'000);
   EXPECT_FALSE(mgr.ShareAnyGroup("alice", "bob"));
 }
@@ -199,7 +206,8 @@ TEST(GroupManagerInternalTest, SweepExpiredRemovesDueGroupsAndUnlinksUsers) {
   EXPECT_FALSE(mgr.HasGroup(temp));
   EXPECT_TRUE(mgr.HasGroup(perm));
 
-  // 成员映射同步解绑：bob 只剩永久群。
+  // Member mapping unbound in the same step: bob keeps only the permanent
+  // group.
   {
     std::lock_guard<std::mutex> lock(chirp::chat::GroupManagerInternalAccess::mutex(mgr));
     const auto& u2g = chirp::chat::GroupManagerInternalAccess::user_to_groups(mgr);
@@ -208,7 +216,7 @@ TEST(GroupManagerInternalTest, SweepExpiredRemovesDueGroupsAndUnlinksUsers) {
   }
   EXPECT_EQ(mgr.GetUserGroups("bob").size(), 1u);
 
-  // 已摘除的群不再重复出现。
+  // A removed group no longer appears.
   EXPECT_TRUE(mgr.SweepExpired(30'000).empty());
 }
 
@@ -217,9 +225,10 @@ TEST(GroupManagerInternalTest, SweepExpiredToleratesMissingUserMapping) {
   const std::string temp =
       mgr.CreateGroup("alice", "event", "", "", 0, {"bob"}, /*expires_at_ms=*/20'000);
 
-  // 防御分支：成员仍在群里但 user_to_groups_ 反向条目已不在（正常时序不可
-  // 达，与 GetUserGroupsSkipsGhostMembership 同类的台账损坏容忍）。摘除照常
-  // 完成、不抛不挂。
+  // Defensive branch: the member is still in the group but the reverse entry
+  // in user_to_groups_ is gone (unreachable in normal sequencing; same kind
+  // of ledger-corruption tolerance as GetUserGroupsSkipsGhostMembership).
+  // Removal completes as usual, no throw and no hang.
   {
     std::lock_guard<std::mutex> lock(chirp::chat::GroupManagerInternalAccess::mutex(mgr));
     chirp::chat::GroupManagerInternalAccess::user_to_groups(mgr).erase("bob");
@@ -230,7 +239,7 @@ TEST(GroupManagerInternalTest, SweepExpiredToleratesMissingUserMapping) {
   EXPECT_FALSE(mgr.HasGroup(temp));
 }
 
-// ---- GroupExpirySweeper（临时频道周期清扫，与保留清扫同款测试形状）----
+// ---- GroupExpirySweeper (periodic sweep for temporary channels, same test shape as retention sweep) ----
 
 TEST(GroupExpirySweeperTest, SweepOnceRemovesDueGroupsOnly) {
   asio::io_context io;
@@ -251,8 +260,9 @@ TEST(GroupExpirySweeperTest, SweepOnceRemovesDueGroupsOnly) {
 TEST(GroupExpirySweeperTest, TimerLoopSweepsAndStops) {
   asio::io_context io;
   chirp::chat::GroupManager mgr;
-  // 到点时刻取墙钟 +60ms（定时器臂传墙钟 now）：10ms 一拍的清扫在第 6 拍
-  // 前后命中，run_for(120ms) 有充足余量。
+  // Expiry is at wall clock +60ms (the timer arm passes wall-clock now): a
+  // 10ms-per-tick sweep hits around tick 6, and run_for(120ms) leaves ample
+  // margin.
   const std::string temp = mgr.CreateGroup(
       "alice", "event", "", "", 0, {},
       /*expires_at_ms=*/chirp::chat::runtime::NowMs() + 60);
@@ -260,22 +270,24 @@ TEST(GroupExpirySweeperTest, TimerLoopSweepsAndStops) {
 
   chirp::chat::GroupExpirySweeper sweeper(io, mgr, /*interval_ms=*/10);
   sweeper.Start();
-  sweeper.Start();  // 幂等：重复 Start 不挂第二个定时器链。
+  sweeper.Start();  // Idempotent: a repeated Start does not hang a second timer chain.
   (void)io.run_for(std::chrono::milliseconds(120));
   EXPECT_FALSE(mgr.HasGroup(temp));
 
   sweeper.Stop();
-  sweeper.Stop();  // 幂等：重复 Stop 不再 post cancel。
-  io.run();        // 排干 strand 上待决的 cancel post（stop 臂不再重排）。
+  sweeper.Stop();  // Idempotent: a repeated Stop posts no further cancel.
+  io.run();        // Drain pending cancel posts on the strand (the stop arm does not reschedule).
 }
 
-// Stop 抢在首次到期处理之前：Start() 先 post 了一次 ScheduleNextRun，
-// Stop() 随后清掉 running_ 并把 cancel 排在它后面，io.run() 排干时那条
-// ScheduleNextRun 命中 !running_ 早退，链就此停摆（cancel 时定时器还没挂）。
+// Stop wins before the first expiry handling: Start() posts a ScheduleNextRun
+// first, Stop() then clears running_ and queues cancel behind it; when
+// io.run() drains, that ScheduleNextRun sees !running_ and exits early, so
+// the chain stops (the timer is not even armed at cancel time).
 TEST(GroupExpirySweeperTest, StopBeforeFirstTickLeavesChainDead) {
   asio::io_context io;
   chirp::chat::GroupManager mgr;
-  // 已过期的临时群：若定时器臂真的跑过一遍，它在此前就被摘除了。
+  // An already-expired temporary group: if the timer arm really ran, this
+  // group would have been removed earlier.
   const std::string temp =
       mgr.CreateGroup("alice", "event", "", "", 0, {},
                       /*expires_at_ms=*/1);
@@ -284,10 +296,11 @@ TEST(GroupExpirySweeperTest, StopBeforeFirstTickLeavesChainDead) {
   chirp::chat::GroupExpirySweeper sweeper(io, mgr, /*interval_ms=*/10);
   sweeper.Start();
   sweeper.Stop();
-  io.run();  // 排干：ScheduleNextRun 命中 !running_ 早退，cancel 为空转
+  io.run();  // Drain: ScheduleNextRun sees !running_ and exits early, cancel is a no-op
 
-  // 链已死：若上面那条 ScheduleNextRun 没早退、把定时器重排上，这段虚拟
-  // 时间里的十几次到期处理就会把临时群扫掉。
+  // The chain is dead: had that ScheduleNextRun not exited early and
+  // rescheduled the timer, the dozen-plus expiry handlings in this virtual
+  // time span would have swept the temporary group away.
   io.run_for(std::chrono::milliseconds(200));
   const auto removed = mgr.SweepExpired(1000);
   ASSERT_EQ(removed.size(), 1u);

@@ -234,9 +234,9 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("CHANGE_PASSWORD_REQ")] ChangePasswordReq = 1018,
     [pbr::OriginalName("CHANGE_PASSWORD_RESP")] ChangePasswordResp = 1019,
     /// <summary>
-    /// 多端在线（P0）：某端上线/下线/被顶时，服务端向该用户其余在线会话推的
-    /// 清单变更事件（body = auth.DevicesPresenceNotify，风格对齐 KICK_NOTIFY：
-    /// sequence 0、客户端只读、不要求 ACK）。
+  /// Multi-device presence (P0): when one device comes online, goes offline, or is taken over, the server pushes to the user's other online sessions a
+  /// list change event (body = auth.DevicesPresenceNotify, styled to match KICK_NOTIFY:
+  /// sequence 0, client read-only, no ACK required).
     /// </summary>
     [pbr::OriginalName("DEVICES_PRESENCE_NOTIFY")] DevicesPresenceNotify = 1020,
     /// <summary>
@@ -275,8 +275,8 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("GROUP_MEMBER_KICKED_NOTIFY")] GroupMemberKickedNotify = 2120,
     [pbr::OriginalName("GROUP_UPDATED_NOTIFY")] GroupUpdatedNotify = 2121,
     /// <summary>
-    /// 群昵称（message_search 批 2026-10-08）：成员设置自己在群内的显示别名
-    /// （本人或 MODERATOR+ 设他人）。body 见 chat.proto 的 SetMemberAlias* /
+  /// Group nickname (message_search batch 2026-10-08): a member sets their own display alias within the group
+  /// (self, or a MODERATOR+ setting another member). body: see chat.proto's SetMemberAlias* /
     /// GroupMemberAliasUpdatedNotify。
     /// </summary>
     [pbr::OriginalName("SET_MEMBER_ALIAS_REQ")] SetMemberAliasReq = 2122,
@@ -348,9 +348,9 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("GET_CHANNEL_MUTES_REQ")] GetChannelMutesReq = 2237,
     [pbr::OriginalName("GET_CHANNEL_MUTES_RESP")] GetChannelMutesResp = 2238,
     /// <summary>
-    /// 黑名单（game_chat_features P0）：拉黑后对方的世界/公会/队伍频道消息
-    /// 与私聊都不再投递。独立于社交面的 BLOCK_USER（3011，好友关系语义），
-    /// 这里只作用于消息投递。
+  /// Blacklist (game_chat_features P0): after blocking someone, their world/guild/team channel messages
+  /// and direct messages are no longer delivered. Independent of the social plane's BLOCK_USER (3011, friend-relationship semantics);
+  /// here it only affects message delivery.
     /// </summary>
     [pbr::OriginalName("BLOCK_MESSAGE_SENDER_REQ")] BlockMessageSenderReq = 2239,
     [pbr::OriginalName("BLOCK_MESSAGE_SENDER_RESP")] BlockMessageSenderResp = 2240,
@@ -359,44 +359,44 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("GET_BLOCKED_SENDERS_REQ")] GetBlockedSendersReq = 2243,
     [pbr::OriginalName("GET_BLOCKED_SENDERS_RESP")] GetBlockedSendersResp = 2244,
     /// <summary>
-    /// 词库下发（敏感词过滤的 lexicon distribution 通道，2026-10 提案落地）：
-    /// 客户端登录后主动拉取（FETCH），服务端词库热更新时向全部已认证会话
-    /// 推送（UPDATE_NOTIFY）。body 见 chat.proto 的 WordFilter* 消息。下发
-    /// 的是服务端当前生效词库的规范化文本（每行一词、小写、去重排序），客户
-    /// 端发送侧预检据此镜像服务端裁决，不再依赖本地人工同步的词库文件。
+  /// Lexicon distribution (the sensitive-word filtering lexicon distribution channel, landed from the 2026-10 proposal):
+  /// the client pulls it after login (FETCH); on a server lexicon hot update, it is pushed to all authenticated sessions
+  /// (UPDATE_NOTIFY). body: see the WordFilter* messages in chat.proto. What is distributed
+  /// is the normalized text of the server's currently active lexicon (one word per line, lowercase, deduplicated and sorted); the
+  /// client's send-side precheck mirrors the server's verdict from it, no longer relying on a locally hand-synced lexicon file.
     /// </summary>
     [pbr::OriginalName("WORD_FILTER_FETCH_REQ")] WordFilterFetchReq = 2245,
     [pbr::OriginalName("WORD_FILTER_FETCH_RESP")] WordFilterFetchResp = 2246,
     [pbr::OriginalName("WORD_FILTER_UPDATE_NOTIFY")] WordFilterUpdateNotify = 2247,
     /// <summary>
-    /// 服务端消息搜索（message_search 批 2026-10-08，search 服务转正）：两个
-    /// SDK gateway 以 per-client pipe 转发到 chirp_search（TCP 5007，
-    /// --search_host 接入；search 桥失败降级不踢客户端，区别于 chat 桥）。
-    /// body 见 chat.proto 的 SearchMessageRequest / SearchMessageResponse。
+  /// Server-side message search (message_search batch 2026-10-08, search service promoted to production): both
+  /// SDK gateways forward to chirp_search over a per-client pipe (TCP 5007,
+  /// configured via --search_host; a search-bridge failure degrades gracefully without kicking the client, unlike the chat bridge).
+  /// body: see SearchMessageRequest / SearchMessageResponse in chat.proto.
     /// </summary>
     [pbr::OriginalName("SEARCH_MESSAGE_REQ")] SearchMessageReq = 2248,
     [pbr::OriginalName("SEARCH_MESSAGE_RESP")] SearchMessageResp = 2249,
     /// <summary>
-    /// 群管理员手动禁言（game_chat_features P1，2026-10-10）：MODERATOR+ 禁言/
-    /// 解禁本群成员，禁言中成员的本群频道发言被拒（MUTED）。body 见 chat.proto
-    /// 的 SetGroupMuteRequest / SetGroupMuteResponse / GroupMemberMutedNotify。
+  /// Manual group mute by an admin (game_chat_features P1, 2026-10-10): a MODERATOR+ mutes/
+  /// unmutes group members; muted members' messages in the group channel are rejected (MUTED). body: see chat.proto
+  /// SetGroupMuteRequest / SetGroupMuteResponse / GroupMemberMutedNotify.
     /// </summary>
     [pbr::OriginalName("SET_GROUP_MUTE_REQ")] SetGroupMuteReq = 2250,
     [pbr::OriginalName("SET_GROUP_MUTE_RESP")] SetGroupMuteResp = 2251,
     [pbr::OriginalName("GROUP_MEMBER_MUTED_NOTIFY")] GroupMemberMutedNotify = 2252,
     /// <summary>
-    /// 举报（game_chat_features P1，2026-10-13）：玩家举报一条消息。服务端内存
-    /// 台账按 (message_id, reporter_id) 去重幂等，回该消息去重后的累计举报数；
-    /// 管理后台审核队列待全局管理员面另批（同群域禁言范围裁决）。body 见
-    /// chat.proto 的 ReportMessageRequest / ReportMessageResponse。
+  /// Report (game_chat_features P1, 2026-10-13): a player reports a message. The server's in-memory
+  /// ledger deduplicates by (message_id, reporter_id) for idempotence and returns the deduplicated cumulative report count for that message;
+  /// the admin moderation queue is a separate batch, pending a global admin surface (same group-scoped mute ruling). body: see
+  /// ReportMessageRequest / ReportMessageResponse in chat.proto.
     /// </summary>
     [pbr::OriginalName("REPORT_MESSAGE_REQ")] ReportMessageReq = 2253,
     [pbr::OriginalName("REPORT_MESSAGE_RESP")] ReportMessageResp = 2254,
     /// <summary>
-    /// 防骚扰私聊限制（game_chat_features P2，2026-10-15）：接收方开关，开启后
-    /// 陌生人（非 social 平面好友且无共同群）发给本用户的私聊被拒
-    /// （DM_RESTRICTED）；缺省关，好友/同群/本人/NPC 接收方不受影响。body 见
-    /// chat.proto 的 SetDmRestrictionRequest / SetDmRestrictionResponse /
+  /// Anti-harassment direct-message restriction (game_chat_features P2, 2026-10-15): a receiver-side switch; when enabled,
+  /// direct messages from strangers (not friends on the social plane and with no shared group) to this user are rejected
+  /// (DM_RESTRICTED); off by default, friends/group mates/self/NPC recipients are unaffected. body: see
+  /// SetDmRestrictionRequest / SetDmRestrictionResponse /
     /// GetDmRestrictionRequest / GetDmRestrictionResponse。
     /// </summary>
     [pbr::OriginalName("SET_DM_RESTRICTION_REQ")] SetDmRestrictionReq = 2255,
@@ -431,11 +431,11 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("FRIEND_ACCEPTED_NOTIFY")] FriendAcceptedNotify = 3023,
     [pbr::OriginalName("FRIEND_REMOVED_NOTIFY")] FriendRemovedNotify = 3024,
     /// <summary>
-    /// 好友上线通知偏好与显式上线通知（P1，可关闭）。prefs 按用户存、缺省全开；
-    /// FRIEND_ONLINE_NOTIFY 只在有效状态 OFFLINE→非 OFFLINE 跃迁时补发（逐好友
-    /// 过 SET_NOTIFY_PREFS 开关），body 复用 social.proto 的 PresenceNotify
-    /// （同形负载：谁/什么状态/状态文案/时间戳），靠 msgid 区分于花名册更新
-    /// 用的 PRESENCE_NOTIFY(3021)——花名册链路不受开关影响。
+  /// Friend-online notification preference and explicit online notification (P1, can be turned off). prefs are stored per user and default to all on;
+  /// FRIEND_ONLINE_NOTIFY is only sent on an effective OFFLINE→non-OFFLINE transition (per friend,
+  /// toggled via SET_NOTIFY_PREFS); body reuses social.proto's PresenceNotify
+  /// (same-shaped payload: who/what state/state text/timestamp), distinguished from roster updates by msgid
+  /// via PRESENCE_NOTIFY(3021)—the roster path is unaffected by the switch.
     /// </summary>
     [pbr::OriginalName("SET_NOTIFY_PREFS_REQ")] SetNotifyPrefsReq = 3025,
     [pbr::OriginalName("SET_NOTIFY_PREFS_RESP")] SetNotifyPrefsResp = 3026,
@@ -467,7 +467,7 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("PARTICIPANT_STATE_CHANGED_NOTIFY")] ParticipantStateChangedNotify = 4020,
     [pbr::OriginalName("SPEAKING_NOTIFY")] SpeakingNotify = 4021,
     /// <summary>
-    /// Speaking queue / host moderation (VOICE-RT 麦序模式)
+  /// Speaking queue / host moderation (VOICE-RT mic queue mode)
     /// </summary>
     [pbr::OriginalName("SET_MIC_MODE_REQ")] SetMicModeReq = 4022,
     [pbr::OriginalName("SET_MIC_MODE_RESP")] SetMicModeResp = 4023,
@@ -527,7 +527,7 @@ namespace Chirp.Gateway {
     [pbr::OriginalName("GET_UNREAD_SUMMARY_REQ")] GetUnreadSummaryReq = 5029,
     [pbr::OriginalName("GET_UNREAD_SUMMARY_RESP")] GetUnreadSummaryResp = 5030,
     /// <summary>
-    /// Game presence (游戏在线状态): the per-player switch for the "in game X"
+  /// Game presence (in-game online status): the per-player switch for the "in game X"
     /// friend status and the friend-DM relay into the game plane. Bindings
     /// (5013-5020) are the in-game assertion; the switch defaults to true.
     /// app_gateway forwards these for self-served players (player_id pinned
@@ -541,7 +541,7 @@ namespace Chirp.Gateway {
     /// <summary>
     /// Chat peer registration: game_chat (spoke) registers with app_chat (hub)
     /// so channel messages bridge between the two planes natively - no external
-    /// bridge process. See docs/architecture.md (对等注册协议).
+  /// bridge process. See docs/architecture.md (peer registration protocol).
     /// </summary>
     [pbr::OriginalName("PEER_REGISTER_REQ")] PeerRegisterReq = 5050,
     [pbr::OriginalName("PEER_REGISTER_RESP")] PeerRegisterResp = 5051,
@@ -735,10 +735,10 @@ namespace Chirp.Gateway {
     public const int RequestIdFieldNumber = 4;
     private long requestId_;
     /// <summary>
-    /// 分布式关联 id(Communication Core P1):跨平面/跨服务日志追踪用,与
-    /// 连接内请求配对的 sequence 互相独立。0 = 调用方未提供,接收/转发侧按
-    /// 「连接内生成」兜底(发送侧 SDK 与服务面出站未显式指定时自动填连接内
-    /// 单调值);转发链路(网关 bridge、注入面)原样透传,不改写。
+  /// Distributed correlation id (Communication Core P1): for cross-plane/cross-service log tracing, independent of
+  /// the sequence that pairs requests within a connection. 0 = not supplied by the caller; the receiving/forwarding side uses the
+  /// "generated within connection" backstop (the sending SDK or service-side outbound automatically fills in a connection-local
+  /// monotonic value when none is explicitly specified); forwarding hops (gateway bridge, injection surface) pass it through unchanged.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

@@ -1,9 +1,10 @@
-"""终端样式帧渲染 + ffmpeg 缝合 GIF（配置开关效果证据用）。
+"""Terminal-style frame rendering + ffmpeg GIF stitching (for config switch effect evidence).
 
-只放无状态的工具函数：把 (文本, 颜色) 行渲染成一张终端样式 PNG，再把 off/on
-两帧缝成循环 GIF。取证内容的**真实**来自调用方——这里不负责编造文案。
+Only stateless utility functions live here: render (text, color) lines into a terminal-style PNG, then
+stitch the off/on frames into a looping GIF. The **authenticity** of the evidence content comes from the
+caller — this module is not responsible for fabricating any copy.
 
-用法：
+Usage:
   from switch_frames import render_frame, stitch_gif, BG, PROMPT, TEXT, ERROR
 """
 
@@ -19,7 +20,7 @@ BG = "#1e1e28"
 PROMPT = "#7ec699"
 TEXT = "#e6e6e6"
 ERROR = "#e57373"
-# DejaVu 没有中日韩字形，渲出来是豆腐块——帧内文本一律用 ASCII。
+# DejaVu has no CJK glyphs (they render as tofu blocks) — frame text is always ASCII.
 COLUMNS = 104
 
 
@@ -34,7 +35,7 @@ def textwrap(text, width=COLUMNS):
 
 
 def render_frame(lines, path, width=W, height=H):
-    """lines: [(文本, 颜色), ...]；超长自动折行，超出画布的部分截断。"""
+    """lines: [(text, color), ...]; overlong lines wrap automatically, anything beyond the canvas is clipped."""
     img = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(img)
     font = ImageFont.truetype(FONT, 15)
@@ -51,9 +52,9 @@ def render_frame(lines, path, width=W, height=H):
 
 
 def stitch_gif_many(pngs, gif_path, framerate="0.6"):
-    """把 N 帧缝成循环 GIF；帧按顺序交替播放（0.6 帧/秒）。
+    """Stitch N frames into a looping GIF; frames play in order (0.6 frames/second).
 
-    pngs 是至少 2 张的 PNG 路径列表（任意长度，枚举型开关 3 态也走这里）。
+    pngs is a list of at least 2 PNG paths (any length; 3-state enum switches go through here too).
     """
     pngs, gif_path = [Path(p) for p in pngs], Path(gif_path)
     if len(pngs) < 2:
@@ -79,5 +80,5 @@ def stitch_gif_many(pngs, gif_path, framerate="0.6"):
 
 
 def stitch_gif(off_png, on_png, gif_path, framerate="0.6"):
-    """把 off/on 两帧缝成循环 GIF；帧是交替播放的（0.6 帧/秒）。"""
+    """Stitch the off/on frames into a looping GIF; frames alternate (0.6 frames/second)."""
     return stitch_gif_many([off_png, on_png], gif_path, framerate)

@@ -6,10 +6,10 @@ using Chirp.Sdk;
 using Google.Protobuf;
 using Xunit;
 
-/// <summary>词库下发同步（WordFilterSync）的协议面测试：真实 ChirpClient +
-/// FakeTransport，按线格式应答 FETCH_RESP / 投递 UPDATE_NOTIFY。11 条向量与
-/// Android WordFilterSyncTest / Swift WordFilterSyncTests 同名同组（词库批次
-/// 四端一致的面，此前 C# 侧缺席）。</summary>
+/// <summary>Protocol-surface tests for lexicon distribution sync (WordFilterSync): a real ChirpClient +
+/// FakeTransport, answering FETCH_RESP in wire format and delivering UPDATE_NOTIFY. The 11 vectors match
+/// Android WordFilterSyncTest / Swift WordFilterSyncTests by name and group (a lexicon-batch
+/// surface unified across four sides, previously missing on the C# side).</summary>
 public class ChirpWordFilterSyncTests
 {
     private static Task Settle() => FakeTransport.SettleAsync();
@@ -33,8 +33,8 @@ public class ChirpWordFilterSyncTests
         Lexicon = text,
     };
 
-    // Kotlin 版断言形如 `assertEquals(true to "hello **", run(sync, "hello spam"))`
-    // （通过/改写后文本）；C# 拦截器面是 bool（true=放行），拆成两条断言。
+    // The Kotlin version asserts like `assertEquals(true to "hello **", run(sync, "hello spam"))`
+    // (pass/rewritten text); the C# interceptor surface is a bool (true = pass), split into two assertions.
     private static void PassesAs(WordFilterSync sync, string content, string expected)
     {
         var request = Req(content);
@@ -108,7 +108,7 @@ public class ChirpWordFilterSyncTests
         await Settle();
         Assert.True(await first);
 
-        // 第二轮：同版本应答不带文本（条件 GET 命中），预检不动。
+        // Second round: the same-version response carries no text (conditional GET hit), the precheck is untouched.
         var second = sync.FetchAsync();
         await Settle();
         var secondReq = transport.LastSentPacket();

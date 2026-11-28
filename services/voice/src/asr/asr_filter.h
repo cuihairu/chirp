@@ -12,14 +12,14 @@
 
 namespace chirp::voice::asr {
 
-/// @brief What a lexicon hit does to the speaker (VOICE-ASR-FILTER 处置
-/// 策略). Deliberately distinct from chat's replace/reject/record, which
+/// @brief What a lexicon hit does to the speaker (VOICE-ASR-FILTER handling
+/// policy). Deliberately distinct from chat's replace/reject/record, which
 /// rewrite or refuse *messages*: voice must act on the *member*.
 enum class AsrDisposition {
   kNone,       // no hit (or chain disabled): transcript passes verbatim
-  kFlag,       // 事后标记: masked transcript passes, hit lands in the audit trail
-  kIntercept,  // 消息侧拦截: transcript suppressed, hit lands in the audit trail
-  kMute,       // 实时 mute: transcript suppressed + speaker muted in the room
+  kFlag,       // after-the-fact flag: masked transcript passes, hit lands in the audit trail
+  kIntercept,  // message-side intercept: transcript suppressed, hit lands in the audit trail
+  kMute,       // real-time mute: transcript suppressed + speaker muted in the room
 };
 
 /// @brief Parses "flag" / "intercept" / "mute" (case-insensitive). Unknown

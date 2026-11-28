@@ -108,15 +108,20 @@ bool HybridMessageStore::Initialize() {
     return false;
   }
 
-  // Test Redis connection. 真发 PING:此前用 Get("ping")——GET 一个不存在的
-  // 键恒返回 null,健康连接也被误报成 MySQL-only。判定收单行:coverage 环境
-  // 无 redis,前两次尝试必走失败分支,所有行都可覆盖。
+  // Test the Redis connection with a real PING: previously Get("ping") was
+  // used — GET on a missing key always returns null, so a healthy connection
+  // was misreported as MySQL-only. Coverage-note line: the coverage
+  // environment has no redis, so the first two attempts must take the
+  // failure branch and every line is exercised.
   //
-  // 首发失败并不立即降级告警:高负载下启动竞态会让首次 PING 撞在 Redis
-  // 就绪前,旧单发探针随即 Warn "MySQL-only mode",而 RedisClient 每条
-  // 命令都按需重连、实际自愈——告警是误导。有限重试(3 次,间隔 100ms)
-  // 把告警推迟到确实探不通之后;重试耗尽行为与旧单发一致(fail-open,
-  // 不硬依赖 Redis)。
+  // A first-attempt failure does not immediately raise the downgrade
+  // warning: under heavy load a startup race can make the first PING arrive
+  // before Redis is ready; the old single-shot probe then warned about
+  // "MySQL-only mode" while RedisClient actually reconnects on demand for
+  // every command and self-heals — a misleading warning. The bounded retry
+  // (3 attempts, 100 ms apart) postpones the warning until the endpoint is
+  // genuinely unreachable; on exhaustion the behavior matches the old
+  // single-shot path (fail-open, no hard Redis dependency).
   bool redis_ok = false;
   for (int attempt = 0; attempt < 3 && !redis_ok; ++attempt) {
     if (attempt > 0) {
@@ -175,16 +180,18 @@ void HybridMessageStore::StoreMessageAsync(const MessageData& message,
   std::string history_key = HistoryKey(message.channel_id);
   std::string msg_data = message.SerializeAsString();
 
-  // 热层写结果原先被静默忽略（评审 P1-3）：拒写时消息只剩冷层一条命，
-  // 至少要在日志留下痕迹。结果不并入 callback——与同步 StoreMessage 同
-  // 口径，冷层结果才是 source of truth。
+  // The hot-tier write result was previously ignored silently (review
+  // P1-3): when the write is refused the message survives only in the cold
+  // tier, so at least a log trace must be left. The result is not folded
+  // into the callback — same contract as the synchronous StoreMessage; the
+  // cold-tier result is the source of truth.
   if (!redis_->RPush(history_key, msg_data)) {
     Logger::Instance().Warn("Redis history push failed for message " +
                             message.message_id + " (hot tier miss, cold tier still pending)");
   }
 
   // Post MySQL write to the background thread. Bounded retry so a transient
-  // MySQL blip no longer means a silently dropped history row (评审 P1-3).
+  // MySQL blip no longer means a silently dropped history row (review P1-3).
   const int attempts = config_.mysql_store_attempts > 0 ? config_.mysql_store_attempts : 1;
   const int delay_ms = config_.mysql_store_retry_delay_ms;
   asio::post(io_, [this, message, callback, attempts, delay_ms]() {
@@ -200,10 +207,12 @@ void HybridMessageStore::StoreMessageAsync(const MessageData& message,
     mysql_msg.created_at = message.created_at;
     mysql_msg.reply_to_message_id = message.reply_to_message_id;
     mysql_msg.is_recalled = message.is_recalled;
-    // 与同步 StoreMessage 同一字段集：漏拷会把异步路径落库的
-    // sender_kind 恒写成默认值，冷层读回丢 NPC/SYSTEM 种类。
+    // Same field set as the synchronous StoreMessage: omitting this copy
+    // makes the async path persist a sender_kind that is always the default
+    // value, so the cold-tier readback loses the NPC/SYSTEM sender kinds.
     mysql_msg.sender_kind = message.sender_kind;
-    // 同上：漏 metadata 会让 COORD_LINK 的坐标只活在热层。
+    // Same as above: omitting metadata leaves COORD_LINK coordinates living
+    // only in the hot tier.
     mysql_msg.metadata = message.metadata;
 
     bool result = false;
@@ -349,10 +358,14 @@ bool HybridMessageStore::HasMessage(const std::string& channel_id,
   return mysql_store_->MessageExists(channel_id, message_id);
 }
 
-// 撤回墓碑（P0）：热层（Redis 历史镜像）按 LSet 原位改写并抹除正文——列表顺序
-// 不动，其余成员的读回不受影响；冷层（已老化出列表的行）走 MySQL UPDATE。两层
-// 各自幂等，返回值取与（Redis 抖动不吞掉冷层置位，但调用方能看到失败）。镜像
-// 就是 ChatMessage 的 proto 字节，抹除逻辑与基础形态共用 recall_tombstone.h。
+// Recall tombstone (P0): the hot tier (Redis history mirror) rewrites in
+// place with LSet and erases the body — list order is untouched, so other
+// members' readbacks are unaffected; the cold tier (rows already aged out
+// of the list) uses a MySQL UPDATE. Both tiers are idempotent on their own
+// and the return value is the AND of the two (Redis flakiness does not
+// swallow the cold-tier setting, but the caller can still see the
+// failure). The mirror is the proto bytes of ChatMessage, and the erasure
+// logic is shared with the basic form via recall_tombstone.h.
 bool HybridMessageStore::MarkMessageRecalled(const std::string& channel_id,
                                              const std::string& message_id) {
   if (channel_id.empty() || message_id.empty()) {
@@ -368,9 +381,12 @@ bool HybridMessageStore::MarkMessageRecalled(const std::string& channel_id,
 size_t HybridMessageStore::ExpireBefore(int64_t private_cutoff_ms, int64_t other_cutoff_ms) {
   size_t removed = 0;
 
-  // 热层：history 列表按频道一个键，逐 blob 解析拿 channel_type/timestamp
-  // （键名不含频道类型，blob 里才有）。解析失败的 blob 不动——保留窗不做
-  // 数据清洗，那是 migration worker 的活。cutoff <= 0 的类天然匹配不到行（关闭）。
+  // Hot tier: the history list has one key per channel, each blob is parsed
+  // to extract channel_type/timestamp (the key name does not carry the
+  // channel type; the blob does). Failed-parse blobs are left untouched —
+  // the retention window does no data scrubbing; that is the migration
+  // worker's job. Classes with cutoff <= 0 naturally match no rows
+  // (disabled).
   for (const auto& key : redis_->Keys("chirp:chat:history:*")) {
     for (const auto& blob : redis_->LRange(key, 0, -1)) {
       MessageData parsed;
@@ -385,7 +401,8 @@ size_t HybridMessageStore::ExpireBefore(int64_t private_cutoff_ms, int64_t other
     }
   }
 
-  // 冷层：一条 DELETE 两个 cutoff（MessageStore 缺省实现回 0 = 后端未实现）。
+  // Cold tier: one DELETE with both cutoffs (the default MessageStore
+  // implementation returns 0 = backend does not implement it).
   removed += static_cast<size_t>(
       mysql_store_->ExpireBefore(private_cutoff_ms, other_cutoff_ms));
   return removed;
@@ -401,8 +418,9 @@ bool HybridMessageStore::AddOfflineMessage(const std::string& user_id,
   }
 
   // Redis unavailable: keep the message in an in-memory fallback so
-  // single-node deployments (no Redis) still refill on login. 键与 Redis 桶
-  // 同串，两种桶一个口径。
+  // single-node deployments (no Redis) still refill on login. The key is
+  // the same string as the Redis bucket, so both buckets share one
+  // contract.
   std::lock_guard<std::mutex> lock(offline_fallback_mutex_);
   auto& queue = offline_fallback_[offline_key];
   queue.push_back(serialized);
@@ -439,8 +457,10 @@ bool HybridMessageStore::RemoveOfflineMessage(const std::string& user_id,
   return removed;
 }
 
-// 撤回的离线半边：按 message_id 扫队列回收副本。与 RemoveOfflineMessage 的
-// 区别是这里只有 message_id（撤回请求不带原始字节），所以逐条解析比对。
+// The offline half of recall: sweep the queues by message_id to reclaim
+// copies. Unlike RemoveOfflineMessage, only the message_id is available
+// here (a recall request carries no original bytes), so each entry is
+// parsed and compared individually.
 size_t HybridMessageStore::PurgeOfflineByMessageId(const std::string& user_id,
                                                    const std::string& message_id) {
   if (user_id.empty() || message_id.empty()) {
@@ -451,7 +471,8 @@ size_t HybridMessageStore::PurgeOfflineByMessageId(const std::string& user_id,
   const std::string default_key =
       OfflineKey(user_id, chirp::chat::kDefaultOfflineSlot);
   const std::string slot_prefix = default_key + ":";
-  // per-device 拆分后副本可能落在任意设备桶:default 精确 + KEYS 前缀全扫。
+  // After the per-device split a copy may land in any device bucket: the
+  // default key is checked exactly, plus a full KEYS-prefix scan.
   std::vector<std::string> keys{default_key};
   for (const auto& key : redis_->Keys(slot_prefix + "*")) {
     keys.push_back(key);
@@ -663,15 +684,17 @@ std::string HybridMessageStore::PrivateChannelId(const std::string& a, const std
 
 std::string HybridMessageStore::OfflineKey(const std::string& user_id,
                                            const std::string& slot) {
-  // per-device 拆分(P1-5 余项第二块):default 桶保持拆分前的键形(零迁移),
-  // 命名设备桶 = 遗留键 + ":slot"。
+  // Per-device split (second block of the P1-5 leftovers): the default
+  // bucket keeps its pre-split key shape (zero migration); a named device
+  // bucket = the legacy key + ":slot".
   if (slot == chirp::chat::kDefaultOfflineSlot) {
     return "chirp:chat:offline:" + user_id;
   }
   return "chirp:chat:offline:" + user_id + ":" + slot;
 }
 
-// 只读一只桶:Redis 列表解析 + Redis-down 内存回退同键读取(不删)。
+// Read one bucket only: Redis list parsing plus a same-key read (no
+// deletion) of the Redis-down in-memory fallback.
 std::vector<MessageData> HybridMessageStore::ReadBucket(
     const std::string& user_id, const std::string& slot) {
   const std::string offline_key = OfflineKey(user_id, slot);

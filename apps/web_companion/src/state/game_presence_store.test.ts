@@ -9,7 +9,7 @@ import {
 describe('game presence store', () => {
   it('starts at the default-enabled, not-yet-loaded shape', () => {
     const presence = createGamePresenceStore();
-    // 缺省语义:从未设置过的账号 = 开启(绑定即默认开启)。
+    // Default semantics: an account never set = enabled (binding opts in by default).
     expect(presence.get().enabled).toBe(true);
     expect(presence.get().loaded).toBe(false);
     expect(presence.get().games).toEqual([]);

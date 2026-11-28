@@ -151,7 +151,7 @@ type Client struct {
 	handlerMu    sync.RWMutex
 	onInject     func(*pbsg.InjectMessageNotify)
 	onEvent      func(*pbsg.EventDeliverNotify)
-	// 多端在线（P0）：同账号其他端的上线/下线/被顶清单变更。
+	// Multi-device presence (P0): online/offline/takeover list changes of the account's other devices.
 	onDevicesPresence func(*pbauth.DevicesPresenceNotify)
 	onDisconnect      func(err error)
 
@@ -199,7 +199,7 @@ func (c *Client) SetEventHandler(h func(*pbsg.EventDeliverNotify)) {
 }
 
 // SetDevicePresenceHandler registers the callback for
-// DEVICES_PRESENCE_NOTIFY frames — 多端在线（P0）: every online-state change
+// DEVICES_PRESENCE_NOTIFY frames — multi-device presence (P0): every online-state change
 // of another device of the same account (login, disconnect, kicked by a
 // same-platform re-login), one auth.DevicePresence entry per event with
 // {platform, device_id, online, ts}. Style-aligned with the kick notify.
@@ -718,7 +718,7 @@ func (c *Client) GetUnreadSummary(ctx context.Context, req *pbsg.GetUnreadSummar
 	return resp, nil
 }
 
-// SetGamePresenceEnabled writes the player's 游戏在线状态 switch. While it
+// SetGamePresenceEnabled writes the player's in-game presence switch. While it
 // is on (the default for any bound player — an account that never set it
 // reads as enabled), friends see "in game X" and friend DMs are relayed into
 // the game plane; turning it off stops both and takes the published roster

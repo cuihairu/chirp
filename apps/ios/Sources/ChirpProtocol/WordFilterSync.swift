@@ -1,15 +1,19 @@
 import ChirpProtos
 import Foundation
 
-/// 词库下发同步：词库下发协议（docs/design-notes/word_filter.md「词库下发协议」，
-/// MsgID 2245-2247）的 iOS/macOS 面。内部持一个可热换的 `WordFilter`：
-/// FETCH_RESP / UPDATE_NOTIFY 载荷到达即重建，发送侧预检跟随服务端词库。
-/// `WordFilterLoader.load` 的本地文本降级为回退：首个服务端词库
-/// （version >= 1）到达即接管；服务端应答 version 0（未装配词库）时清空
-/// 预检——客户端永远不比服务端更严。
+/// Word-filter delivery sync: the iOS/macOS face of the word-filter delivery
+/// protocol (docs/design-notes/word_filter.md, "word filter delivery protocol",
+/// MsgID 2245-2247). Holds a hot-swappable `WordFilter`: it is rebuilt as soon
+/// as a FETCH_RESP / UPDATE_NOTIFY payload arrives, and send-side pre-checks
+/// follow the server lexicon. The local-text fallback from
+/// `WordFilterLoader.load` is a backstop: the first server lexicon
+/// (version >= 1) takes over; when the server replies with version 0 (no
+/// lexicon installed), the pre-check is cleared — the client is never stricter
+/// than the server.
 ///
-/// 版本门：任何 version <= 本地版本的载荷视为乱序/重复投递，忽略。
-/// record 是纯服务端审计语义，客户端不预检（透传）。
+/// Version gate: any payload with a version <= the local version is treated as
+/// out-of-order/duplicate delivery and ignored. record is server-side audit
+/// semantics only; the client does not pre-check (it passes content through).
 public final class WordFilterSync: MessageInterceptor {
     private let conn: ChatConnection
     private let timeoutMs: Int64
@@ -28,19 +32,19 @@ public final class WordFilterSync: MessageInterceptor {
         stop()
     }
 
-    /// 当前生效的服务端词库版本；0 = 尚未见过（本地回退不动它）。
+    /// Current effective server lexicon version; 0 = none seen yet (the local fallback does not change it).
     public var currentVersion: Int64 {
         mutex.lock(); defer { mutex.unlock() }
         return version
     }
 
-    /// 预检当前词数（服务端词库或本地回退）。
+    /// Current pre-check word count (server lexicon or local fallback).
     public var wordCount: Int {
         mutex.lock(); defer { mutex.unlock() }
         return inner?.wordCount ?? 0
     }
 
-    /// 订阅 UPDATE_NOTIFY。登录成功后调一次。
+    /// Subscribe to UPDATE_NOTIFY. Call once after a successful login.
     public func start() {
         unsubscribe = conn.onNotify(msgId: .wordFilterUpdateNotify) { [weak self] body in
             guard let self else { return }
@@ -48,7 +52,7 @@ public final class WordFilterSync: MessageInterceptor {
             do {
                 notify = try Chirp_Chat_WordFilterUpdateNotify(serializedBytes: body)
             } catch {
-                return // 坏载荷：忽略，下次 fetch 重新对齐
+                return // malformed payload: ignore, the next fetch will realign
             }
             self.apply(notify.lexicon)
         }
@@ -62,9 +66,10 @@ public final class WordFilterSync: MessageInterceptor {
         off?()
     }
 
-    /// 本地文件回退：服务端格式的词库文本（原 `WordFilterLoader.load` 的输入）。
-    /// 不动版本号，首个服务端词库照常接管。换行只按 \n 切——parser 本身会
-    /// 再 trim 掉行尾 \r（与 Kotlin/服务端一致）。
+    /// Local-file fallback: lexicon text in the server format (the input to
+    /// `WordFilterLoader.load`). Does not touch the version; the first server
+    /// lexicon takes over as usual. Splits lines on \n only — the parser itself
+    /// trims a trailing \r (matching Kotlin/the server).
     public func loadLocal(text: String, policy: WordFilterPolicy = .replace, replacement: String = "**") {
         let filter = WordFilter(options: WordFilterOptions(
             terms: WordFilter.parseWordLexicon(text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)),
@@ -75,8 +80,10 @@ public final class WordFilterSync: MessageInterceptor {
         mutex.unlock()
     }
 
-    /// 条件 GET。resolve 后永不 throw（超时/断线/非 OK 一律 false）：提案规定
-    /// 同步失败不上抛 UI——回退词库继续生效，下次连接再拉。
+    /// Conditional GET. Never throws after resolution (timeout/disconnect/non-OK
+    /// are all false): the proposal says a sync failure is not surfaced to the
+    /// UI — the fallback lexicon stays in effect and is re-pulled on the next
+    /// connection.
     public func fetch() -> Promise<Bool> {
         let known = currentVersion
         let request = Chirp_Chat_WordFilterFetchRequest.with { $0.knownVersion = known }
@@ -93,7 +100,7 @@ public final class WordFilterSync: MessageInterceptor {
         }
     }
 
-    /// 无词库生效（服务端未启用或 record）时原样放行。
+    /// Passes content through unchanged when no lexicon is in effect (server disabled or record).
     public func onBeforeSend(
         _ request: Chirp_Chat_SendMessageRequest
     ) throws -> Chirp_Chat_SendMessageRequest? {
@@ -103,7 +110,7 @@ public final class WordFilterSync: MessageInterceptor {
         guard let current else { return request }
         let original = String(decoding: request.content, as: UTF8.self)
         let result = current.filter(original)
-        if !result.allowed { return nil } // nil = 拦截（管线转 blocked）
+        if !result.allowed { return nil } // nil = intercept (pipeline turns it into blocked)
         if result.content == original { return request }
         var rewritten = request
         rewritten.content = Data(result.content.utf8)
@@ -118,8 +125,10 @@ public final class WordFilterSync: MessageInterceptor {
             return
         }
         self.version = lexicon.version
-        // record 是纯服务端审计语义——客户端不预检；enabled=false 服务端不过滤，
-        // 清掉本地（防「本地词库比服务端狠」的误拦）。
+        // record is server-side audit semantics only — the client does not
+        // pre-check; with enabled=false the server does not filter, so clear the
+        // local one (to prevent false blocks from a local lexicon stricter than
+        // the server).
         if !lexicon.enabled || lexicon.policy == .wordFilterPolicyRecord {
             inner = nil
             mutex.unlock()

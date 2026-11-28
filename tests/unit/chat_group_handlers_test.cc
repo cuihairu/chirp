@@ -515,7 +515,7 @@ TEST_F(GroupHandlersTest, SameUserRejectsEmptyClaimedIds) {
 
 }  // namespace
 
-// ---- 群昵称 alias（2122-2124，message_search 批）----
+// ---- Group member alias (2122-2124, message_search batch) ----
 
 namespace {
 
@@ -553,7 +553,7 @@ TEST_F(GroupHandlersTest, SetAliasSelfSucceedsAndNotifiesGroup) {
   EXPECT_EQ(resp.code(), chirp::common::OK);
   EXPECT_EQ(resp.alias(), "王小明");
 
-  // 成员列表带出别名；全群（含操作者）收到通知。
+  // The member list carries the alias; the whole group (operator included) is notified.
   const auto members = groups_.GetMembers(group.group_id());
   bool saw_alias = false;
   for (const auto& member : members) {
@@ -571,16 +571,16 @@ TEST_F(GroupHandlersTest, SetAliasSelfSucceedsAndNotifiesGroup) {
 }
 
 TEST_F(GroupHandlersTest, SetAliasOtherRequiresModerator) {
-  const auto group = MakeGroup("alice", {"bob", "carl"});  // alice 是 ADMIN
+  const auto group = MakeGroup("alice", {"bob", "carl"});  // alice is ADMIN
 
   chirp::chat::SetMemberAliasRequest peer;
   peer.set_group_id(group.group_id());
   peer.set_target_user_id("carl");
   peer.set_alias("peer-set");
-  // bob 是 MEMBER：改他人被拒。
+  // Bob is MEMBER: changing someone else is rejected.
   EXPECT_EQ(handlers_->HandleSetMemberAlias(peer, "bob").code(),
             chirp::common::AUTH_FAILED);
-  // 群主（ADMIN 角色）改他人放行。
+  // The group owner (ADMIN role) may change others.
   EXPECT_EQ(handlers_->HandleSetMemberAlias(peer, "alice").code(),
             chirp::common::OK);
   EXPECT_EQ(groups_.GetMemberAlias(group.group_id(), "carl"), "peer-set");
@@ -628,7 +628,7 @@ TEST_F(GroupHandlersTest, SetAliasRejectsBadTargetsAndParams) {
   EXPECT_EQ(handlers_->HandleSetMemberAlias(stranger, "alice").code(),
             chirp::common::USER_NOT_FOUND);
 
-  // 64 码点放行、65 码点拒绝（多字节 UTF-8 按码点计）。
+  // 64 code points allowed, 65 rejected (multi-byte UTF-8 counted by code point).
   chirp::chat::SetMemberAliasRequest long_alias;
   long_alias.set_group_id(group.group_id());
   long_alias.set_target_user_id("alice");
@@ -654,7 +654,7 @@ TEST_F(GroupHandlersTest, RemoveMemberDropsAlias) {
 }
 
 namespace {
-// 禁言通知的定向匹配（GroupMemberMutedNotify 全字段比对）。
+// Targeted matching of the mute notify (full-field comparison of GroupMemberMutedNotify).
 bool HasMuteNotification(const std::vector<NotificationRecord>& records,
                          const std::string& user_id, chirp::gateway::MsgID msg_id,
                          const std::string& group_id, const std::string& target,
@@ -685,7 +685,7 @@ TEST_F(GroupHandlersTest, SetGroupMuteRequiresModeratorAndNotifiesGroup) {
   req.set_target_user_id("carl");
   req.set_duration_sec(600);
 
-  // 未登录 / MEMBER 操作者被拒（禁言是管理动作，无自助分支）。
+  // Logged-out / MEMBER operator rejected (mute is a moderation action, no self-service arm).
   EXPECT_EQ(handlers_->HandleSetGroupMute(req, "").code(),
             chirp::common::INVALID_PARAM);
   EXPECT_EQ(handlers_->HandleSetGroupMute(req, "bob").code(),
@@ -698,7 +698,7 @@ TEST_F(GroupHandlersTest, SetGroupMuteRequiresModeratorAndNotifiesGroup) {
   EXPECT_EQ(resp.group_id(), group.group_id());
   EXPECT_EQ(resp.user_id(), "carl");
 
-  // 成员列表带出禁言截止时刻；全群（含操作者与被禁者）收到通知。
+  // The member list carries the mute deadline; the whole group (operator and muted member included) is notified.
   bool saw_mute = false;
   for (const auto& member : groups_.GetMembers(group.group_id())) {
     if (member.user_id() == "carl") {
@@ -759,7 +759,7 @@ TEST_F(GroupHandlersTest, SetGroupMuteRejectsBadTargetsAndParams) {
   EXPECT_EQ(handlers_->HandleSetGroupMute(stranger, "alice").code(),
             chirp::common::USER_NOT_FOUND);
 
-  // 负时长与超 30 天上限拒绝；恰好 30 天放行。
+  // Negative durations and beyond the 30-day cap rejected; exactly 30 days allowed.
   chirp::chat::SetGroupMuteRequest negative = stranger;
   negative.set_target_user_id("bob");
   negative.set_duration_sec(-1);
@@ -778,7 +778,7 @@ TEST_F(GroupHandlersTest, SetGroupMuteRejectsBadTargetsAndParams) {
             chirp::common::OK);
 }
 
-// ---- 临时频道 TTL（P1，2026-10-15）----
+// ---- Temporary channel TTL (P1, 2026-10-15) ----
 
 namespace {
 
@@ -787,7 +787,7 @@ constexpr int64_t kMaxGroupTtlSec = 30LL * 24 * 60 * 60;
 }  // namespace
 
 TEST_F(GroupHandlersTest, CreateGroupTtlValidated) {
-  // 负数与超 30 天上限拒绝；恰好 30 天放行。
+  // Negative values and beyond the 30-day cap rejected; exactly 30 days allowed.
   chirp::chat::CreateGroupRequest negative;
   negative.set_creator_id("alice");
   negative.set_group_name("g");
@@ -815,14 +815,15 @@ TEST_F(GroupHandlersTest, CreateGroupTtlSetsExpiryOnInfoAndNotify) {
   const auto resp = handlers_->HandleCreateGroup(req, "alice");
   ASSERT_EQ(resp.code(), chirp::common::OK);
 
-  // 过期时刻随 GET_GROUP_INFO / 台账读取下发，落在 [now, now+ttl] 窗内。
+  // The expiry time is delivered via GET_GROUP_INFO / ledger reads and falls inside the [now, now+ttl] window.
   chirp::chat::GroupInfo info;
   ASSERT_TRUE(groups_.GetGroup(resp.group_id(), &info));
   EXPECT_GT(info.expires_at(), 0);
   EXPECT_LE(info.expires_at(), chirp::chat::runtime::NowMs() + 1000 * 1000);
 
-  // GROUP_CREATED_NOTIFY 通知体里的 GroupInfo 同样带 expires_at
-  // （客户端据此显示倒计时并在到点后本地移除该群）。
+  // The GroupInfo inside the GROUP_CREATED_NOTIFY body carries expires_at as
+  // well (the client shows a countdown from it and locally removes the group
+  // once it expires).
   bool saw_notify = false;
   for (const auto& record : notifications_) {
     if (record.user_id != "bob" ||

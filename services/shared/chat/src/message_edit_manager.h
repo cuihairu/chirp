@@ -20,24 +20,27 @@ struct EditConfig {
   int64_t max_edit_history_size = 10240;          // 10KB of edit history
   bool allow_mod_edit = true;                     // Mods can edit any message
   int32_t soft_delete_retention_days = 30;        // Keep deleted messages
-  // 撤回窗口（game_chat_features P0「消息撤回」）：发送者只能在这个时间窗内
-  // 撤回自己发的消息，0 = 不限。版主删除（DeleteMessage 治理路径）不受此约束。
+  // Recall window (game_chat_features P0 "message recall"): a sender can only
+  // recall their own message within this window; 0 = unlimited. Moderator
+  // deletion (the DeleteMessage governance path) is not constrained by it.
   int64_t recall_time_window_ms = 2 * 60 * 1000;  // 2 minutes default
-  // 可撤回的频道（默认私聊 + 公会，即 P0 口径）。空列表 = 全部频道都不可撤回
-  // （fail-closed），运营要放开某频道时显式加进来。
+  // Recallable channels (private + guild by default, i.e. the P0 contract).
+  // An empty list means no channel is recallable (fail-closed); operations
+  // must add a channel explicitly to open it up.
   std::vector<chirp::chat::ChannelType> recall_channel_types = {chirp::chat::PRIVATE,
                                                                  chirp::chat::GUILD};
 };
 
-// 撤回结果（DELETE_MESSAGE 非版主路径）。版主删除走 DeleteMessage 的 bool
-// 契约，撤回需要把「为什么不行」告诉接入方，所以单列一个状态枚举。
+// Recall result (the non-moderator DELETE_MESSAGE path). Moderator deletion
+// uses DeleteMessage's bool contract; recall needs to tell the caller "why
+// it cannot proceed", so it gets a dedicated status enum.
 enum class RecallStatus {
-  kRecalled = 0,             // 已撤回（软删 + 广播 MESSAGE_DELETED_NOTIFY）
-  kNotFound,                 // 消息不在本进程的编辑台账里
-  kNotSender,                // 不是发送者本人（版主请走治理路径）
-  kNotRecallableChannel,     // 该频道不在 recall_channel_types 内
-  kWindowExpired,            // 超过撤回窗口
-  kAlreadyRecalled,          // 已经撤回过，不重复广播
+  kRecalled = 0,             // Recalled (soft delete + broadcast MESSAGE_DELETED_NOTIFY)
+  kNotFound,                 // Message is not in this process's edit ledger
+  kNotSender,                // Not the original sender (moderators use the governance path)
+  kNotRecallableChannel,     // The channel is not in recall_channel_types
+  kWindowExpired,            // Past the recall window
+  kAlreadyRecalled,          // Already recalled; no duplicate broadcast
 };
 
 // Message edit data
@@ -81,14 +84,16 @@ public:
                     bool is_hard_delete,
                     bool is_moderator = false);
 
-  // 撤回（game_chat_features P0「消息撤回」）：发送者在撤回窗口内撤回自己
-  // 发的消息。版主删除不受窗口/频道约束，走 DeleteMessage。
-  // 频道类型由 handler 从 message_id 反查后传入。
+  // Recall (game_chat_features P0 "message recall"): a sender recalls their
+  // own message within the recall window. Moderator deletion is not bound by
+  // window/channel constraints and uses DeleteMessage. The handler looks up
+  // the channel type from message_id and passes it in.
   RecallStatus RecallMessage(const std::string& message_id,
                              const std::string& user_id,
                              chirp::chat::ChannelType channel_type);
 
-  // 撤回预检（客户端决定是否显示「撤回」按钮的同一套规则）。
+  // Recall precheck (the same rule set the client uses to decide whether to
+  // show the "recall" button).
   bool CanRecall(const std::string& message_id,
                  const std::string& user_id,
                  chirp::chat::ChannelType channel_type);

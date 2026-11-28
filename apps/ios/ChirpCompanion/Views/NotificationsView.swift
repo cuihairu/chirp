@@ -1,9 +1,12 @@
 import ChirpAppCore
 import SwiftUI
 
-/// 通知中心(04 稿 token 化):今天/更早分组的实时 feed + 全部已读 +
-/// 推送设置说明。协议面无服务端通知历史——feed 自本次登录起算,登出即清,
-/// 页脚如实注记;APNs 真投递需用户凭据(外部前置,不在此伪装修开关)。
+/// Notification center (tokenized per draft 04): real-time feed grouped by
+/// today/earlier + mark-all-read + push settings note. The protocol surface
+/// has no server-side notification history — the feed starts at the current
+/// login and clears on logout; the footer says so plainly. Real APNs
+/// delivery requires user credentials (an external prerequisite; no fake
+/// toggle is pretended here).
 struct NotificationsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -152,8 +155,10 @@ struct NotificationsView: View {
             model.pendingChatKey = key
             dismiss()
         case .friend, .party:
-            // 好友/组队面板从会话列表顶栏进入;这里先把请求发出去,
-            // 落在列表层消费(与 Android EXTRA_TAB 同口径的替代路径)。
+            // The friends/party panels are entered from the conversation
+            // list's top bar; stage the request here and consume it at the
+            // list layer (alternative path following the same contract as
+            // Android's EXTRA_TAB).
             model.notifTabRequest = item.kind == .friend ? .friends : .party
             dismiss()
         case .system:

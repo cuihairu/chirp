@@ -14,7 +14,7 @@ namespace chirp::gateway {
 
 /// @brief Cross-instance session claims: which edge instance owns which
 /// (user, platform) pair - the same key the local session registry slots on
-/// (多端在线顶号，跨实例半边). The claim key is
+/// (multi-device online takeover, the cross-instance half). The claim key is
 /// "chirp:sess:<user_id>\x1F<platform>" (platform normalized) and the value
 /// is the owning instance id; claiming a key held by another instance
 /// publishes "user\x1Fplatform" on that instance's private kick channel

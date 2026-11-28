@@ -299,9 +299,11 @@ void HandleLogin(const std::shared_ptr<PartyState>& state,
   login_resp.mutable_kick()->set_reason(chirp::network::LoginKickReason(login_req.platform()));
   login_resp.set_server_time(NowMs());
 
-  // 多端在线（P0）：槽位键 (user, platform)——同 platform 顶号（KICK_NOTIFY
-  // 带新 platform 的顶号理由），跨 platform 共存。本平面不广播设备清单变更
-  // （设备在线清单属于客户端接入面：两个 sdk_gateway 与 chat 直连入口）。
+  // Multi-device online (P0): slot key (user, platform) -- same platform
+  // takes over (the kick reason in KICK_NOTIFY carries the new platform),
+  // cross-platform coexists. This plane does not broadcast device-roster
+  // changes (the device online roster belongs to the client access side:
+  // the two sdk_gateways and the chat direct-connect entry).
   auto old = chirp::network::BindAuthenticatedSession(
       state->registry, user_id, login_resp.session_id(),
       login_req.device_id(), session, login_req.platform());

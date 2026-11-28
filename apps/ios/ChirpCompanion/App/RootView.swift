@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// 根切换:登录面 ↔ 会话列表面;连接横幅叠在两态之上(04/05 稿 token
-/// 化:横幅 surface-3/文字三档,toast 胶囊 surface+描边+主文本)。
+/// Root switch: login surface ↔ conversation list surface; the connection
+/// banner is layered above both states (tokenized per the 04/05 drafts:
+/// banner surface-3 / three text tiers, toast capsule surface+outline+primary
+/// text).
 struct RootView: View {
     @EnvironmentObject var model: AppModel
 
@@ -44,7 +46,8 @@ struct RootView: View {
                     )
                     .padding(.bottom, 12)
                     .task {
-                        // 瞬态提示 2.5s 自清;新 toast 到来时 task 重建计时。
+                        // Transient toast clears itself after 2.5s; a new
+                        // toast rebuilds the task and restarts the timer.
                         try? await Task.sleep(nanoseconds: 2_500_000_000)
                         if model.toast == toast { model.toast = nil }
                     }

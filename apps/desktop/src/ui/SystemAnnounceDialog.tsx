@@ -13,8 +13,10 @@ export interface SystemAnnounceDialogProps {
 }
 
 /**
- * 系统弹窗（P0 消息展示）：PRIORITY_HIGH 的系统消息（维护通知、全服奖励）
- * 弹窗展示，确认后关闭；消息本体仍按普通气泡留在会话流里。
+ * System announce dialog (P0 message display): PRIORITY_HIGH system messages
+ * (maintenance notices, server-wide rewards) open a dialog and close on
+ * confirmation; the message itself still stays in the conversation as a normal
+ * bubble.
  */
 export default function SystemAnnounceDialog({ content, onClose }: SystemAnnounceDialogProps) {
   return (

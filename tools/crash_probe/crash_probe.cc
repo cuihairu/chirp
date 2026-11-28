@@ -1,11 +1,14 @@
-// crash_probe:Crashpad 接入验收探针(docs/design-notes/CRASH_COLLECTION.md)。
+// crash_probe: acceptance probe for the Crashpad integration
+// (docs/design-notes/CRASH_COLLECTION.md).
 //
 //   crash_probe [--crash_dir=DIR] [--crash_probe_list_pending]
 //              [--crash_probe_segfault | --crash_probe_abort]
 //
-// 验收腿:初始化(建库 + 拉起 handler)→ 打印解析结果 → 开关触发空指针写
-// 或 abort → dump 落盘于 crash_dir → minidump-stackwalk 符号化还原调用栈。
-// 不带崩溃开关时打印就绪信息正常退出(用于复跑时观察遗留 dump Warn 行)。
+// Acceptance leg: initialize (build the DB + bring up the handler) → print the
+// resolved options → a flag triggers a null-pointer write or abort → the dump
+// lands in crash_dir → minidump-stackwalk symbolizes the call stack back.
+// Without a crash flag it prints the readiness info and exits normally (used
+// to observe leftover dump WARN lines on re-runs).
 
 #include <cstdio>
 #include <cstring>
@@ -32,7 +35,8 @@ int main(int argc, char** argv) {
   const bool want_abort = HasFlag(argc, argv, "--crash_probe_abort");
   const bool list_pending = HasFlag(argc, argv, "--crash_probe_list_pending");
 
-  // 与服务 main() 同源:首条语句初始化,返回值只打印不阻塞。
+  // Same source as the service main(): initialize as the first statement; the
+  // return value is only printed, never used to block.
   const bool handler_ready = chirp::common::crash::Initialize(argc, argv);
 
   const auto opts = chirp::common::crash::ResolveOptions(
@@ -53,8 +57,8 @@ int main(int argc, char** argv) {
     std::printf("crash_probe: triggering null-pointer write\n");
     std::fflush(stdout);
     volatile int* null_target = nullptr;
-    *null_target = 42;  // SIGSEGV:dump 应落盘于 crash_dir
-    return 0;           // 不可达
+    *null_target = 42;  // SIGSEGV: the dump should land in crash_dir
+    return 0;           // unreachable
   }
   if (want_abort) {
     std::printf("crash_probe: triggering abort\n");

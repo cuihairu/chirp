@@ -8,7 +8,7 @@
 namespace chirp::chat {
 
 /// @brief What happens to a message whose content hits the lexicon
-/// (game_chat_features P0 "敏感词过滤" three-level policy).
+/// (game_chat_features P0 sensitive-word filtering, three-level policy).
 enum class WordFilterPolicy {
   kReplace,  // rewrite every hit as the replacement (default "**")
   kReject,   // refuse the message entirely (INVALID_PARAM)
@@ -65,17 +65,22 @@ class WordFilter {
   size_t word_count() const;
   const WordFilterOptions& options() const { return options_; }
 
-  // 词库下发协议（docs/design-notes/word_filter.md「词库下发协议」）：
-  // version 每次装载自增（构造首载、mtime 热更新重载、重载失败变空表都算），
-  // 从 1 起；从未装载（无 lexicon_path）为 0。
+  // Lexicon push protocol (docs/design-notes/word_filter.md, "lexicon push
+  // protocol"): version increments on every load (initial load in the
+  // constructor, mtime hot-reload, and a failed reload falling back to an
+  // empty lexicon all count), starting from 1; never loaded (no
+  // lexicon_path) yields 0.
   int64_t version() const { return version_; }
 
-  // 当前词库的规范化文本：每行一词、小写、去重排序（terms_ 的顺序），与
-  // --word_filter_file 同格式，客户端 parseWordLexicon 可直接装载。
+  // Normalized text of the current lexicon: one term per line, lower-cased,
+  // deduplicated and sorted (the order of terms_), same format as
+  // --word_filter_file, directly loadable by the client's parseWordLexicon.
   std::string SerializeLexicon() const;
 
-  // 装载完成后的回调（含热更新重载）；构造期间的首次装载不触发（回调此时
-  // 还没挂）。io 线程同步调用——回调里只应 post 发送，不做重活。
+  // Invoked after a load completes (hot-reload reloads included); the first
+  // load during construction does not trigger it (the callback is not
+  // attached yet at that point). Called synchronously on the io thread --
+  // the callback should only post sends, never do heavy work.
   void set_on_reload(std::function<void(int64_t version)> callback) {
     on_reload_ = std::move(callback);
   }

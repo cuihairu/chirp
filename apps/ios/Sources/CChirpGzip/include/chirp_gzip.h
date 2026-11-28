@@ -1,5 +1,5 @@
 // zlib-backed gzip reader for the history-readback compression shape
-// (game_chat_features P2 消息压缩). Swift ships no stdlib inflate and the
+// (game_chat_features P2 message compression). Swift ships no stdlib inflate and the
 // Apple Compression framework is Darwin-only, so the primitive is a C shim
 // over zlib — the same library the C++ core's libs/common/gzip.cc uses. Both
 // platforms (iOS SDK, Linux toolchain) ship zlib headers and libz.

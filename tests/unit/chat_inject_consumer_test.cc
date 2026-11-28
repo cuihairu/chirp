@@ -97,7 +97,9 @@ TEST(InjectConsumerTest, DeliversPrivateToOnlineReceiver) {
   EXPECT_EQ(msg.content(), "hello");
   EXPECT_GT(msg.timestamp(), 0);
   EXPECT_EQ(msg.msg_type(), chirp::chat::TEXT);
-  // ActorKind 收敛：网关 NPC 枚举按值域契约直传到落库消息，不落成玩家。
+  // ActorKind convergence: the gateway NPC enum is passed straight through
+  // to the stored message per the value-domain contract, never collapsing
+  // into a player.
   EXPECT_EQ(msg.sender_kind(), chirp::chat::SENDER_NPC);
   ASSERT_EQ(rec.delivered.size(), 1u);
   EXPECT_EQ(rec.delivered[0], "player_1");
@@ -157,7 +159,8 @@ TEST(InjectConsumerTest, PropagatesSystemSenderKind) {
 
   EXPECT_EQ(out.code, ErrorCode::OK);
   ASSERT_EQ(rec.stored.size(), 1u);
-  // 值域契约（两枚举同值）：SYSTEM=1 直传，存储/下发/历史全程不降级成玩家。
+  // Value-domain contract (both enums share values): SYSTEM=1 passes straight
+  // through; storage, delivery and history never downgrade it to a player.
   EXPECT_EQ(rec.stored[0].sender_kind(), chirp::chat::SENDER_SYSTEM);
 }
 
@@ -165,9 +168,11 @@ TEST(InjectConsumerTest, PropagatesPriorityAndTtlForSystemSurfaces) {
   RecordingHooks rec;
   InjectConsumer consumer(rec.MakeHooks());
 
-  // 系统播报臂：priority=URGENT + ttl>0 是走马灯判定二要素（systemSurfaceOf，
-  // 与频道无关）；注入走 WORLD 频道（inject 合法域 PRIVATE..WORLD），展示面
-  // 元数据必须原样落库，缺一个走马灯就不亮。
+  // System-broadcast arm: priority=URGENT + ttl>0 are the two marquee
+  // criteria (systemSurfaceOf, channel-independent); the injection goes to the
+  // WORLD channel (the legal inject domain is PRIVATE..WORLD), and the display
+  // metadata must be stored verbatim -- missing either element leaves the
+  // marquee dark.
   InjectMessageNotify notify = MakeNotify("system", "boss spawned");
   auto* req = notify.mutable_message();
   req->set_channel_type(static_cast<int32_t>(chirp::chat::WORLD));
@@ -183,8 +188,9 @@ TEST(InjectConsumerTest, PropagatesPriorityAndTtlForSystemSurfaces) {
   EXPECT_EQ(rec.stored[0].priority(), chirp::chat::PRIORITY_URGENT);
   EXPECT_EQ(rec.stored[0].ttl_seconds(), 60);
 
-  // 缺省臂：不带 priority/ttl 的注入保持零值（PRIORITY_LOW=0），与既有
-  // TEXT 注入形态完全一致——旧游戏侧零感知。
+  // Default arm: an injection without priority/ttl keeps zero values
+  // (PRIORITY_LOW=0), identical in shape to the existing TEXT injection --
+  // zero impact on older game clients.
   const InjectOutcome plain = consumer.HandleInject(MakeNotify("npc:blacksmith_01", "hello"));
   EXPECT_EQ(plain.code, ErrorCode::OK);
   ASSERT_EQ(rec.stored.size(), 2u);
@@ -308,9 +314,10 @@ TEST(InjectConsumerTest, RejectsEmptyNotify) {
   EXPECT_TRUE(rec.stored.empty());
 }
 
-// InjectConsumerIdempotencyTest: hub 在收到 ack 前可能重投同一个 notify，
-// inject_id 是契约上的幂等键——重投必须回吐首次落库的 message_id，并且不再
-// 落库/投递/离线排队。
+// InjectConsumerIdempotencyTest: the hub may re-deliver the same notify
+// before an ack arrives; inject_id is the contract-level idempotency key -- a
+// re-delivery must return the message_id first stored and must not store,
+// deliver, or offline-queue again.
 TEST(InjectConsumerIdempotencyTest, ReplayReturnsFirstMessageIdWithoutStoringAgain) {
   RecordingHooks rec;
   int64_t now = 1000;
@@ -407,8 +414,9 @@ TEST(InjectConsumerIdempotencyTest, ReplayDoesNotQueueAgainWhenReceiverIsOffline
   ASSERT_EQ(rec.queued.size(), 1u);
 }
 
-// TtlInjectIdempotencyTest: 守卫自身的簿记——命中/失配/过期/容量封顶，时钟
-// 全部可拨快，不依赖真实等待。
+// TtlInjectIdempotencyTest: the guard's own bookkeeping -- hit / miss /
+// expiry / capacity cap; the clock is fully dialable forward, no real waiting
+// involved.
 TEST(TtlInjectIdempotencyTest, MissesOnUnknownKey) {
   int64_t now = 1000;
   auto guard = Guard(60 * 1000, &now);
@@ -425,7 +433,7 @@ TEST(TtlInjectIdempotencyTest, RemembersAndReturnsMessageId) {
   EXPECT_EQ(*guard->Lookup("inj-1"), "msg_a");
   EXPECT_EQ(guard->Size(), 1u);
 
-  // 同一 inject_id 重记：覆盖旧值，尺寸不变。
+  // Re-recording the same inject_id overwrites the old value; size unchanged.
   guard->Remember("inj-1", "msg_b");
   ASSERT_TRUE(guard->Lookup("inj-1").has_value());
   EXPECT_EQ(*guard->Lookup("inj-1"), "msg_b");
@@ -439,7 +447,7 @@ TEST(TtlInjectIdempotencyTest, ForgetsEntriesAfterTtl) {
   now = 1999;
   ASSERT_TRUE(guard->Lookup("inj-1").has_value());
 
-  now = 2000;  // expires_at <= now → 过期
+  now = 2000;  // expires_at <= now -> expired
   EXPECT_EQ(guard->Lookup("inj-1"), std::nullopt);
   EXPECT_EQ(guard->Size(), 0u);
 }
@@ -451,8 +459,9 @@ TEST(TtlInjectIdempotencyTest, RememberSweepsExpiredEntriesKeepsLive) {
   now = 1500;
   guard->Remember("inj-new", "msg_b");  // expires 2500
 
-  // Remember 先做过期清扫:inj-old 已过期整条 erase,inj-new 原样保留
-  // (容量封顶测试只覆盖按最近到期挤出的那条路径,这里补的是 TTL 清扫)。
+  // Remember sweeps expired entries first: inj-old is erased wholesale as
+  // expired, inj-new is kept intact (the capacity-cap test only covers the
+  // evict-by-nearest-expiry path; this covers the TTL sweep).
   now = 2100;
   guard->Remember("inj-fresh", "msg_c");
   EXPECT_EQ(guard->Size(), 2u);
@@ -472,7 +481,7 @@ TEST(TtlInjectIdempotencyTest, KeepsWithinCapByDroppingClosestToExpiry) {
   now = 100;
   guard->Remember("inj-b", "msg_b");  // expires 1100
   now = 200;
-  guard->Remember("inj-c", "msg_c");  // 最旧（inj-a）被挤出
+  guard->Remember("inj-c", "msg_c");  // The oldest (inj-a) is evicted
 
   EXPECT_EQ(guard->Size(), 2u);
   EXPECT_EQ(guard->Lookup("inj-a"), std::nullopt);

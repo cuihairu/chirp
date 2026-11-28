@@ -4,17 +4,21 @@ import ChirpProtos
 import UIKit
 import UserNotifications
 
-/// 设备/组队/语音/游戏状态面(P3/P4d):推送注册、副平面起停与组队/语音/游戏
-/// 状态动作。AppModel 的 extension 拆分(纯搬运);状态字段与登录/事件
-/// 编排仍在 AppModel.swift。
+/// Devices / party / voice / game-status planes (P3/P4d): push registration,
+/// auxiliary-plane lifecycle, and party/voice/game-status actions. Split off
+/// as an AppModel extension (a pure move); state fields and the login/event
+/// orchestration remain in AppModel.swift.
 @MainActor
 extension AppModel {
-    // ---- 设备面推送注册(P3) ---------------------------------------------------
+    // ---- Device plane push registration (P3) -----------------------------------
 
-    /// 登录成功后:请求通知授权 + 发起 APNs token 注册(token 走 AppDelegate
-    /// 桥进 AwaitedPushTokenSource),并连设备面完成 RegisterDevice——
-    /// 无 entitlement/授权被拒/系统回调失败一律空 token 降级注册(设备清单
-    /// 仍登记,推送退化为服务端日志投递,对齐 android nopush 姿态)。
+    /// After successful login: request notification authorization + start
+    /// APNs token registration (the token crosses the AppDelegate bridge into
+    /// AwaitedPushTokenSource), then connect to the device plane and complete
+    /// RegisterDevice — missing entitlement / authorization denied / system
+    /// callback failure all fall back to an empty-token registration (the
+    /// device list is still registered and push degrades to server-side log
+    /// delivery, matching Android's nopush stance).
     func startDeviceRegistration() {
         guard let host = loginHost, let service = service else { return }
         let userId = service.userId
@@ -35,7 +39,8 @@ extension AppModel {
         plane.register(tokenSource: tokenSource).onComplete { [weak self] outcome in
             Task { @MainActor in
                 guard let self = self, self.devicePlane === plane else { return }
-                // 终态正常路径经 Event 事件;这里只兜连接层失败。
+                // The normal terminal path goes through an Event; this only
+                // backs up a connection-layer failure.
                 if case .failure(let err) = outcome {
                     self.toast = "设备面连接失败:\(err.localizedDescription)"
                 }
@@ -47,7 +52,9 @@ extension AppModel {
         switch event {
         case .registered:
             toast = "设备已登记(推送目标:APNs token 或降级日志投递)"
-            // 04 通知 feed 系统行:注册成功事实(凭据未到位时为降级日志投递)。
+            // Draft-04 notification feed system row: the registration
+            // succeeded (degraded to log delivery when credentials are not
+            // in place).
             addFeed(
                 NotifItem(
                     kind: .system,
@@ -55,7 +62,8 @@ extension AppModel {
                     body: "APNs token 或降级日志投递",
                     timeMs: Int64(Date().timeIntervalSince1970 * 1000)))
             loadRegisteredDevices()
-            // game_presence 与推送共用设备面:面就绪即首拉开关与清单。
+            // game_presence and push share the device plane: once the plane
+            // is ready, fetch the toggle and list for the first time.
             loadGamePresence()
         case .rejected(let code):
             toast = "设备注册被拒:\(codeName(code))"
@@ -64,8 +72,10 @@ extension AppModel {
         }
     }
 
-    /// 设备面板的注册清单(P4b):设备面就绪后拉取;面板打开时可再拉刷新。
-    /// 拉取失败置降级文案,面板照开(在线端数据走 chat 面不受影响)。
+    /// Registered-device list for the device panel (P4b): fetched once the
+    /// device plane is ready; refreshable when the panel opens. On failure
+    /// the fallback text is shown and the panel still opens (online-endpoint
+    /// data comes from the chat plane and is unaffected).
     func loadRegisteredDevices() {
         guard let plane = devicePlane else {
             devicesPanelNotice = "设备面未就绪(注册未完成或已断开)"
@@ -93,17 +103,21 @@ extension AppModel {
     private func requestNotificationAuthorization() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) {
             _, _ in
-            // 授权与否都发起远程通知注册:授权只影响展示,token 照取。
+            // Start remote notification registration regardless of
+            // authorization: authorization only affects presentation; the
+            // token is fetched either way.
             DispatchQueue.main.async {
                 UIApplication.shared.registerForRemoteNotifications()
             }
         }
     }
 
-    // ---- 组队/语音/游戏状态面(P4d) -------------------------------------------
+    // ---- Party / voice / game-status planes (P4d) ----------------------------
 
-    /// 登录成功后并行起组队/语音两条副平面;game_presence 复用设备面(注册
-    /// 完成事件里首拉)。任一面失败静默降级——面板照开,数据空、横幅提示。
+    /// After successful login, start the party and voice auxiliary planes in
+    /// parallel; game_presence reuses the device plane (first fetched in the
+    /// registration-complete event). Any plane failing degrades silently —
+    /// the panel still opens with empty data and a banner note.
     func startAuxiliaryPlanes() {
         guard let host = loginHost, let service = service else { return }
         let userId = service.userId
@@ -143,8 +157,10 @@ extension AppModel {
         }
     }
 
-    /// 面板刷新按钮:双面重拉快照(组队整表/语音在房重认领);面已死则
-    /// 重新起(登录时起过的面在 teardown 前不该死,兜底而已)。
+    /// Panel refresh button: re-pull snapshots for both planes (the full
+    /// party table / re-claim the current voice room); if a plane is dead,
+    /// start it again (planes started at login should not die before teardown
+    /// — this is only a backstop).
     func refreshAuxiliaryPlanes() {
         if partyPlane == nil || voicePlane == nil {
             startAuxiliaryPlanes()
@@ -184,11 +200,13 @@ extension AppModel {
         }
     }
 
-    /// 索引 → @Published 视图面。
+    /// Index → @Published view mirror.
     private func rebuildPartyMirrors() {
         let invites = partyPlane?.party.invites() ?? []
-        // 邀请到达(04 通知 feed):按 inviteId 去重,只记新到的;被处理
-        // 出队后从 seen 移除,同一 id 服务端重发仍可再提醒。
+        // Invitation arrival (draft-04 notification feed): dedupe by
+        // inviteId, only record new arrivals; once an invite is handled and
+        // dequeued it is removed from seen, so a server resend of the same
+        // id can alert again.
         for invite in invites where !feedSeenInvites.contains(invite.inviteId) {
             feedSeenInvites.insert(invite.inviteId)
             addFeed(
@@ -207,7 +225,7 @@ extension AppModel {
         voiceRoom = voicePlane?.roomIndex.room()
     }
 
-    // ---- 组队动作 ------------------------------------------------------------
+    // ---- Party actions -------------------------------------------------------
 
     func createPartyTapped() {
         guard let plane = partyPlane else { return }
@@ -251,8 +269,10 @@ extension AppModel {
         }
     }
 
-    /// 就绪切换(成员面;队长动作走 kick/transfer,面板里按快照的队长位
-    /// 显隐,这里只做 ready 与 leave 两个高频动作)。
+    /// Ready toggle (member surface; leader actions go through kick/transfer
+    /// and are shown/hidden in the panel based on the snapshot's leader
+    /// position — only the two high-frequency actions, ready and leave, live
+    /// here).
     func togglePartyReadyTapped() {
         guard let plane = partyPlane else { return }
         let next = !(plane.party.selfMember(userId: currentUserId)?.ready ?? false)
@@ -261,7 +281,7 @@ extension AppModel {
         }
     }
 
-    // ---- 语音房间动作 ---------------------------------------------------------
+    // ---- Voice room actions --------------------------------------------------
 
     func createVoiceRoomTapped(name: String) {
         guard let plane = voicePlane else { return }
@@ -319,9 +339,10 @@ extension AppModel {
         }
     }
 
-    // ---- 游戏在线状态动作 -----------------------------------------------------
+    // ---- Game online-status actions ------------------------------------------
 
-    /// 面板打开/下拉刷新时拉开关与游戏清单;失败降级为 nil。
+    /// Fetch the toggle and game list when the panel opens / pulls to
+    /// refresh; failure degrades to nil.
     func loadGamePresence() {
         guard let plane = devicePlane else {
             gamePresenceState = nil
@@ -350,7 +371,8 @@ extension AppModel {
         }
     }
 
-    /// 副平面请求的统一回执:ok 只在动作语义值得提示时展示。
+    /// Uniform receipt for auxiliary-plane requests: the ok string is shown
+    /// only when the action's semantics are worth prompting about.
     private func reportPlaneCode(
         _ outcome: Promise<Chirp_Common_ErrorCode>.Outcome, ok: String
     ) {

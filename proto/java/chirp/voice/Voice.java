@@ -370,7 +370,7 @@ public final class Voice extends com.google.protobuf.GeneratedFile {
 
   /**
    * <pre>
-   * Host-controlled speaking queue (麦序模式, VOICE-RT): rooms run MIC_FREE
+   * Host-controlled speaking queue (mic-queue mode, VOICE-RT): rooms run MIC_FREE
    * (the default, everyone may speak) or MIC_MANAGED (only the mic holder
    * speaks; the host approves applications off a FIFO queue).
    * </pre>
@@ -493,7 +493,7 @@ public final class Voice extends com.google.protobuf.GeneratedFile {
 
   /**
    * <pre>
-   * Media delivery tier (大规模旁路分级, VOICE-RT): the server classifies each
+   * Media delivery tier (large-scale forwarding bypass tiers, VOICE-RT): the server classifies each
    * room and the clients configure their engine accordingly - small rooms mix
    * every stream, large rooms forward through the SFU bypass.
    * </pre>
@@ -4466,7 +4466,7 @@ java.lang.String defaultValue) {
 
     /**
      * <pre>
-     * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+     * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
      * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
      * use (smaller tier = more frequent feedback for tight mixing).
      * </pre>
@@ -4477,7 +4477,7 @@ java.lang.String defaultValue) {
     int getMediaTierValue();
     /**
      * <pre>
-     * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+     * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
      * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
      * use (smaller tier = more frequent feedback for tight mixing).
      * </pre>
@@ -4734,7 +4734,7 @@ java.lang.String defaultValue) {
     private int mediaTier_ = 0;
     /**
      * <pre>
-     * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+     * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
      * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
      * use (smaller tier = more frequent feedback for tight mixing).
      * </pre>
@@ -4747,7 +4747,7 @@ java.lang.String defaultValue) {
     }
     /**
      * <pre>
-     * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+     * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
      * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
      * use (smaller tier = more frequent feedback for tight mixing).
      * </pre>
@@ -5892,7 +5892,7 @@ java.lang.String defaultValue) {
       private int mediaTier_ = 0;
       /**
        * <pre>
-       * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+       * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
        * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
        * use (smaller tier = more frequent feedback for tight mixing).
        * </pre>
@@ -5905,7 +5905,7 @@ java.lang.String defaultValue) {
       }
       /**
        * <pre>
-       * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+       * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
        * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
        * use (smaller tier = more frequent feedback for tight mixing).
        * </pre>
@@ -5922,7 +5922,7 @@ java.lang.String defaultValue) {
       }
       /**
        * <pre>
-       * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+       * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
        * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
        * use (smaller tier = more frequent feedback for tight mixing).
        * </pre>
@@ -5937,7 +5937,7 @@ java.lang.String defaultValue) {
       }
       /**
        * <pre>
-       * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+       * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
        * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
        * use (smaller tier = more frequent feedback for tight mixing).
        * </pre>
@@ -5955,7 +5955,7 @@ java.lang.String defaultValue) {
       }
       /**
        * <pre>
-       * Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+       * Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
        * rtcp_feedback_ms is the tier's receiver-report pacing the engine should
        * use (smaller tier = more frequent feedback for tight mixing).
        * </pre>
@@ -12644,7 +12644,7 @@ java.lang.String defaultValue) {
 
     /**
      * <pre>
-     * Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+     * Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
      * </pre>
      *
      * <code>.chirp.voice.MicMode mic_mode = 7;</code>
@@ -12653,7 +12653,7 @@ java.lang.String defaultValue) {
     int getMicModeValue();
     /**
      * <pre>
-     * Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+     * Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
      * </pre>
      *
      * <code>.chirp.voice.MicMode mic_mode = 7;</code>
@@ -12914,7 +12914,7 @@ java.lang.String defaultValue) {
     private int micMode_ = 0;
     /**
      * <pre>
-     * Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+     * Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
      * </pre>
      *
      * <code>.chirp.voice.MicMode mic_mode = 7;</code>
@@ -12925,7 +12925,7 @@ java.lang.String defaultValue) {
     }
     /**
      * <pre>
-     * Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+     * Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
      * </pre>
      *
      * <code>.chirp.voice.MicMode mic_mode = 7;</code>
@@ -14075,7 +14075,7 @@ java.lang.String defaultValue) {
       private int micMode_ = 0;
       /**
        * <pre>
-       * Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+       * Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
        * </pre>
        *
        * <code>.chirp.voice.MicMode mic_mode = 7;</code>
@@ -14086,7 +14086,7 @@ java.lang.String defaultValue) {
       }
       /**
        * <pre>
-       * Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+       * Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
        * </pre>
        *
        * <code>.chirp.voice.MicMode mic_mode = 7;</code>
@@ -14101,7 +14101,7 @@ java.lang.String defaultValue) {
       }
       /**
        * <pre>
-       * Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+       * Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
        * </pre>
        *
        * <code>.chirp.voice.MicMode mic_mode = 7;</code>
@@ -14114,7 +14114,7 @@ java.lang.String defaultValue) {
       }
       /**
        * <pre>
-       * Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+       * Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
        * </pre>
        *
        * <code>.chirp.voice.MicMode mic_mode = 7;</code>
@@ -14130,7 +14130,7 @@ java.lang.String defaultValue) {
       }
       /**
        * <pre>
-       * Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+       * Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
        * </pre>
        *
        * <code>.chirp.voice.MicMode mic_mode = 7;</code>
@@ -23922,7 +23922,7 @@ java.lang.String defaultValue) {
   }
   /**
    * <pre>
-   * The holder (or the host) releases the mic (下麦).
+   * The holder (or the host) releases the mic (steps off the mic).
    * </pre>
    *
    * Protobuf type {@code chirp.voice.MicQueueReleaseRequest}
@@ -24209,7 +24209,7 @@ java.lang.String defaultValue) {
     }
     /**
      * <pre>
-     * The holder (or the host) releases the mic (下麦).
+     * The holder (or the host) releases the mic (steps off the mic).
      * </pre>
      *
      * Protobuf type {@code chirp.voice.MicQueueReleaseRequest}
@@ -24608,7 +24608,7 @@ java.lang.String defaultValue) {
   }
   /**
    * <pre>
-   * Host hands the mic straight to a member (切麦), bypassing the queue.
+   * Host hands the mic straight to a member (mic switch), bypassing the queue.
    * </pre>
    *
    * Protobuf type {@code chirp.voice.MicQueueGrantRequest}
@@ -24953,7 +24953,7 @@ java.lang.String defaultValue) {
     }
     /**
      * <pre>
-     * Host hands the mic straight to a member (切麦), bypassing the queue.
+     * Host hands the mic straight to a member (mic switch), bypassing the queue.
      * </pre>
      *
      * Protobuf type {@code chirp.voice.MicQueueGrantRequest}

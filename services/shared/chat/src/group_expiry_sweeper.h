@@ -11,14 +11,17 @@
 
 namespace chirp::chat {
 
-/// @brief 临时频道（P1，2026-10-15）：周期回收到点的临时群
-/// （game_chat_features P1「活动结束自动清理」）。
+/// @brief Temporary channels (P1, 2026-10-15): periodically reclaims expired
+/// temporary groups (game_chat_features P1 "auto cleanup when the activity
+/// ends").
 ///
-/// 读路径的惰性摘除（GroupManager::LookupLocked）只清「被读到」的到点群；
-/// 没人访问的过期群靠这条周期清扫回收内存。
+/// Lazy removal on the read path (GroupManager::LookupLocked) only clears
+/// expired groups that are actually read; expired groups nobody touches are
+/// reclaimed by this periodic sweep.
 class GroupExpirySweeper {
  public:
-  /// 每 5 分钟一遍：清理是后台尽力而为，ttl 精度为秒级，不需要更紧的节奏。
+  /// One pass every 5 minutes: cleanup is a background best-effort and the
+  /// ttl has second-level precision, so a tighter cadence is unnecessary.
   static constexpr int64_t kDefaultIntervalMs = 5LL * 60 * 1000;
 
   GroupExpirySweeper(asio::io_context& io, GroupManager& groups,
@@ -28,8 +31,9 @@ class GroupExpirySweeper {
   void Start();
   void Stop();
 
-  /// 一趟同步清扫，返回被摘除的群 id。now_ms 显式传入（定时臂传墙钟，
-  /// 测试传确定值钉裁决）。
+  /// One synchronous sweep pass, returning the ids of the removed groups.
+  /// now_ms is passed explicitly (the timer arm passes the wall clock,
+  /// tests pass a fixed value to pin the verdict).
   std::vector<std::string> SweepOnce(int64_t now_ms);
 
  private:
@@ -37,9 +41,10 @@ class GroupExpirySweeper {
 
   asio::steady_timer timer_;
   asio::io_context& io_;
-  // 串行化对 timer_ 的所有触碰（与 HistoryRetentionSweeper 同款注释）：
-  // Start()/Stop() 在调用方线程，到期处理跑在 io context 上，asio 定时器
-  // 不抗并发 expires_after()/cancel()。
+  // Serializes every touch of timer_ (same comment as
+  // HistoryRetentionSweeper): Start()/Stop() run on the caller's thread
+  // while expiry handling runs on the io context; asio timers do not
+  // tolerate concurrent expires_after()/cancel().
   asio::strand<asio::io_context::executor_type> strand_;
   GroupManager& groups_;
   int64_t interval_ms_;

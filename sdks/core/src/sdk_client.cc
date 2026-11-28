@@ -39,10 +39,12 @@ int64_t NowMs() {
 }
 
 std::error_code MakeEc(ChatError e) { return make_error_code(e); }
-// 拆封 gzip 形态的历史回包(消息压缩,game_chat_features P2):登录已声明
-// supports_gzip,服务端会把消息清单装进同型 GetHistoryResponse 压缩后放
-// messages_gzip。解压搬回明文 messages 并清掉压缩字段,上层回调只见统一
-// 形态;坏容器/坏载荷报 BadResponse,不吞错。
+// Unwraps gzip-form history responses (message compression, game_chat_features
+// P2): after login declares supports_gzip, the server packs the message list
+// into a same-typed GetHistoryResponse, compresses it, and puts it in
+// messages_gzip. We decompress it back into plaintext messages and clear the
+// compressed field so upper-layer callbacks see only the uniform form; bad
+// containers/payloads report BadResponse rather than being swallowed.
 bool InflateGzipHistory(chirp::chat::GetHistoryResponse* resp) {
   if (resp->messages_gzip().empty()) {
     return true;
@@ -60,7 +62,7 @@ bool InflateGzipHistory(chirp::chat::GetHistoryResponse* resp) {
   return true;
 }
 
-// 一个 sequence 关联的待完成请求。
+// A pending request associated with one sequence.
 struct PendingRequest {
   uint32_t resp_msg_id;
   ResponseCallback cb;
@@ -69,9 +71,11 @@ struct PendingRequest {
 
 } // namespace
 
-// ChatClient 实现类 (Pimpl 模式)。公有方法可从任意线程调用;连接、状态
-// 迁移、帧解析、pending 表全部固定在内部 io 线程,彼此无需加锁;用户回调
-// 表(on_*、notify subs)可能在外部线程写入,经 callbacks_mutex_ 保护。
+// ChatClient implementation class (Pimpl pattern). Public methods may be
+// called from any thread; connecting, state transitions, frame parsing, and
+// the pending table are all pinned to the internal io thread and need no
+// locks among themselves; user callback tables (on_*, notify subs) may be
+// written from external threads and are protected by callbacks_mutex_.
 class ChatClient::Impl {
 public:
   explicit Impl(const ChatConfig& config)
@@ -100,8 +104,9 @@ public:
 
   void Connect() {
     asio::post(io_context_, [this] {
-      // Kicked 是终态,但允许玩家在重新 Connect() 时复位重来;显式
-      // Connect() 同时取消待定的自动重连并清零退避计数。
+      // Kicked is terminal, but the player may reset by calling Connect()
+      // again; an explicit Connect() also cancels any pending auto-reconnect
+      // and clears the backoff counter.
       user_disconnect_ = false;
       reconnect_timer_.cancel();
       reconnect_attempts_ = 0;
@@ -126,14 +131,16 @@ public:
 
   void Login(const std::string& token, LoginCallback cb, int32_t level) {
     asio::post(io_context_, [this, token, cb = std::move(cb), level]() mutable {
-      // 注册了 AuthProvider 时空 token 由 provider 签发;显式 token 优先。
+      // With an AuthProvider registered, an empty token is issued by the
+      // provider; an explicit token takes precedence.
       std::string effective = token;
       if (effective.empty()) {
         if (auto provider = SnapshotAuthProvider()) {
           effective = provider->GetToken();
         }
       }
-      // 留在 io 线程成员里:续期重登(IssueLogin 复用)沿用同一声明等级。
+      // Kept in an io-thread member so renewal re-login (reusing IssueLogin)
+      // carries the same declared level.
       login_level_ = level;
       if (effective.empty()) {
         cb(MakeEc(ChatError::InvalidParam), "");
@@ -143,7 +150,8 @@ public:
         cb(MakeEc(ChatError::NotConnected), "");
         return;
       }
-      // 新一轮登录链:丢弃悬挂中的续期回调,重新允许一次 token 续期。
+      // New login chain: drop a dangling renewal callback and allow token
+      // renewal once again.
       if (auth_renewing_) {
         auth_renewing_ = false;
         auto stale = std::move(pending_renew_cb_);
@@ -158,15 +166,17 @@ public:
     });
   }
 
-  // 发 LOGIN_REQ 并处理响应;首次登录与续期重登共用。io 线程调用。
+  // Sends LOGIN_REQ and handles the response; shared by first login and
+  // renewal re-login. Called on the io thread.
   void IssueLogin(const std::string& token, LoginCallback cb) {
     chirp::auth::LoginRequest req;
     req.set_token(token);
     req.set_device_id("sdk_device");
     req.set_platform("pc");
     req.set_level(login_level_);
-    // 消息压缩消费面(game_chat_features P2):SDK 自带解压路径,登录即声明,
-    // 服务端历史读回可对本会话发 gzip 形态。
+    // Message compression consumer side (game_chat_features P2): the SDK has
+    // its own decompression path and declares it at login, so the server may
+    // send gzip-form history reads for this session.
     req.set_supports_gzip(true);
     SendRequest(MsgID::LOGIN_REQ, MsgID::LOGIN_RESP, req.SerializeAsString(),
         [this, cb = std::move(cb)](const std::error_code& ec, const std::string& body) mutable {
@@ -177,7 +187,7 @@ public:
           chirp::auth::LoginResponse resp;
           const bool parsed = resp.ParseFromString(body);
           if (!parsed || resp.code() != chirp::common::OK) {
-            // 解析失败没有可信 code,以 -1 上报。
+            // A parse failure has no trustworthy code; report -1.
             HandleLoginFailure(parsed ? static_cast<int>(resp.code()) : -1,
                                std::move(cb));
             return;
@@ -193,9 +203,10 @@ public:
         });
   }
 
-  // 登录失败收尾:AUTH_FAILED 且注册了 provider 且本轮登录链尚未续期时,
-  // 给一次 token 续期机会(OnTokenExpired -> renew -> IssueLogin);续期后
-  // 仍失败不再续期,直接失败。
+  // Login failure wrap-up: on AUTH_FAILED with a provider registered and no
+  // renewal yet in this login chain, grant one token renewal chance
+  // (OnTokenExpired -> renew -> IssueLogin); if it still fails after renewal,
+  // do not renew again and fail outright.
   void HandleLoginFailure(int code, LoginCallback cb) {
     if (code == static_cast<int>(chirp::common::AUTH_FAILED) && !renewal_used_) {
       if (auto provider = SnapshotAuthProvider()) {
@@ -203,18 +214,21 @@ public:
         auth_renewing_ = true;
         pending_renew_cb_ = std::move(cb);
         NotifyAuthOutcome(code, "");
-        // 游戏迟迟不调 renew:按设计文档进入 Disconnected 并回报失败。
+        // If the game never calls renew, enter Disconnected and report
+        // failure as specified in the design doc.
         renew_timer_.expires_after(
             std::chrono::milliseconds(config_.request_timeout_ms));
         renew_timer_.async_wait([this](const std::error_code& timer_ec) {
           if (timer_ec || !auth_renewing_) {
-            return;  // 已续期或连接已关;cb 由续期/DoClose 路径处理
+            return;  // Already renewed or connection closed; cb handled by renewal/DoClose path
           }
           auth_renewing_ = false;
           auto cb = std::move(pending_renew_cb_);
           pending_renew_cb_ = nullptr;
-          // 续期超时 = 本轮会话认证失败:不进入自动重连(挂起的 read 会因
-          // close 以 aborted 完成,提前标记避免它再拉起 ScheduleReconnect)。
+          // Renewal timeout = authentication failure for this session: do not
+          // enter auto-reconnect (the pending read will complete as aborted
+          // due to the close; pre-marking avoids it calling
+          // ScheduleReconnect again).
           user_disconnect_ = true;
           DoClose(/*notify=*/false, std::error_code{});
           SetState(ConnectionState::Disconnected);
@@ -222,14 +236,15 @@ public:
             cb(MakeEc(ChatError::LoginFailed), "");
           }
         });
-        // renew 可能在游戏线程被异步调用,post 回 io 线程重登;与其它公开
-        // 方法一样,client 析构后再调用属于调用方契约破坏。
+        // renew may be called asynchronously on the game thread; post back to
+        // the io thread for re-login. As with other public methods, calling
+        // after the client is destroyed is a caller-side contract violation.
         provider->OnTokenExpired([this](const std::string& new_token) {
           asio::post(io_context_, [this, new_token] {
             if (!auth_renewing_) {
-              return;  // 已超时/已关闭/被新一轮登录取代
+              return;  // Timed out / closed / superseded by a new login chain
             }
-            auth_renewing_ = false;  // 每轮登录链至多续期一次
+            auth_renewing_ = false;  // At most one renewal per login chain
             auto cb = std::move(pending_renew_cb_);
             pending_renew_cb_ = nullptr;
             renew_timer_.cancel();
@@ -262,7 +277,8 @@ public:
       req.set_session_id(session_id_);
       SendPacket(MakePacket(MsgID::LOGOUT_REQ, req.SerializeAsString()));
 
-      // 主动登出与断线不同:不应触发自动重连。
+      // Explicit logout differs from a disconnect: it must not trigger
+      // auto-reconnect.
       user_disconnect_ = true;
       reconnect_timer_.cancel();
       DoClose(/*notify=*/false, std::error_code{});
@@ -278,11 +294,14 @@ public:
       if (receiver.empty()) {
         return;
       }
-      // 注册了命令时,'/xxx' 形态的消息走本地命令路由,不进聊天通道。
-      // 零注册时保持旧行为:'/' 消息按普通文本发送(向后兼容)。
+      // With commands registered, messages of the form '/xxx' go through
+      // local command routing and do not enter the chat channel. With none
+      // registered, the old behavior is kept: '/' messages are sent as plain
+      // text (backward compatibility).
       if (!content.empty() && content.front() == '/' && HasCommands()) {
         if (!DispatchCommand(content)) {
-          // 无 handler 认领:本地丢弃;unknown command 的提示由引擎层负责。
+          // No handler claimed it: drop locally; the engine layer handles
+          // the unknown-command message.
           common::Logger::Instance().Warn("sdk: unknown command: " + content);
         }
         return;
@@ -305,8 +324,9 @@ public:
       if (auto store = SnapshotStore()) {
         store->Save(MakeStoredSentMessage(req));
       }
-      // fire-and-forget:SEND_MESSAGE_RESP 迟到时找不到 pending 条目,
-      // 走通用 stray-response 丢弃路径。需要确认送达时用 Request()。
+      // fire-and-forget: if SEND_MESSAGE_RESP arrives late and finds no
+      // pending entry, it takes the generic stray-response discard path. Use
+      // Request() when delivery confirmation is needed.
       SendRequest(MsgID::SEND_MESSAGE_REQ, MsgID::SEND_MESSAGE_RESP, req.SerializeAsString(), nullptr);
       if (interceptor) {
         interceptor->OnAfterSend(req);
@@ -323,7 +343,7 @@ public:
         }
         return;
       }
-      // 状态已确认,SendRequest 必然发出。
+      // State confirmed, so SendRequest is guaranteed to send.
       SendRequest(msg_id_req, msg_id_resp, body, std::move(cb));
     });
   }
@@ -360,8 +380,9 @@ public:
     on_kick_ = std::move(cb);
   }
 
-  // ---- 钩子注册(docs/design-notes/sdk_hooks.md):任意线程可调,须在
-  // Connect() 之前完成。回调统一在 io 线程触发,锁内拷快照、锁外调用。
+  // ---- Hook registration (docs/design-notes/sdk_hooks.md): callable from
+  // any thread, must complete before Connect(). Callbacks all fire on the io
+  // thread; snapshots are copied under the lock and invoked outside it.
   void SetMessageInterceptor(std::shared_ptr<MessageInterceptor> interceptor) {
     std::lock_guard<std::mutex> lock(callbacks_mutex_);
     interceptor_ = std::move(interceptor);
@@ -387,8 +408,9 @@ public:
     commands_.push_back(std::move(handler));
   }
 
-  // MessageStore 转发查询:store 可从游戏线程直接访问(自定义 store 的
-  // 线程安全由实现方负责,MemoryMessageStore 内置互斥)。未设置时 no-op。
+  // MessageStore forwarding queries: the store can be accessed directly from
+  // the game thread (thread safety of a custom store is the implementer's
+  // responsibility; MemoryMessageStore has a built-in mutex). No-op if unset.
   std::vector<chirp::chat::ChatMessage> LoadHistory(
       chirp::chat::ChannelType type, const std::string& channel_id,
       int limit, int64_t before_timestamp) {
@@ -424,8 +446,10 @@ private:
   chirp::gateway::Packet MakePacket(MsgID msg_id, const std::string& body) {
     chirp::gateway::Packet pkt;
     pkt.set_msg_id(msg_id);
-    // request_id:SDK 侧自动生成(io 线程单调,重连不清零),服务端
-    // 转发链可据此做跨服务日志关联;显式覆盖接口留待需要时再开。
+    // request_id: generated on the SDK side (monotonic on the io thread, not
+    // reset on reconnect); the server forwarding chain can use it for
+    // cross-service log correlation. An explicit override interface can be
+    // added later if needed.
     pkt.set_request_id(next_request_id_++);
     pkt.set_body(body);
     return pkt;
@@ -436,9 +460,10 @@ private:
     return !commands_.empty();
   }
 
-  // 本地命令路由:解析 "/cmd args"(首 token 为命令名,余串空格保留),
-  // 按注册顺序找 GetName() 匹配的 handler 执行;Execute 返回 false 继续
-  // 找下一个。返回是否被认领(false = 全 miss)。
+  // Local command routing: parses "/cmd args" (first token is the command
+  // name, the rest keeps its spaces), finds a handler whose GetName() matches
+  // in registration order, and executes it; if Execute returns false, keep
+  // looking. Returns whether the command was claimed (false = all missed).
   bool DispatchCommand(const std::string& content) {
     const std::string body = content.substr(1);
     const auto space = body.find(' ');
@@ -460,8 +485,9 @@ private:
     return false;
   }
 
-  // 发送侧本地存档:用与请求等价的字段构造 ChatMessage(message_id 由
-  // 服务端签发,fire-and-forget 拿不到,留空)。
+  // Send-side local archive: builds a ChatMessage with fields equivalent to
+  // the request (message_id is issued by the server and unavailable with
+  // fire-and-forget, so it is left empty).
   chirp::chat::ChatMessage MakeStoredSentMessage(
       const chirp::chat::SendMessageRequest& req) {
     chirp::chat::ChatMessage msg;
@@ -479,8 +505,9 @@ private:
     return msg;
   }
 
-  // 注册 pending 并发送。调用方必须已确认状态为 Connected/LoggedIn(三个
-  // 调用点都先做了 state 检查);这里不再重复检查,保持写路径无死分支。
+  // Registers pending and sends. Callers must have already confirmed state
+  // Connected/LoggedIn (all three call sites check state first); no repeated
+  // check here, keeping the write path free of dead branches.
   void SendRequest(uint32_t msg_id_req, uint32_t msg_id_resp, const std::string& body,
                    ResponseCallback cb) {
     auto pkt = MakePacket(static_cast<MsgID>(msg_id_req), body);
@@ -491,7 +518,7 @@ private:
     timer->expires_after(std::chrono::milliseconds(config_.request_timeout_ms));
     timer->async_wait([this, seq](const std::error_code& timer_ec) {
       if (timer_ec) {
-        return; // canceled:响应已到或连接已关
+        return; // canceled: response arrived or connection closed
       }
       auto it = pending_.find(seq);
       if (it == pending_.end()) {
@@ -510,8 +537,8 @@ private:
 
   void StartConnect() {
     if (config_.enable_websocket) {
-      // TCP-only(见 ChatConfig 注释):WS 外壳待 app_gateway 聚合边缘
-      // 定案后对齐,这里保持 fast-fail 语义。
+      // TCP-only (see ChatConfig comment): the WS shell awaits a decision on
+      // the app_gateway aggregation edge; fast-fail semantics are kept here.
       SetState(ConnectionState::Disconnected);
       NotifyDisconnect(MakeEc(ChatError::InvalidParam));
       return;
@@ -537,7 +564,9 @@ private:
                   return;
                 }
 
-                // 自动重连成功(而非初次连接)要单独通知;须在计数清零前判定。
+                // A successful auto-reconnect (not the initial connection)
+                // needs a separate notification; determine this before
+                // clearing the counter.
                 const bool reconnected = reconnect_attempts_ > 0;
                 socket_ = socket;
                 framer_.Clear();
@@ -560,8 +589,9 @@ private:
         });
   }
 
-  // 初始 Connect() 或自动重连的失败路径:初始失败只通知(调用方决定是否
-  // 再试),运行期自动重连的失败继续按退避表重试。
+  // Failure path for the initial Connect() or an auto-reconnect: initial
+  // failure only notifies (the caller decides whether to retry), while a
+  // runtime auto-reconnect failure keeps retrying per the backoff schedule.
   void ConnectFailed(const std::error_code& ec) {
     const bool reconnecting = reconnect_attempts_ > 0;
     if (reconnecting) {
@@ -636,16 +666,18 @@ private:
     }
 
     if (pkt.sequence() != 0) {
-      // 心跳回声:pong 必须回显 ping 的非零 sequence 才记为已答;不匹配
-      // (或已判答)的 pong 无害丢弃。
+      // Heartbeat echo: a pong counts as answered only if it echoes back the
+      // ping's nonzero sequence; unmatched (or already answered) pongs are
+      // discarded harmlessly.
       if (pkt.msg_id() == MsgID::HEARTBEAT_PONG) {
         if (pending_ping_seq_ != 0 && pending_ping_seq_ == pkt.sequence()) {
           pending_ping_seq_ = 0;
         }
         return;
       }
-      // 响应包:sequence 关联 pending;不匹配的 stray(超时后的迟到响应、
-      // fire-and-forget 的 SEND_MESSAGE_RESP)无害丢弃。
+      // Response packet: correlated to pending by sequence; unmatched strays
+      // (late responses after timeout, fire-and-forget SEND_MESSAGE_RESP) are
+      // discarded harmlessly.
       auto it = pending_.find(pkt.sequence());
       if (it == pending_.end()) {
         return;
@@ -664,7 +696,7 @@ private:
       return;
     }
 
-    // notify 包(sequence==0)。
+    // Notify packet (sequence==0).
     switch (pkt.msg_id()) {
     case MsgID::KICK_NOTIFY:
       HandleKick(pkt);
@@ -673,8 +705,8 @@ private:
       HandleChatNotify(pkt);
       break;
     case MsgID::HEARTBEAT_PONG:
-      // 服务端对非零 sequence 的 ping 回 pong(见上),这里只兜底 sequence
-      // 缺失的异常 pong。
+      // The server replies to pings with nonzero sequence via pong (see
+      // above); this only backstops anomalous pongs with a missing sequence.
       common::Logger::Instance().Warn("sdk: heartbeat pong without sequence");
       break;
     default:
@@ -688,13 +720,14 @@ private:
     if (!kick.ParseFromArray(pkt.body().data(), static_cast<int>(pkt.body().size()))) {
       return;
     }
-    // 踢线是终态:先置状态再关连接,pending flush 才能拿到 Kicked 错误,
-    // 且重连逻辑不会启动。
+    // Kick is terminal: set state before closing the connection so the
+    // pending flush sees the Kicked error and reconnect logic never starts.
     kicked_ = true;
     SetState(ConnectionState::Kicked);
     DoClose(/*notify=*/false, std::error_code{});
 
-    // 通用 notify 订阅者(与便捷回调平行)同样要看到 KICK。
+    // Generic notify subscribers (parallel to the convenience callbacks)
+    // must see the KICK as well.
     DispatchNotify(pkt.msg_id(), pkt.body());
 
     NotifyListeners([&kick](ChatEventListener& l) { l.OnKicked(kick.reason()); });
@@ -716,7 +749,8 @@ private:
     }
     auto interceptor = SnapshotInterceptor();
     if (interceptor && !interceptor->OnBeforeReceive(msg)) {
-      // 拦截器丢弃:不存储、不触发任何回调,也不进入原始分发。
+      // Dropped by the interceptor: not stored, no callbacks fired, and no
+      // raw dispatch either.
       return;
     }
     if (auto store = SnapshotStore()) {
@@ -738,8 +772,9 @@ private:
   }
 
   void DispatchNotify(uint32_t msg_id, const std::string& body) {
-    // 拷贝一份订阅快照再回调:回调里 OnNotify/OffNotify 不至于在遍历中
-    // 改表。
+    // Copy a snapshot of subscribers before invoking callbacks, so
+    // OnNotify/OffNotify from within a callback cannot modify the table
+    // during iteration.
     std::vector<NotifyCallback> snapshot;
     {
       std::lock_guard<std::mutex> lock(callbacks_mutex_);
@@ -772,8 +807,10 @@ private:
         return;
       }
 
-      // 上一发 ping 还没等到回声:累计丢失;连续 max_missed_pongs 次即判定
-      // 连接死亡(死网关/半开连接),走断线重连。
+      // If the previous ping still has no echo, count a miss; after
+      // max_missed_pongs consecutive misses, the connection is considered
+      // dead (dead gateway / half-open connection) and disconnect-reconnect
+      // kicks in.
       if (pending_ping_seq_ != 0) {
         ++missed_pongs_;
         if (missed_pongs_ >= config_.max_missed_pongs) {
@@ -835,7 +872,8 @@ private:
         });
   }
 
-  // 运行中断线(读/写错误、心跳超时):flush 后通知并进入自动重连。
+  // Mid-session disconnect (read/write error, heartbeat timeout): flush,
+  // notify, and enter auto-reconnect.
   void OnConnectionLost(const std::error_code& ec) {
     DoClose(/*notify=*/true, ec);
     if (!kicked_) {
@@ -853,7 +891,8 @@ private:
     pending_ping_seq_ = 0;
     missed_pongs_ = 0;
 
-    // 断线错误码:显式断开用 Closed,踢线用 Kicked,其余透传底层错误。
+    // Disconnect error code: Closed for an explicit disconnect, Kicked for a
+    // kick, and the underlying error passed through otherwise.
     std::error_code flush_ec = ec;
     if (!flush_ec) {
       flush_ec = MakeEc(kicked_ ? ChatError::Kicked : ChatError::Closed);
@@ -869,7 +908,8 @@ private:
       }
     }
 
-    // 登录续期挂起时连接关闭:把悬挂的 Login 回调一并 flush,不让游戏空等。
+    // Connection closed while a login renewal is pending: flush the dangling
+    // Login callback too so the game is not left waiting.
     if (auth_renewing_) {
       auth_renewing_ = false;
       auto renew_cb = std::move(pending_renew_cb_);
@@ -902,7 +942,8 @@ private:
     }
   }
 
-  // ---- 钩子快照辅助:锁内拷 shared_ptr,锁外调用,与既有回调拷贝同款。
+  // ---- Hook snapshot helpers: copy shared_ptr under the lock and invoke
+  // outside it, the same pattern used for existing callback copies.
   std::shared_ptr<MessageInterceptor> SnapshotInterceptor() {
     std::lock_guard<std::mutex> lock(callbacks_mutex_);
     return interceptor_;
@@ -918,7 +959,8 @@ private:
     return message_store_;
   }
 
-  // 拷贝监听器快照后逐个 fan-out;回调里再调 AddListener 不会死锁。
+  // Copy a snapshot of listeners before fanning out; calling AddListener
+  // from within a callback will not deadlock.
   void NotifyListeners(const std::function<void(ChatEventListener&)>& fn) {
     std::vector<std::shared_ptr<ChatEventListener>> snapshot;
     {
@@ -932,7 +974,8 @@ private:
     }
   }
 
-  // 全部状态迁移收敛到这里:赋值后同步通知监听器(io 线程)。
+  // All state transitions converge here: after assignment, notify listeners
+  // synchronously (io thread).
   void SetState(ConnectionState state) {
     state_ = state;
     NotifyListeners([state](ChatEventListener& l) {
@@ -940,8 +983,9 @@ private:
     });
   }
 
-  // 服务端登录判定的统一出口:同时通知监听器(OnLoginResult)与认证提供者
-  // (OnAuthResult)。本地参数校验(InvalidParam/NotConnected)不在此列。
+  // Single exit for server login verdicts: notify both listeners
+  // (OnLoginResult) and the auth provider (OnAuthResult). Local parameter
+  // validation (InvalidParam/NotConnected) is not included.
   void NotifyAuthOutcome(int code, const std::string& user_id) {
     NotifyListeners([&](ChatEventListener& l) { l.OnLoginResult(code, user_id); });
     if (auto provider = SnapshotAuthProvider()) {
@@ -950,16 +994,19 @@ private:
   }
 
 public:
-  // ---- 便捷 API(服务端往返)。Impl 方法在 io 线程执行;公开转发统一
-  // asio::post。ec 只覆盖传输层(NotConnected/Timeout/Closed/Kicked)与
-  // 协议异常(BadResponse);业务结果在 resp.code() 里,调用方自读。
+  // ---- Convenience APIs (server round trips). Impl methods run on the io
+  // thread; public forwarding uniformly uses asio::post. ec only covers the
+  // transport layer (NotConnected/Timeout/Closed/Kicked) and protocol
+  // anomalies (BadResponse); business results are in resp.code() and must be
+  // read by the caller.
 
   bool ReadyForRequests() const {
     const auto s = state_.load();
     return s == ConnectionState::Connected || s == ConnectionState::LoggedIn;
   }
 
-  // 类型化请求:发 req,按模板参数解析响应;解析失败报 BadResponse。
+  // Typed request: sends req and parses the response per the template
+  // parameter; parse failure reports BadResponse.
   template <typename Resp>
   void TypedRequest(MsgID req_id, MsgID resp_id, const google::protobuf::Message& req,
                     std::function<void(const std::error_code&, const Resp&)> cb) {
@@ -978,8 +1025,10 @@ public:
         });
   }
 
-  // 扩展发送:群/世界/私聊/引用一条龙。与 fire-and-forget 版不同,这里不
-  // 做命令路由(调用方显式指定了完整语义);拦截器与本地存档行为一致。
+  // Extended send: group/world/direct/reply in one pass. Unlike the
+  // fire-and-forget version, no command routing happens here (the caller
+  // explicitly specified the full semantics); interceptor and local storage
+  // behavior are the same.
   void SendMessage(const SendOptions& opts, const std::string& content,
                    SendResponseCallback cb) {
     asio::post(io_context_, [this, opts, content, cb = std::move(cb)] {
@@ -1048,8 +1097,10 @@ public:
       req.set_channel_id(channel_id);
       req.set_before_timestamp(before_timestamp);
       req.set_limit(limit);
-      // 消息压缩消费面:先走本地拆封,gzip 形态(服务端只对声明 supports_gzip
-      // 的会话发)解压回明文清单再交回调,与明文形态汇合。
+      // Message compression consumer side: first unwrap locally; gzip form
+      // (sent only to sessions that declared supports_gzip) decompresses back
+      // to plaintext list before the callback, merging with the plaintext
+      // form.
       SendRequest(
           MsgID::GET_HISTORY_REQ, MsgID::GET_HISTORY_RESP, req.SerializeAsString(),
           [cb = std::move(cb)](const std::error_code& ec,
@@ -1158,7 +1209,8 @@ public:
     });
   }
 
-  // "正在输入"广播:NOTIFY 无响应帧,直接裸发(sequence 0),不进 pending。
+  // "Typing" broadcast: NOTIFY has no response frame, sent raw (sequence
+  // 0), not in pending.
   void SendTypingIndicator(chirp::chat::ChannelType type, const std::string& channel_id,
                            bool is_typing) {
     asio::post(io_context_, [this, type, channel_id, is_typing] {
@@ -1228,8 +1280,10 @@ public:
         cb(MakeEc(ChatError::NotConnected), {});
         return;
       }
-      // 撤回 = 软删：服务端按撤回窗口与可撤回频道判定（默认私聊/公会 2 分钟内），
-      // 超窗回 INVALID_PARAM。hard_delete 仅版主语义，普通玩家用不到。
+      // Recall = soft delete: the server judges based on recall window and
+      // recallable channels (default 2 minutes for direct/guild), returning
+      // INVALID_PARAM if the window has passed. hard_delete is admin-only
+      // semantics, unavailable to regular players.
       chirp::chat::DeleteMessageRequest req;
       req.set_message_id(message_id);
       req.set_user_id(user_id_);
@@ -1445,7 +1499,8 @@ public:
     });
   }
 
-  // 消息搜索(SEARCH_MESSAGE_REQ/RESP 2248/2249):keyword 必填,其余可选。
+  // Message search (SEARCH_MESSAGE_REQ/RESP 2248/2249): keyword is required;
+  // all other parameters are optional.
   void SearchMessages(const std::string& keyword, SearchMessagesCallback cb,
                       const std::string& channel_id,
                       const std::vector<int32_t>& content_types,
@@ -1484,8 +1539,9 @@ public:
     });
   }
 
-  // 设置群昵称(SET_MEMBER_ALIAS_REQ/RESP 2122/2123):operator 设置 target
-  // 在 group 内的显示别名。alias 空串 = 清除。返回 SetMemberAliasResponse。
+  // Set group nickname (SET_MEMBER_ALIAS_REQ/RESP 2122/2123): operator sets
+  // the display alias of target within the group. An empty alias clears it.
+  // Returns SetMemberAliasResponse.
   void SetMemberAlias(const std::string& group_id, const std::string& target_user_id,
                       const std::string& alias, SetMemberAliasCallback cb) {
     asio::post(io_context_, [this, group_id, target_user_id, alias, cb = std::move(cb)] {
@@ -1501,8 +1557,9 @@ public:
     });
   }
 
-  // 群管理员禁言(SET_GROUP_MUTE_REQ/RESP 2250/2251):MODERATOR+ 禁言/解禁
-  // target。duration_sec=0 解禁,上限 30 天(服务端校验,超限回 INVALID_PARAM)。
+  // Group admin mute (SET_GROUP_MUTE_REQ/RESP 2250/2251): MODERATOR+ mutes or
+  // unmutes target. duration_sec=0 unmutes; 30-day cap (validated
+  // server-side, INVALID_PARAM if exceeded).
   void SetGroupMute(const std::string& group_id, const std::string& target_user_id,
                     int64_t duration_sec, SetGroupMuteCallback cb) {
     asio::post(io_context_, [this, group_id, target_user_id, duration_sec,
@@ -1519,8 +1576,9 @@ public:
     });
   }
 
-  // 举报消息(REPORT_MESSAGE_REQ/RESP 2253/2254):内存台账按
-  // (message_id, reporter_id) 去重幂等,回去重后的累计举报数。
+  // Report a message (REPORT_MESSAGE_REQ/RESP 2253/2254): the in-memory ledger
+  // deduplicates on (message_id, reporter_id) for idempotence and returns the
+  // deduplicated cumulative report count.
   void ReportMessage(const std::string& message_id, const std::string& reason,
                      ReportMessageCallback cb) {
     asio::post(io_context_, [this, message_id, reason, cb = std::move(cb)] {
@@ -1535,8 +1593,9 @@ public:
     });
   }
 
-  // 防骚扰私聊限制(SET/GET_DM_RESTRICTION 2255-2258):接收方开关,缺省关。
-  // 开启后陌生人的私聊被拒 DM_RESTRICTED(门在存储之前)。
+  // Anti-harassment direct-message restriction (SET/GET_DM_RESTRICTION
+  // 2255-2258): receiver toggle, off by default. When enabled, DMs from
+  // strangers are rejected with DM_RESTRICTED (the gate is before storage).
   void SetDmRestriction(bool enabled, SetDmRestrictionCallback cb) {
     asio::post(io_context_, [this, enabled, cb = std::move(cb)] {
       if (!ReadyForRequests()) {
@@ -1569,7 +1628,8 @@ private:
   asio::executor_work_guard<asio::io_context::executor_type> work_;
   asio::steady_timer heartbeat_timer_;
   asio::steady_timer reconnect_timer_;
-  // 登录续期超时(游戏迟迟不调 renew 则判失败);同样只在 io 线程操作。
+  // Login renewal timeout (failure if the game does not call renew in time);
+  // also touched only on the io thread.
   asio::steady_timer renew_timer_;
   std::thread thread_;
 
@@ -1582,15 +1642,18 @@ private:
 
   std::string user_id_;
   std::string session_id_;
-  // 登录声明的游戏等级(Login 传入,io 线程成员):IssueLogin 每次构建
-  // LOGIN_REQ 时带上,续期重登沿用;0 = 未声明。
+  // Game level declared at login (passed into Login, io-thread member):
+  // included whenever IssueLogin builds a LOGIN_REQ and reused by renewal
+  // re-login; 0 = not declared.
   int32_t login_level_{0};
   int64_t next_seq_{1};
-  // request_id 发送侧生成器(协议 4.3「缺省=连接内生成」;io 线程专用,
-  // 与 next_seq_ 同一契约)。重连不清零:跨连接也不重发同一关联键。
+  // Send-side request_id generator (protocol 4.3 defaulting to generation
+  // within a connection; io-thread-only, same contract as next_seq_). Not
+  // reset on reconnect: the same correlation key is never reused across
+  // connections.
   int64_t next_request_id_{1};
 
-  // 以下状态全部只在 io 线程触碰。
+  // All of the following state is touched only on the io thread.
   std::unordered_map<int64_t, PendingRequest> pending_;
   int64_t pending_ping_seq_{0};
   int missed_pongs_{0};
@@ -1598,9 +1661,10 @@ private:
   bool kicked_{false};
   bool user_disconnect_{false};
 
-  // 登录续期(AUTH_FAILED -> OnTokenExpired -> renew):同样只在 io 线程。
-  // auth_renewing_ = renew 在途;renewal_used_ = 本轮登录链已用过续期机会
-  // (公开 Login() 复位,续期后的再次 AUTH_FAILED 不再续期)。
+  // Login renewal (AUTH_FAILED -> OnTokenExpired -> renew): also io-thread
+  // only. auth_renewing_ = a renew is in flight; renewal_used_ = this login
+  // chain has already used its renewal chance (reset by public Login(); a
+  // second AUTH_FAILED after renewal does not renew again).
   bool auth_renewing_{false};
   bool renewal_used_{false};
   LoginCallback pending_renew_cb_;
@@ -1612,8 +1676,9 @@ private:
   DisconnectCallback on_disconnect_;
   KickCallback on_kick_;
 
-  // 钩子注册表(callbacks_mutex_ 保护)。入参 unique_ptr 的项内部转
-  // shared_ptr,便于快照拷贝、锁外调用。
+  // Hook registry (protected by callbacks_mutex_). unique_ptr parameters are
+  // converted internally to shared_ptr for snapshot copies and invocation
+  // outside the lock.
   std::shared_ptr<MessageInterceptor> interceptor_;
   std::shared_ptr<AuthProvider> auth_provider_;
   std::shared_ptr<MessageStore> message_store_;
@@ -1621,7 +1686,7 @@ private:
   std::vector<std::shared_ptr<CommandHandler>> commands_;
 };
 
-// ChatClient 实现
+// ChatClient implementation
 ChatClient::ChatClient(const ChatConfig& config)
     : impl_(std::make_unique<Impl>(config)) {}
 
@@ -1717,7 +1782,8 @@ void ChatClient::CleanupMessages(int64_t older_than) {
   impl_->CleanupMessages(older_than);
 }
 
-// ---- 便捷 API 转发:任意线程可调,Impl 内 post 到 io 线程执行。
+// ---- Convenience API forwarding: callable from any thread; Impl posts to
+// the io thread for execution.
 
 void ChatClient::SendMessage(const SendOptions& opts, const std::string& content,
                              SendResponseCallback cb) {

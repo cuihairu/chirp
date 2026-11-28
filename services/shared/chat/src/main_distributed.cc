@@ -42,9 +42,10 @@ namespace {
 using chirp::common::Logger;
 
 struct DistributedChatState {
-  // 消息压缩（game_chat_features P2）：登录声明 supports_gzip 的会话集合。
-  // 登录时 Set（insert/erase 双向覆盖，指针复用不会继承旧声明），断开时随
-  // session_to_user 一起清理。
+  // Message compression (game_chat_features P2): the set of sessions that
+  // declared supports_gzip at login. Set at login (both insert and erase, so
+  // pointer reuse cannot inherit a stale declaration), cleared on disconnect
+  // together with session_to_user.
   void SetGzipCapable(chirp::network::Session* session, bool capable) {
     std::lock_guard<std::mutex> lock(mu);
     if (capable) {
@@ -128,14 +129,18 @@ struct DistributedChatState {
 };
 
 struct DistributedMessageStore {
-  // 离线队列 per-device 拆分(P1-5 余项第二块):桶 slot = 规范化 platform,
-  // 与 SessionRegistry 的 (user, platform) 槽位同单位。default 桶保持拆分前
-  // 的键形(零迁移):入队臂(无任何在线端,目标端未知)落共享桶,任何端的
-  // 登录先到先得;命名设备桶装「登录补投认领后未 ack 回队」的副本,重投只
-  // 找认领端。Redis 侧不维护设备花名册(Presence 邻接面,明确不做)。
+  // Per-device split of the offline queue (second block of P1-5 leftovers):
+  // the bucket slot is the normalized platform, in the same units as the
+  // SessionRegistry (user, platform) slots. The default bucket keeps its
+  // pre-split key shape (zero migration): the enqueue arm (no online
+  // endpoint, target device unknown) lands in the shared bucket, first
+  // login from any device wins; a named device bucket holds copies returned
+  // by an unacked requeue after a login refill claimed them, so redelivery
+  // only looks at the claiming device. Redis keeps no device roster
+  // (Presence adjacency plane — explicitly out of scope).
   std::string OfflineKey(const std::string& user_id, const std::string& slot) const {
     if (slot == chirp::chat::kDefaultOfflineSlot) {
-      return "chirp:chat:offline:" + user_id;  // 遗留键形 = default 桶
+      return "chirp:chat:offline:" + user_id;  // legacy key shape = default bucket
     }
     return "chirp:chat:offline:" + user_id + ":" + slot;
   }
@@ -158,7 +163,8 @@ struct DistributedMessageStore {
   }
 
   // Delivery-ack requeue path: pushes the exact bytes that were tracked so a
-  // late ack can remove the copy byte-for-byte. slot 来自 Track 记账。
+  // late ack can remove the copy byte-for-byte. The slot comes from the
+  // Track ledger entry.
   void AddOfflineBytes(const std::string& receiver_id, const std::string& slot,
                        const std::string& bytes) const {
     AddOffline(receiver_id, slot, bytes);
@@ -174,7 +180,8 @@ struct DistributedMessageStore {
     return redis->LRem(OfflineKey(receiver_id, slot), 1, bytes) > 0;
   }
 
-  // 补投臂:弹登录端自己的桶 ∪ default 共享桶(本槽优先)。
+  // Refill arm: drain the logging-in device's own bucket union the default
+  // shared bucket (this device's slot first).
   std::vector<std::string> PopOffline(const std::string& user_id,
                                       const std::string& slot) const {
     if (!redis || user_id.empty()) {
@@ -207,8 +214,9 @@ struct DistributedMessageStore {
     return redis->LRange(HistoryKey(channel_id), -limit, -1);
   }
 
-  // 消息引用（game_chat_features P1）：回复目标是否仍在该会话的历史列表里。
-  // 历史只存于 Redis（序列化 ChatMessage），全列表扫描即完整判据。
+  // Message reply (game_chat_features P1): whether the reply target is
+  // still in this session's history list. History is stored only in Redis
+  // (serialized ChatMessage), so a full list scan is the complete criterion.
   bool HasMessage(const std::string& channel_id, const std::string& message_id) const {
     if (!redis || channel_id.empty() || message_id.empty()) {
       return false;
@@ -224,7 +232,7 @@ struct DistributedMessageStore {
   }
 
  private:
-  // 弹空一只桶(LRange + Del)。
+  // Drain one bucket (LRange + Del).
   std::vector<std::string> DrainBucket(const std::string& key) const {
     auto messages = redis->LRange(key, 0, -1);
     redis->Del(key);
@@ -279,8 +287,9 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
   }
   msg.set_channel_id(channel_id);
 
-  // 消息引用（game_chat_features P1）：回复目标必须存在于同一会话的历史里，
-  // 否则拒绝——悬空引用让客户端渲染不出被引用消息的摘要。
+  // Message reply (game_chat_features P1): the reply target must exist in
+  // the same session's history, otherwise reject — a dangling reference
+  // makes the client unable to render a summary of the quoted message.
   if (!req.reply_to_message_id().empty() &&
       !store->HasMessage(channel_id, req.reply_to_message_id())) {
     chirp::chat::SendMessageResponse resp;
@@ -317,7 +326,9 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
             return false;
           }
           if (acks && acks->IsCapable(recv_session.get())) {
-            // 在线投递的用户级语义:任一端接受即送达,回队回 default 共享桶。
+            // User-level semantics for online delivery: acceptance by any
+            // device counts as delivered; requeue lands in the default
+            // shared bucket.
             acks->Track(msg.message_id(), msg.delivery_id(), user_id,
                         chirp::chat::kDefaultOfflineSlot, msg_bytes);
           }
@@ -327,8 +338,9 @@ void HandleSendMessage(const chirp::chat::SendMessageRequest& req,
         });
 
     if (receivers <= 0) {
-      // 入队臂:无任何在线端,目标端未知 → default 共享桶(任何端登录先到
-      // 先得;per-device 拆分从补投认领开始)。
+      // Enqueue arm: no online endpoint and the target device is unknown →
+      // the default shared bucket (first login from any device wins; the
+      // per-device split starts when a refill is claimed).
       store->AddOffline(req.receiver_id(), chirp::chat::kDefaultOfflineSlot,
                         msg.SerializeAsString());
       push.NotifyOffline(msg, req.receiver_id());
@@ -377,7 +389,8 @@ void HandleLogin(const chirp::auth::LoginRequest& req,
     state->AddSession(user_id, session);
     CHIRP_COUNTER("chirp_chat_distributed_logins_total", 1);
 
-    // 消息压缩（game_chat_features P2）：登录声明随会话记录。
+    // Message compression (game_chat_features P2): the login declaration is
+    // recorded with the session.
     state->SetGzipCapable(session.get(), req.supports_gzip());
 
     if (acks && req.supports_message_ack()) {
@@ -389,7 +402,8 @@ void HandleLogin(const chirp::auth::LoginRequest& req,
       if (msg.ParseFromArray(msg_data.data(), static_cast<int>(msg_data.size()))) {
         // Cross-instance deliveries are tracked like local ones - this
         // instance owns the receiving session, so the ack comes back here.
-        // 在线首投 → 回队回 default 共享桶。
+        // First online delivery → requeue goes back to the default shared
+        // bucket.
         if (acks && acks->IsCapable(session.get())) {
           acks->Track(msg.message_id(), msg.delivery_id(), user_id,
                       chirp::chat::kDefaultOfflineSlot, msg_data);
@@ -410,8 +424,10 @@ void HandleLogin(const chirp::auth::LoginRequest& req,
   // basic build): a refill notify sent first would be swallowed by clients
   // that read exactly one frame as "the login response".
   if (!user_id.empty()) {
-    // 补投臂(per-device 拆分):弹本端桶 ∪ default 共享桶;Track 记认领端
-    // slot——超时回队回本端桶,重投不被其他端的登录截走。
+    // Refill arm (per-device split): drain this device's bucket union the
+    // default shared bucket; Track records the claiming device's slot — on
+    // timeout the requeue returns to this device's bucket, so redelivery
+    // cannot be intercepted by another device's login.
     const std::string refill_slot = chirp::network::NormalizePlatformId(req.platform());
     const auto offline_msgs = store->PopOffline(user_id, refill_slot);
     Logger::Instance().Info(
@@ -470,8 +486,9 @@ void HandleGetHistory(const chirp::chat::GetHistoryRequest& req,
   }
 
   resp.set_has_more(false);
-  // 消息压缩（game_chat_features P2）：登录声明 supports_gzip 的会话收
-  // gzip 形态，其余保持明文 repeated 字段不变。
+  // Message compression (game_chat_features P2): sessions that declared
+  // supports_gzip at login receive the gzip form; the rest keep the plain
+  // repeated fields unchanged.
   chirp::chat::CompressHistoryResponse(&resp, supports_gzip);
   chirp::chat::runtime::SendPacket(session, chirp::gateway::GET_HISTORY_RESP, seq, resp.SerializeAsString());
 }
@@ -479,7 +496,8 @@ void HandleGetHistory(const chirp::chat::GetHistoryRequest& req,
 }  // namespace
 
 int main(int argc, char** argv) {
-  // 崩溃采集:main 首条语句,早于一切 flag/日志初始化(见 CRASH_COLLECTION.md)。
+  // Crash collection: first statement in main, before any flag/log
+  // initialization (see CRASH_COLLECTION.md).
   chirp::common::crash::Initialize(argc, argv);
   Logger::Instance().SetLevel(Logger::Level::kInfo);
 

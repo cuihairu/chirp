@@ -33,14 +33,16 @@ struct SocialState {
   // Blocked users: user_id -> set of blocked_user_ids
   std::unordered_map<std::string, std::unordered_set<std::string>> blocked;
 
-  // 好友上线通知偏好（3025-3029）：user_id -> prefs。缺省全开——表里没有该
-  // 用户的行就视为开，只有显式 SET 过的用户才落表（快照也按需写）。
+  // Friend-online notification preferences (3025-3029): user_id -> prefs.
+  // Default is all enabled -- a user with no row in the table is treated as
+  // enabled; only users who explicitly SET land in the table (snapshots are
+  // likewise written on demand).
   std::unordered_map<std::string, chirp::social::NotifyPrefs> notify_prefs;
 
   // Presence: user_id -> presence info
   std::unordered_map<std::string, chirp::social::PresenceInfo> presence;
 
-  // 游戏在线状态 overlay (user_id -> set of game ids), fed by chat's
+  // In-game presence overlay (user_id -> set of game ids), fed by chat's
   // chirp:game_presence:events pub/sub. Kept separate from `presence`
   // because the two lifecycles differ: the social base flips with the
   // connection lifecycle, the overlay follows the game binding assertions

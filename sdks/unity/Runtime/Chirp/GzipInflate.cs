@@ -19,7 +19,7 @@ namespace Chirp.Sdk
 
     /// <summary>
     /// gzip reader for the history-readback compression shape
-    /// (game_chat_features P2 消息压缩). A session that declared
+    /// (game_chat_features P2 message compression). A session that declared
     /// supports_gzip at login gets the history message list inside
     /// GetHistoryResponse.MessagesGzip: a gzip (RFC 1952) container holding
     /// a same-shape GetHistoryResponse. GZipStream reads RFC 1952 with no

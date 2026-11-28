@@ -82,7 +82,7 @@ class PlayerDirectory {
   game_server_gateway::ResolveGameUserResponse HandleResolveGameUser(
       const game_server_gateway::ResolveGameUserRequest& req) const;
 
-  // Game presence (游戏在线状态): the per-player switch for the friend-facing
+  // Game presence (in-game presence): the per-player switch for the friend-facing
   // "in game X" status and the friend-DM relay below. Absent choice reads as
   // enabled — binding a game identity opts the player in by default.
   game_server_gateway::SetGamePresenceEnabledResponse HandleSetGamePresenceEnabled(
@@ -148,7 +148,7 @@ class PlayerDirectory {
                                   const GameServiceResolver& resolve,
                                   const GameReplySender& inject) const;
 
-  // Friend-DM relay into the game plane (游戏在线状态, the send-tail mirror of
+  // Friend-DM relay into the game plane (in-game presence, the send-tail mirror of
   // RelayGameReply): when the recipient's presence switch is on (the
   // default) and they hold identity bindings, one private copy is handed to
   // the live spoke of each bound game — the spoke consumes it like any

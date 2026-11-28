@@ -276,8 +276,8 @@ final class ChatPipelineTests: XCTestCase {
     }
 
     func testLoginDeclaresTheGzipCapability() throws {
-        // 消息压缩消费面：登录一次性声明能力，服务端只对声明会话回 gzip 形态
-        // 历史；spec 侧挂了拆封钩子才敢声明。
+        // Message-compression consumer side: the capability is declared once at login, and the server returns the gzip form of history only to sessions that declared it;
+        // the spec side dares to declare it only because an unwrapping hook is installed there.
         let (pipeline, transport) = try connectedPipeline()
         let future = pipeline.login(userId: "user-1")
         let sent = try sentPacket(transport)
@@ -583,10 +583,10 @@ final class ChatPipelineTests: XCTestCase {
         XCTAssertEqual(["after restart"], collector.seen)
     }
 
-    // ---- 收尾对拍补齐（2026-09-29，Flutter 移除批次）------------------------
-    // dart chat_pipeline_test 里语义已随移植落地、但两平台此前都没有专门
-    // 向量的四条：custom msgType 上线、状态翻转扇出、重连事件扇出、无
-    // store 降级。Flutter 应用删除后这组向量由原生包独占承载。
+    // ---- Final cross-check additions (2026-09-29, Flutter removal batch) --------
+    // Four cases whose semantics were carried over from dart's chat_pipeline_test but had no dedicated
+    // vector on either platform before: custom msgType on the wire, connection-state flip fan-out, reconnect-event fan-out, and
+    // store-absent degradation. After the Flutter app was deleted, the native packages alone carry these vectors.
 
     func testCustomMsgTypeOnSendReachesTheWire() throws {
         let (pipeline, transport) = try connectedPipeline()
@@ -637,8 +637,8 @@ final class ChatPipelineTests: XCTestCase {
     }
 
     func testReconnectingAndReconnectedFanOutThroughThePipeline() throws {
-        // FakeRandom 的抖动取中点，退避延迟恰等于基数——梯子可精确断言
-        // （同 ChatConnectionTests 的同名驱动）。
+        // FakeRandom takes the midpoint for jitter, so the backoff delay equals the base exactly — the ladder can be asserted precisely
+        // (same driver of that name as in ChatConnectionTests).
         let connection = ChatConnection(
             url: "ws://test/chirp",
             transportFactory: { [self] _ in
@@ -683,7 +683,7 @@ final class ChatPipelineTests: XCTestCase {
 
     func testWorksWithoutAStoreSendReceiveAndQueriesDegrade() throws {
         let (pipeline, transport) = try connectedPipeline()
-        // store 保持 nil（默认）：发送/接收照常，查询面降级不崩。
+        // store stays nil (the default): send/receive work as usual, the query surface degrades without crashing.
         let collector = MessageCollector()
         _ = pipeline.addListener(collector)
         let future = pipeline.send(

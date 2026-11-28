@@ -27,10 +27,10 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
 
 /// Identity of an injected message's sender. Server-plane senders are not user
 /// accounts; chat applies permission rules distinct from user accounts to them.
-/// 发送者类型。值域契约：与 chat.SenderKind 对齐（1=SYSTEM / 2=NPC /
-/// 3=SERVICE 两侧同值），注入消息经 chat 存储、离线补投与历史读回时按此
-/// 契约直传；UNKNOWN=0 非法（inject_consumer 拒收）。chat 侧另有 USER=0
-/// 供玩家发送路径使用。
+/// Sender type. Value-domain contract: aligned with chat.SenderKind (1=SYSTEM / 2=NPC /
+/// 3=SERVICE share the same values on both sides); injected messages pass through under this contract when
+/// they traverse chat storage, offline catch-up and history readback; UNKNOWN=0 is invalid (rejected by inject_consumer). The chat side additionally has USER=0
+/// for the player send path.
 public nonisolated enum Chirp_GameServerGateway_SenderKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case senderUnknown // = 0
@@ -171,13 +171,13 @@ public nonisolated struct Chirp_GameServerGateway_MessageInjectRequest: Sendable
   /// fan-out or a 1:1 inject, never an ambiguous both.
   public var gameID: String = String()
 
-  /// 展示面元数据（值域契约：与 chat.Priority 对齐——0 LOW / 1 NORMAL /
-  /// 2 HIGH / 3 URGENT）。chat 侧按值直传（channel_type 同款口径），落入
-  /// ChatMessage.priority。缺省 0 = 普通消息，旧游戏侧零感知。
+  /// Presentation metadata (value-domain contract: aligned with chat.Priority — 0 LOW / 1 NORMAL /
+  /// 2 HIGH / 3 URGENT). The chat side passes the value through as-is (same contract as channel_type), landing in
+  /// ChatMessage.priority. Default 0 = ordinary message; legacy game clients are unaffected.
   public var priority: Int32 = 0
 
-  /// 走马灯/公告的显示时长（秒），直传 ChatMessage.ttl_seconds；与
-  /// priority=URGENT 同置才点亮走马灯（systemSurfaceOf 判定二要素）。
+  /// Marquee/announcement display duration (seconds), passed through to ChatMessage.ttl_seconds; the marquee lights up only when combined with
+  /// priority=URGENT (the two-part test in systemSurfaceOf).
   public var ttlSeconds: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -696,7 +696,7 @@ public nonisolated struct Chirp_GameServerGateway_StoredGamePresenceSetting: Sen
 /// Pub/sub payload (Redis channel chirp:game_presence:events, not a wire
 /// message): one game's presence flipped. Emitted only while the switch is
 /// enabled — a disabled player never publishes, which is the closed-state
-/// contract (状态不推、游戏内不投).
+/// contract (no presence push, no in-game delivery).
 public nonisolated struct Chirp_GameServerGateway_GamePresenceEvent: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for

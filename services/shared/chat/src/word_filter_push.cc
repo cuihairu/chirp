@@ -23,14 +23,16 @@ WordFilterDeliveryPolicy PolicyToProto(WordFilterPolicy policy) {
 void FillWordFilterLexicon(const WordFilter* filter, int64_t known_version,
                            WordFilterLexicon* lexicon) {
   if (filter == nullptr) {
-    // 未装配词库：proto 缺省即语义（version 0 / enabled false / 空文本）。
+    // No lexicon wired up: the proto defaults carry the meaning (version 0 /
+    // enabled false / empty text).
     return;
   }
   lexicon->set_version(filter->version());
   lexicon->set_enabled(filter->enabled());
   lexicon->set_policy(PolicyToProto(filter->options().policy));
   lexicon->set_replacement(filter->options().replacement);
-  // 条件 GET：客户端已知当前版本时省略文本，省一次全量词库的流量。
+  // Conditional GET: omit the text when the client already knows the current
+  // version, saving one full-lexicon transfer.
   if (filter->version() != known_version) {
     lexicon->set_lexicon(filter->SerializeLexicon());
   }
@@ -45,7 +47,8 @@ void HandleWordFilterFetch(const gateway::Packet& pkt,
   if (!req.ParseFromArray(pkt.body().data(), static_cast<int>(pkt.body().size()))) {
     resp.set_code(chirp::common::INVALID_PARAM);
   } else if (authenticated_user_id.empty()) {
-    // 词库不是机密，但不开给未认证连接。
+    // The lexicon is not a secret, but it is not served to unauthenticated
+    // connections.
     resp.set_code(chirp::common::AUTH_FAILED);
   } else {
     resp.set_code(chirp::common::OK);
@@ -57,8 +60,10 @@ void HandleWordFilterFetch(const gateway::Packet& pkt,
 
 void BroadcastWordFilterUpdate(const std::shared_ptr<network::SessionRegistry>& state,
                                const WordFilter& filter) {
-  // 锁内只收集活 shared_ptr，投递放到锁外（registry 快照语义，对齐设备清单
-  // 广播）：SendPacket 会 post 到各会话 strand，持锁投递是自找死锁。
+  // Only collect live shared_ptrs under the lock; deliver outside it
+  // (registry snapshot semantics, mirroring the device-list broadcast):
+  // SendPacket posts to each session's strand, so delivering while holding
+  // the lock is a self-inflicted deadlock.
   std::vector<std::shared_ptr<network::Session>> live;
   {
     std::lock_guard<std::mutex> lock(state->mu);

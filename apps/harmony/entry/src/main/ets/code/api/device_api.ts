@@ -15,8 +15,8 @@ export interface DeviceApiDeps {
   conn: ChatConnection;
   auth: Store<AuthState>;
   devices: Store<DeviceState>;
-  /** 设备展示名：web 端从 navigator.userAgent 归纳，鸿蒙无该全局，
-   *  由平台层（@ohos.deviceInfo）归纳后注入。 */
+  /** Device display name: the web side derives it from navigator.userAgent; Harmony has no
+   *  such global, so the platform layer (@ohos.deviceInfo) derives it and injects it. */
   deviceName: string;
 }
 
@@ -72,7 +72,7 @@ export class DeviceApi {
     if (!userId || !deviceId) return;
     // No harmony-push token yet: pushes to this device degrade to the
     // provider's logging transport until the real Push Kit transport lands
-    // (对齐 web 端：TODO 真实推送传输).
+    // (aligned with the web side: TODO real push transport).
     const resp = await this.conn.request(REGISTER_DEVICE, {
       userId,
       deviceId,

@@ -5,15 +5,19 @@ import ChirpProtos
 // AppModel resolved them through SwiftUI/UIKit's re-export, this file cannot.
 import Foundation
 
-/// 好友/在线状态面(P4c)与群面板(P4e):名册拉取、申请/删除好友、在线状态
-/// 切换、群成员管理与署名/标题读数。AppModel 的 extension 拆分(纯搬运);
-/// 状态字段与聊天事件编排仍在 AppModel.swift。
+/// Friends/presence surface (P4c) and group panel (P4e): roster pulls,
+/// friend requests/removal, presence switching, group member management, and
+/// attribution/title lookups. Split off as an AppModel extension (a pure
+/// move); state fields and chat-event orchestration remain in
+/// AppModel.swift.
 @MainActor
 extension AppModel {
-    // ---- 好友/在线状态面(P4c) ---------------------------------------------
+    // ---- Friends/presence surface (P4c) ---------------------------------------
 
-    /// 好友面板的整表刷新(打开面板时调):名册换入后按名册批量拉一次在线
-    /// 状态。任一路失败置降级文案,面板照开——在线状态缺失只影响小圆点。
+    /// Full refresh of the friends panel (called when it opens): after the
+    /// roster is swapped in, batch-pull presence once for everyone on it.
+    /// Either path failing sets the fallback text and the panel still opens —
+    /// missing presence only affects the status dot.
     func loadFriends() {
         guard let service = service else {
             socialPanelNotice = "尚未登录"
@@ -38,7 +42,8 @@ extension AppModel {
             }
     }
 
-    /// 改自己的在线状态(广播给好友)。失败只提示,面板状态保持原值。
+    /// Change my own presence (broadcast to friends). On failure only a
+    /// toast is shown; the panel keeps its previous value.
     func setMyPresence(_ status: Chirp_Social_PresenceStatus) {
         guard let service = service else { return }
         service.setPresence(status).onComplete { [weak self] outcome in
@@ -56,7 +61,8 @@ extension AppModel {
         }
     }
 
-    /// 发起好友申请(空 id / 自己的 id 由 service 侧守卫,这里只做去空白)。
+    /// Send a friend request (empty id / own id are guarded in the service;
+    /// here only whitespace is trimmed).
     func addFriendTapped(targetUserId: String) {
         let target = targetUserId.trimmingCharacters(in: .whitespaces)
         guard !target.isEmpty, let service = service else { return }
@@ -76,7 +82,8 @@ extension AppModel {
         }
     }
 
-    /// 同意/拒绝一条入向申请;名册由 FRIEND_ACCEPTED_NOTIFY 补。
+    /// Accept/decline an incoming request; the roster is patched by
+    /// FRIEND_ACCEPTED_NOTIFY.
     func respondToRequestTapped(requestId: String, accept: Bool) {
         guard let service = service else { return }
         service.respondToRequest(requestId: requestId, accept: accept)
@@ -95,7 +102,8 @@ extension AppModel {
             }
     }
 
-    /// 删好友(服务端对称幂等,对方走 notify)。
+    /// Remove a friend (server-side symmetric and idempotent; the other side
+    /// is informed via notify).
     func removeFriendTapped(userId: String) {
         guard let service = service else { return }
         service.removeFriend(targetUserId: userId).onComplete { [weak self] outcome in
@@ -113,8 +121,9 @@ extension AppModel {
         }
     }
 
-    /// 名册/申请/在线状态 → @Published 视图行。TTL 过期(70s 无增量)的快照
-    /// 按离线渲染,漏掉的 disconnect notify 由这一层兜底。
+    /// Roster/requests/presence → @Published view rows. A snapshot whose TTL
+    /// has expired (no delta for 70s) renders as offline; a missed disconnect
+    /// notify is backstopped by this layer.
     func rebuildSocial() {
         guard let service = service else {
             socialFriends = []
@@ -135,14 +144,16 @@ extension AppModel {
         pendingOutIds = service.friends.pendingOut()
     }
 
-    // ---- 群面板(P4e,web GroupDialogs 对齐)-----------------------------------
+    // ---- Group panel (P4e, aligned with the web GroupDialogs) ---------------
 
-    /// 名单镜像 → @Published(sessions 列行标题也从这里取名)。
+    /// Roster mirror → @Published (session-list row titles also take their
+    /// names from here).
     func refreshGroupsRoster() {
         groupRoster = service?.groups.entries() ?? []
     }
 
-    /// 群设置面板打开:清旧清单再拉当前群成员(web 打开 Dialog 同款)。
+    /// Group settings panel opening: clear the previous list and pull the
+    /// current group's members (same as the web opening its Dialog).
     func openGroupPanel(groupId: String) {
         groupMembers = []
         groupPanelNotice = nil
@@ -169,7 +180,8 @@ extension AppModel {
         }
     }
 
-    /// 建群;成功即跳进新群的聊天面(web 创建后进频道同款)。
+    /// Create a group; on success jump straight into the new group's chat
+    /// surface (same as the web entering the channel after creation).
     func createGroupTapped(name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, let service = service else { return }
@@ -191,8 +203,10 @@ extension AppModel {
         }
     }
 
-    /// 邀人进群(INVITE 直接入群,无待确认态——web「添加成员」同款)。
-    /// 成功后重拉成员清单(成员数与名单都是服务端权威)。
+    /// Invite into a group (INVITE joins directly, no pending-confirmation
+    /// state — same as the web's "add member"). On success the member list is
+    /// re-pulled (both the member count and the roster are server-
+    /// authoritative).
     func inviteToGroupTapped(groupId: String, targetUserId: String) {
         let target = targetUserId.trimmingCharacters(in: .whitespaces)
         guard !target.isEmpty, let service = service else { return }
@@ -213,7 +227,7 @@ extension AppModel {
             }
     }
 
-    /// 群主移出成员;成功后重拉成员清单。
+    /// Owner kicks a member; the member list is re-pulled on success.
     func kickGroupMemberTapped(groupId: String, targetUserId: String) {
         guard let service = service else { return }
         service.kickMember(groupId: groupId, targetUserId: targetUserId)
@@ -233,9 +247,11 @@ extension AppModel {
             }
     }
 
-    /// 设置群昵称(本人或 MODERATOR+ 可改):空串=清除。回原始应答,壳层按
-    /// code 分流文案;快照经 2124 notify 折叠刷新(操作者自身在扇出名里,
-    /// 不本地改),memberRow 与消息署名随 aliases 快照重渲。
+    /// Set a group alias (self or MODERATOR+ may change it): empty string =
+    /// clear. The raw response is returned and the shell picks the message by
+    /// code; the snapshot is refreshed via 2124 notify (the actor themselves
+    /// is in the fan-out list, so no local mutation), and memberRow and
+    /// message attribution re-render with the aliases snapshot.
     func setGroupAliasTapped(groupId: String, targetUserId: String, alias: String) {
         guard let service = service else { return }
         service.setMemberAlias(groupId: groupId, targetUserId: targetUserId, alias: alias)
@@ -254,9 +270,11 @@ extension AppModel {
             }
     }
 
-    /// 群禁言(MODERATOR+,seconds=0 解禁):回原始应答按 code 分流;
-    /// 成员行徽章与发送门都读服务端 muted_until_ts,经 2252 notify→重拉
-    /// 名册刷新,此处不再重拉(与 web/harmony 同款)。
+    /// Group mute (MODERATOR+; seconds=0 unmutes): the raw response is
+    /// returned and the message picked by code; both the member-row badge and
+    /// the send gate read the server's muted_until_ts and refresh via a
+    /// 2252 notify → roster re-pull, so no re-pull happens here (same as
+    /// web/harmony).
     func setGroupMuteTapped(groupId: String, targetUserId: String, seconds: Int64) {
         guard let service = service else { return }
         service.setGroupMute(groupId: groupId, targetUserId: targetUserId, seconds: seconds)
@@ -275,7 +293,8 @@ extension AppModel {
             }
     }
 
-    /// 退群;成功由 sessionDropped 事件弹栈关面板(web onLeft 退导航同款)。
+    /// Leave a group; on success the sessionDropped event pops the stack and
+    /// closes the panel (same as the web's onLeft navigation pop).
     func leaveGroupTapped(groupId: String) {
         guard let service = service else { return }
         service.leaveGroup(groupId: groupId).onComplete { [weak self] outcome in
@@ -293,16 +312,19 @@ extension AppModel {
         }
     }
 
-    /// 群聊署名读数:活跃会话为群时读 aliases 快照(空=未设),其余回退空串
-    /// 由调用方回退本名/ID(web groupAliasOf 同位)。
+    /// Group-chat attribution lookup: when the active conversation is a
+    /// group, read the aliases snapshot (empty = not set); otherwise fall
+    /// back to an empty string and let the caller fall back to the real name
+    /// or ID (counterpart of the web groupAliasOf).
     func groupAlias(of userId: String) -> String {
         guard let channel = activeChannel, channel.kind == .group, let service = self.service
         else { return "" }
         return service.aliases.aliasOf(groupId: channel.channelId, userId: userId)
     }
 
-    /// 会话行/聊天面标题:DM 显示对端 id,群显示群名(名单缺名回落群 id,
-    /// web 同款)。
+    /// Conversation row / chat surface title: DMs show the peer id, groups
+    /// show the group name (falling back to the group id when the roster has
+    /// no name, same as the web).
     func sessionTitle(_ session: SessionIndex.Summary) -> String {
         switch session.kind {
         case .dm: return session.peerId
@@ -310,7 +332,7 @@ extension AppModel {
         }
     }
 
-    /// 聊天面标题(键寻址;ChatView navigationTitle 用)。
+    /// Chat surface title (key-addressed; used by ChatView navigationTitle).
     func chatTitle(forKey key: String) -> String {
         guard let channel = SessionChannel(key: key, selfId: currentUserId) else {
             return key
@@ -321,7 +343,8 @@ extension AppModel {
         }
     }
 
-    /// 群名(缺名回落群 id);群主判定给设置面板用。
+    /// Group name (falls back to the group id when unnamed); the owner check
+    /// is for the settings panel.
     func groupName(_ groupId: String) -> String {
         service?.groups.name(groupId: groupId) ?? groupId
     }

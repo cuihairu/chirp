@@ -2,11 +2,13 @@ import CChirpGzip
 import ChirpProtos
 import Foundation
 
-/// 消息压缩消费面（game_chat_features P2 历史读回形态）：登录声明
-/// `supports_gzip` 的会话，历史清单装在 `GetHistoryResponse.messagesGzip`
-/// 里——一个只带 messages 清单的同型 `GetHistoryResponse` 的 gzip（RFC 1952）
-/// 容器。解压走 `CChirpGzip`（zlib shim；Swift 无 stdlib inflate，
-/// Compression 框架仅 Darwin 有），与 C++/TS/C#/Kotlin 四端同语义。
+/// Message-compression consumer side (the game_chat_features P2 history
+/// readback shape): for sessions that declared `supports_gzip` at login, the
+/// history list is carried in `GetHistoryResponse.messagesGzip` — a gzip
+/// (RFC 1952) container holding a same-shape `GetHistoryResponse` with only the
+/// messages list populated. Decompression goes through `CChirpGzip` (a zlib
+/// shim; Swift has no stdlib inflate, and the Compression framework is
+/// Darwin-only), with the same semantics as the C++/TS/C#/Kotlin ports.
 public enum Gzip {
     /// Decompression-bomb cap; the C++ core primitive and the TS/C#/Kotlin
     /// readers use the same 16 MiB bound.

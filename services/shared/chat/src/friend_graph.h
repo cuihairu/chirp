@@ -10,24 +10,34 @@
 namespace chirp {
 namespace chat {
 
-// 防骚扰好友判定（game_chat_features P2，2255-2258）：读 social 平面持久化
-// 的好友快照。key 契约与 services/social/src/main.cc 的 kFriendsPrefix 同源
-// （chirp:social:friends:<user_id>，值 = StoredFriendList）——跨服务只读
-// 消费，本类绝不回写；两侧常量需同步修改。
+// Anti-harassment friend check (game_chat_features P2, 2255-2258): reads
+// the friend snapshot persisted by the social plane. The key contract
+// shares a source with kFriendsPrefix in services/social/src/main.cc
+// (chirp:social:friends:<user_id>, value = StoredFriendList) -- a
+// cross-service read-only consumer; this class never writes back, and the
+// constants on both sides must change together.
 //
-// 快照语义：好友由 social 面双向落盘（接受请求时双方各写一份），只读
-// receiver 一份即可判定。判定为尽力而为——Redis 不可用、key 缺失（social
-// 未配 Redis 或从未有过好友）或载荷损坏一律按「非好友」处理，开关的判定
-// 只剩同群半边：降级方向是收紧（不误放行陌生人），不会放宽。
+// Snapshot semantics: friendships are persisted by the social plane in
+// both directions (accepting a request writes a copy for each side), so
+// reading the receiver's copy alone suffices. The check is best-effort --
+// when Redis is unavailable, the key is missing (social configured without
+// Redis or never had friends) or the payload is corrupt, everything is
+// treated as "not friends" and the switch's decision collapses to the
+// shared-group half alone: the degradation direction tightens (strangers
+// are not mistakenly let through), never widens.
 //
-// 无锁：与 DeliveryPrefs 同一 io 线程契约，发送门在连接线程内调用。
+// Lock-free: the same io-thread contract as DeliveryPrefs; the send gate
+// is called on the connection thread.
 class FriendGraph {
  public:
-  // redis 为空（部署未配 --redis_host）时实例仍可用，AreFriends 恒 false。
+  // With a null redis (deployment without --redis_host) the instance is
+  // still usable and AreFriends is always false.
   explicit FriendGraph(std::shared_ptr<chirp::network::RedisClient> redis);
 
-  // sender 是否在 receiver 的好友快照里。只在接收方开启私聊限制的私聊发送
-  // 上调用，无缓存——一次 Get 换判定永远新鲜，快照本身无 TTL。
+  // Whether sender appears in receiver's friend snapshot. Only called on
+  // DM sends where the receiver has DM restrictions on. No cache -- one
+  // Get per decision keeps it always fresh, and the snapshot itself has no
+  // TTL.
   bool AreFriends(const std::string& receiver_id, const std::string& sender_id);
 
  private:

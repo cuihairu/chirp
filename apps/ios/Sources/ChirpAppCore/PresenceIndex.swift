@@ -1,16 +1,17 @@
 import ChirpProtos
 import Foundation
 
-/// 对端在线状态镜像(P4c,web presence_store.ts 同语义):按 user_id 键控
-/// 的快照,服务端不保证超时——断连 notify 丢失靠 70s TTL 兜底渲染
-/// (presenceFresh 同款)。数据来源:PRESENCE_NOTIFY 增量 + GET_PRESENCE
-/// 批量拉取。
+/// Peer presence mirror (P4c, same semantics as the web's presence_store.ts):
+/// snapshots keyed by user_id; the server does not guarantee a timeout — a
+/// lost disconnect notification is backstopped by a 70s TTL at render time
+/// (same as presenceFresh). Data sources: PRESENCE_NOTIFY increments +
+/// GET_PRESENCE batch pulls.
 public final class PresenceIndex {
     public struct Entry: Equatable {
         public let userId: String
         public let status: Chirp_Social_PresenceStatus
         public let statusMessage: String
-        /// 本地到达时刻(ms)。
+        /// Local arrival time (ms).
         public let atMs: Int64
 
         public init(
@@ -24,7 +25,8 @@ public final class PresenceIndex {
         }
     }
 
-    /// 快照陈旧阈值(web PRESENCE_TTL_MS 同值)。
+    /// Snapshot staleness threshold (same value as the web's
+    /// PRESENCE_TTL_MS).
     public static let ttlMs: Int64 = 70_000
 
     private let lock = NSLock()
@@ -51,7 +53,8 @@ public final class PresenceIndex {
         return byUser[userId]
     }
 
-    /// 超过 70s 的快照按离线渲染(漏了 disconnect notify 的兜底)。
+    /// Snapshots older than 70s render as offline (a missed disconnect
+    /// notify backstopped).
     public func isFresh(_ userId: String, nowMs: Int64) -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -59,7 +62,8 @@ public final class PresenceIndex {
         return nowMs - entry.atMs < Self.ttlMs
     }
 
-    /// 删好友时顺手作废该用户的快照(名册已无此人,留着只会陈旧)。
+    /// Void that user's snapshot as a side effect of removing a friend (the
+    /// roster no longer has this person; keeping it would just go stale).
     public func remove(_ userId: String) {
         lock.lock()
         defer { lock.unlock() }

@@ -24,10 +24,11 @@ const (
 
 // Identity of an injected message's sender. Server-plane senders are not user
 // accounts; chat applies permission rules distinct from user accounts to them.
-// 发送者类型。值域契约：与 chat.SenderKind 对齐（1=SYSTEM / 2=NPC /
-// 3=SERVICE 两侧同值），注入消息经 chat 存储、离线补投与历史读回时按此
-// 契约直传；UNKNOWN=0 非法（inject_consumer 拒收）。chat 侧另有 USER=0
-// 供玩家发送路径使用。
+// Sender kind. Value-domain contract: aligned with chat.SenderKind (1=SYSTEM /
+// 2=NPC / 3=SERVICE, same values on both sides); injected messages pass it
+// through unchanged across chat storage, offline redelivery and history
+// read-back per this contract; UNKNOWN=0 is illegal (inject_consumer rejects
+// it). The chat side additionally has USER=0 for the player send path.
 type SenderKind int32
 
 const (
@@ -308,12 +309,15 @@ type MessageInjectRequest struct {
 	// channel_type PRIVATE is rejected (INVALID_PARAM): either a channel
 	// fan-out or a 1:1 inject, never an ambiguous both.
 	GameId string `protobuf:"bytes,8,opt,name=game_id,json=gameId,proto3" json:"game_id,omitempty"`
-	// 展示面元数据（值域契约：与 chat.Priority 对齐——0 LOW / 1 NORMAL /
-	// 2 HIGH / 3 URGENT）。chat 侧按值直传（channel_type 同款口径），落入
-	// ChatMessage.priority。缺省 0 = 普通消息，旧游戏侧零感知。
+	// Display-surface metadata (value-domain contract: aligned with
+	// chat.Priority — 0 LOW / 1 NORMAL / 2 HIGH / 3 URGENT). The chat side
+	// passes it through by value (same convention as channel_type) into
+	// ChatMessage.priority. Default 0 = ordinary message, invisible to old
+	// game sides.
 	Priority int32 `protobuf:"varint,9,opt,name=priority,proto3" json:"priority,omitempty"`
-	// 走马灯/公告的显示时长（秒），直传 ChatMessage.ttl_seconds；与
-	// priority=URGENT 同置才点亮走马灯（systemSurfaceOf 判定二要素）。
+	// Display duration of the marquee/announcement in seconds, passed straight
+	// to ChatMessage.ttl_seconds; only set together with priority=URGENT does
+	// the marquee light up (the two factors of the systemSurfaceOf test).
 	TtlSeconds    int32 `protobuf:"varint,10,opt,name=ttl_seconds,json=ttlSeconds,proto3" json:"ttl_seconds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2176,7 +2180,7 @@ func (x *StoredGamePresenceSetting) GetEnabled() bool {
 // Pub/sub payload (Redis channel chirp:game_presence:events, not a wire
 // message): one game's presence flipped. Emitted only while the switch is
 // enabled — a disabled player never publishes, which is the closed-state
-// contract (状态不推、游戏内不投).
+// contract (no presence pushes, no in-game delivery).
 type GamePresenceEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PlayerId      string                 `protobuf:"bytes,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`

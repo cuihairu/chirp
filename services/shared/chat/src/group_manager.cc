@@ -170,8 +170,10 @@ bool GroupManager::ShareAnyGroup(const std::string& user_a,
   if (a_it == user_to_groups_.end() || b_it == user_to_groups_.end()) {
     return false;
   }
-  // 从较小一侧的群集合出发逐个走 LookupLocked：命中到点群会顺手被惰性
-  // 摘除，不影响其余判定（与 IsMember 的读路径同契约）。
+  // Walk LookupLocked one by one from the smaller group set: an expired
+  // group encountered along the way is lazily removed as a side effect,
+  // which does not affect the rest of the decision (same contract as the
+  // IsMember read path).
   const auto& [smaller, larger] =
       a_it->second.size() <= b_it->second.size() ? std::pair{a_it->second, b_it->second}
                                                  : std::pair{b_it->second, a_it->second};
@@ -301,7 +303,8 @@ int64_t GroupManager::MutedUntil(const std::string& group_id,
     return 0;
   }
   if (mute_it->second <= now_ms) {
-    // 惰性过期：到点后的第一次读取清掉过期项，返回未禁言。
+    // Lazy expiry: the first read after expiration clears the stale entry
+    // and reports the member as not muted.
     group->member_mutes.erase(mute_it);
     return 0;
   }
@@ -339,7 +342,8 @@ std::shared_ptr<GroupData> GroupManager::LookupLocked(const std::string& group_i
   }
   auto group = it->second;
   if (group->expires_at_ms > 0 && group->expires_at_ms <= NowMs()) {
-    // 惰性摘除：到点群读到即清，成员映射同步解绑。
+    // Lazy removal: an expired group is dropped when read, and the member
+    // mapping is unbound at the same time.
     UnlinkGroupLocked(group_id, group);
     groups_.erase(it);
     return nullptr;

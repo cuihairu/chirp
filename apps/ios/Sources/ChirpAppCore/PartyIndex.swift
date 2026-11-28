@@ -1,9 +1,12 @@
 import Foundation
 
-/// 组队面的客户端镜像(P4d,web party_store.ts 同语义):服务端权威、
-/// 快照式同步——PARTY_STATE_CHANGED 携带全量 PartyInfo 发给每个成员
-/// (含操作者),镜像只 apply 快照,kick/disband 清空。邀请镜像入向队列
-/// (服务端无出向查询,我发出的邀请不跟踪,web 同口径)。
+/// Client mirror of the party plane (P4d, same semantics as the web's
+/// party_store.ts): the server is authoritative and syncs by snapshot —
+/// PARTY_STATE_CHANGED carries the full PartyInfo to every member
+/// (including the actor), and the mirror only applies snapshots; kick/
+/// disband clears it. Invites mirror the incoming queue (the server has no
+/// outgoing query, so invites I send are not tracked — same contract as the
+/// web).
 public final class PartyIndex {
     public struct Member: Equatable {
         public let userId: String
@@ -15,7 +18,7 @@ public final class PartyIndex {
         }
     }
 
-    /// 服务端 PartyInfo 的窄拷贝(UI 渲染面)。
+    /// Narrow copy of the server PartyInfo (the UI rendering surface).
     public struct Snapshot: Equatable {
         public let partyId: String
         public let leaderId: String
@@ -50,21 +53,22 @@ public final class PartyIndex {
 
     public init() {}
 
-    /// 整快照换入(STATE_CHANGED / 创建 / 接受邀请的应答)。
+    /// Swap in a whole snapshot (STATE_CHANGED / create / accept-invite
+    /// responses).
     public func apply(_ snapshot: Snapshot) {
         lock.lock()
         partyBox = snapshot
         lock.unlock()
     }
 
-    /// 离开/被踢/解散都落这里。
+    /// Leave/kicked/dissolved all land here.
     public func clear() {
         lock.lock()
         partyBox = nil
         lock.unlock()
     }
 
-    /// INVITE_NOTIFY:按 inviteId 去重追加。
+    /// INVITE_NOTIFY: append deduped by inviteId.
     public func addInvite(_ invite: Invite) {
         lock.lock()
         defer { lock.unlock() }
@@ -72,21 +76,22 @@ public final class PartyIndex {
         inviteList.append(invite)
     }
 
-    /// 接受/拒绝后出队。
+    /// Dequeue after accept/decline.
     public func removeInvite(inviteId: String) {
         lock.lock()
         defer { lock.unlock() }
         inviteList.removeAll { $0.inviteId == inviteId }
     }
 
-    /// 换号/重登不得泄漏上一账号的邀请。
+    /// An account switch/re-login must not leak the previous account's
+    /// invites.
     public func resetInvites() {
         lock.lock()
         inviteList = []
         lock.unlock()
     }
 
-    // ---- 读面(壳层直读) ------------------------------------------------------
+    // ---- Read surface (read directly by the shell) -------------------------------
 
     public func party() -> Snapshot? {
         lock.lock()
@@ -100,14 +105,14 @@ public final class PartyIndex {
         return inviteList
     }
 
-    /// 当前快照的队长是否是自己。
+    /// Whether the leader in the current snapshot is me.
     public func isLeader(userId: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         return partyBox?.leaderId == userId
     }
 
-    /// 自己的成员行(未入队返回 nil)。
+    /// My own member row (nil when not in a party).
     public func selfMember(userId: String) -> Member? {
         lock.lock()
         defer { lock.unlock() }

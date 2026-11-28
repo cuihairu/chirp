@@ -32,7 +32,7 @@ import chirp.voice.Voice
  * the desktop/harmony clients; media negotiation is out of scope on this
  * client and the screen says so instead of faking a live call.
  *
- * The fragment fills both 组队 and 语音 nav tabs; [args] pick the initial
+ * The fragment fills both party and voice nav tabs; [args] pick the initial
  * segment.
  */
 class PartyVoiceFragment : Fragment() {

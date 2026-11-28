@@ -19,10 +19,10 @@ namespace Chirp.Sdk
         // Chat (direct chat WS entry).
         public static readonly MessageSpec<Chirp.Chat.SendMessageResponse> SendMessage =
             new(MsgID.SendMessageReq, MsgID.SendMessageResp, Chirp.Chat.SendMessageResponse.Parser);
-        // 消息压缩消费面(游戏功能 P2)：登录已声明 supports_gzip,服务端把消息清单
-        // 装进同型 GetHistoryResponse 压缩后放 messages_gzip。解码侧拆封回明文
-        // 清单再交上层,明文形态照旧直读;坏容器/坏载荷抛 GzipInflateError(与 C++
-        // BadResponse、TS GzipError 同义,见 game_chat_features.md)。
+        // Message compression consumer surface (game feature P2): login already declared supports_gzip; the server packs the message list
+        // into a same-shaped GetHistoryResponse, compresses it, and puts it in messages_gzip. The decode side unwraps it back to a plaintext
+        // list and hands it upward, with the plaintext shape read as before; a bad container/payload throws GzipInflateError (same as C++
+        // BadResponse and TS GzipError; see game_chat_features.md).
         public static readonly MessageSpec<Chirp.Chat.GetHistoryResponse> GetHistory =
             new(MsgID.GetHistoryReq, MsgID.GetHistoryResp, Chirp.Chat.GetHistoryResponse.Parser,
                 InflateGzipHistory);
@@ -70,31 +70,31 @@ namespace Chirp.Sdk
         public static readonly MessageSpec<Chirp.Chat.DeleteMessageResponse> DeleteMessage =
             new(MsgID.DeleteMessageReq, MsgID.DeleteMessageResp, Chirp.Chat.DeleteMessageResponse.Parser);
 
-        // Lexicon distribution (词库下发协议): fetch is a conditional GET
+        // Lexicon distribution (lexicon distribution protocol): fetch is a conditional GET
         // (KnownVersion), updates ride the 2247 notify — see WordFilterSync.
         public static readonly MessageSpec<Chirp.Chat.WordFilterFetchResponse> WordFilterFetch =
             new(MsgID.WordFilterFetchReq, MsgID.WordFilterFetchResp, Chirp.Chat.WordFilterFetchResponse.Parser);
 
-        // 消息搜索(SEARCH_MESSAGE_REQ/RESP 2248/2249):keyword 必填,其余可选。
+        // Message search (SEARCH_MESSAGE_REQ/RESP 2248/2249): keyword is required, everything else optional.
         public static readonly MessageSpec<Chirp.Chat.SearchMessageResponse> SearchMessage =
             new(MsgID.SearchMessageReq, MsgID.SearchMessageResp, Chirp.Chat.SearchMessageResponse.Parser);
-        // 设置群昵称(SET_MEMBER_ALIAS_REQ/RESP 2122/2123):operator 设置 target
-        // 在 group 内的显示别名。alias 空串 = 清除。
+        // Set group nickname (SET_MEMBER_ALIAS_REQ/RESP 2122/2123): operator sets target's
+        // display alias within group. An empty alias string = clear.
         public static readonly MessageSpec<Chirp.Chat.SetMemberAliasResponse> SetMemberAlias =
             new(MsgID.SetMemberAliasReq, MsgID.SetMemberAliasResp, Chirp.Chat.SetMemberAliasResponse.Parser);
-        // 群管理员禁言(SET_GROUP_MUTE_REQ/RESP 2250/2251):MODERATOR+ 禁言/解禁
-        // target。duration_sec=0 解禁,上限 30 天;2252 全群通知禁言态变更。
+        // Admin group mute (SET_GROUP_MUTE_REQ/RESP 2250/2251): a MODERATOR+ mutes/unmutes
+        // target. duration_sec=0 unmutes; cap of 30 days; 2252 notifies the whole group of mute-state changes.
         public static readonly MessageSpec<Chirp.Chat.SetGroupMuteResponse> SetGroupMute =
             new(MsgID.SetGroupMuteReq, MsgID.SetGroupMuteResp, Chirp.Chat.SetGroupMuteResponse.Parser);
-        // 举报消息(REPORT_MESSAGE_REQ/RESP 2253/2254):服务端内存台账按
-        // (message_id, reporter_id) 去重幂等,回累计举报数。reason 可选,
-        // 上限 500 码点。
+        // Report a message (REPORT_MESSAGE_REQ/RESP 2253/2254): the server's in-memory ledger deduplicates by
+        // (message_id, reporter_id) for idempotence and returns the cumulative report count. reason is optional,
+        // capped at 500 code points.
         public static readonly MessageSpec<Chirp.Chat.ReportMessageResponse> ReportMessage =
             new(MsgID.ReportMessageReq, MsgID.ReportMessageResp, Chirp.Chat.ReportMessageResponse.Parser);
 
-        // 防骚扰私聊限制(SET/GET_DM_RESTRICTION_REQ/RESP 2255-2258):接收方
-        // 开关,缺省关。开启后陌生人的私聊被拒 DM_RESTRICTED(消息不落任何
-        // 存储)。
+        // Anti-harassment DM restriction (SET/GET_DM_RESTRICTION_REQ/RESP 2255-2258): receiver-side
+        // switch, off by default. When enabled, strangers' direct messages are rejected with DM_RESTRICTED (the message is not
+        // persisted anywhere).
         public static readonly MessageSpec<Chirp.Chat.SetDmRestrictionResponse> SetDmRestriction =
             new(MsgID.SetDmRestrictionReq, MsgID.SetDmRestrictionResp, Chirp.Chat.SetDmRestrictionResponse.Parser);
         public static readonly MessageSpec<Chirp.Chat.GetDmRestrictionResponse> GetDmRestriction =

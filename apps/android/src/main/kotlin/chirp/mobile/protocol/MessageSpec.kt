@@ -182,7 +182,7 @@ object MsgSpecs {
 
     // Voice plane (WS 9001): room roster signalling only — the SDP/ICE relay
     // (4007-4009) and SPEAKING_NOTIFY (4021) are a WebRTC media plane the
-    // companion does not ship; join carries an empty sdp_offer (web 同口径).
+    // companion does not ship; join carries an empty sdp_offer (same contract as web).
     val createRoom = MessageSpec(
         Gateway.MsgID.CREATE_ROOM_REQ, Gateway.MsgID.CREATE_ROOM_RESP, Voice.CreateRoomResponse::parseFrom,
     )
@@ -222,7 +222,7 @@ object MsgSpecs {
         AppNotification.GetUserDevicesResponse::parseFrom,
     )
 
-    // 游戏在线状态（app_gateway self-service）: the per-player switch for the
+    // Game presence (app_gateway self-service): the per-player switch for the
     // friend-facing "in game X" status and the friend-DM relay into the game
     // plane. Binding opts in by default (the switch reads true when never
     // set); the server pins player_id.
@@ -235,8 +235,10 @@ object MsgSpecs {
         GameServerGateway.GetGamePresenceResponse::parseFrom,
     )
 
-    // 词库下发（2245-2246，docs/design-notes/word_filter.md「词库下发协议」）。
-    // 2247 UPDATE_NOTIFY 是服务器单向推送，无 REQ/RESP 配对，走 onNotify。
+    // Word-filter delivery (2245-2246, "word-filter delivery protocol" in
+    // docs/design-notes/word_filter.md).
+    // 2247 UPDATE_NOTIFY is a server-only push with no REQ/RESP pairing; it
+    // goes through onNotify.
     val wordFilterFetch = MessageSpec(
         Gateway.MsgID.WORD_FILTER_FETCH_REQ, Gateway.MsgID.WORD_FILTER_FETCH_RESP,
         Chat.WordFilterFetchResponse::parseFrom,

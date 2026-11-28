@@ -1,16 +1,20 @@
 import ChirpProtos
 import Foundation
 
-/// 语音房间镜像(P4d,web voice_store.ts 同语义,协议层无媒体):服务端
-/// 权威但 roster 变更 notify 排除操作者(join/leave/mute 都带
-/// exclude_user),镜像从三个方向拼:整表拉取(join/create/restore 后的
-/// GET_ROOM_INFO)、无操作者的 notify、自己 mute/deafen 的本地回显。
+/// Voice room mirror (P4d, same semantics as the web's voice_store.ts; no
+/// media at the protocol layer): the server is authoritative but roster
+/// change notifies exclude the operator (join/leave/mute all carry
+/// exclude_user), so the mirror is assembled from three directions: the
+/// full-table pull (GET_ROOM_INFO after join/create/restore), notifies
+/// without the operator, and local echo of my own mute/deafen.
 public final class VoiceIndex {
     public struct Participant: Equatable {
         public let userId: String
-        /// 服务端推导态(DEAFENED > MUTED > CONNECTED);notify 只改这个。
+        /// Server-derived state (DEAFENED > MUTED > CONNECTED); notifies
+        /// only change this.
         public var state: Chirp_Voice_ParticipantState
-        /// 标志细节只有整表拉取才有;notify 只带 state。
+        /// Flag details only exist on the full-table pull; notifies carry
+        /// only the state.
         public var muted: Bool?
         public var deafened: Bool?
 
@@ -25,7 +29,8 @@ public final class VoiceIndex {
         }
     }
 
-    /// 服务端 GetRoomInfoResponse 的窄拷贝(UI 渲染面)。
+    /// Narrow copy of the server GetRoomInfoResponse (the UI rendering
+    /// surface).
     public struct RoomSnapshot: Equatable {
         public let roomId: String
         public let roomName: String
@@ -48,22 +53,23 @@ public final class VoiceIndex {
 
     public init() {}
 
-    /// 整 roster 换入(GET_ROOM_INFO 应答)。
+    /// Swap in the whole roster (GET_ROOM_INFO response).
     public func apply(_ snapshot: RoomSnapshot) {
         lock.lock()
         roomBox = snapshot
         lock.unlock()
     }
 
-    /// 离开(或 restore 失败)整体丢弃。
+    /// Leave (or a failed restore) discards everything.
     public func clear() {
         lock.lock()
         roomBox = nil
         lock.unlock()
     }
 
-    /// PARTICIPANT_JOINED_NOTIFY(永不是自己——操作者被排除)。调用方
-    /// 已守卫 roomId 匹配;这里按 userId 去旧插新。
+    /// PARTICIPANT_JOINED_NOTIFY (never me — the operator is excluded). The
+    /// caller has already guarded roomId matching; here the old entry is
+    /// replaced by the new one keyed by userId.
     public func upsert(_ participant: Participant) {
         lock.lock()
         defer { lock.unlock() }
@@ -72,7 +78,8 @@ public final class VoiceIndex {
         roomBox!.participants.append(participant)
     }
 
-    /// PARTICIPANT_LEFT_NOTIFY;陈旧 roomId(我们已退房)忽略。
+    /// PARTICIPANT_LEFT_NOTIFY; a stale roomId (we already left the room)
+    /// is ignored.
     public func removeParticipant(roomId: String, userId: String) {
         lock.lock()
         defer { lock.unlock() }
@@ -80,8 +87,9 @@ public final class VoiceIndex {
         roomBox!.participants.removeAll { $0.userId == userId }
     }
 
-    /// PARTICIPANT_STATE_CHANGED_NOTIFY;只改 state,标志细节保留到
-    /// 下次整表拉取。陈旧 roomId 忽略。
+    /// PARTICIPANT_STATE_CHANGED_NOTIFY; only the state changes, flag
+    /// details are kept until the next full-table pull. Stale roomIds are
+    /// ignored.
     public func updateState(
         roomId: String, userId: String, state: Chirp_Voice_ParticipantState
     ) {
@@ -93,7 +101,8 @@ public final class VoiceIndex {
         }
     }
 
-    /// 自己 mute/deafen 的本地回显(state 广播排除了操作者)。
+    /// Local echo of my own mute/deafen (the state broadcast excludes the
+    /// operator).
     public func applySelfFlags(
         userId: String, muted: Bool? = nil, deafened: Bool? = nil
     ) {
@@ -105,7 +114,7 @@ public final class VoiceIndex {
         if let deafened = deafened { roomBox!.participants[index].deafened = deafened }
     }
 
-    // ---- 读面 ---------------------------------------------------------------
+    // ---- Read surface ------------------------------------------------------------
 
     public func room() -> RoomSnapshot? {
         lock.lock()

@@ -10,21 +10,28 @@
 namespace chirp {
 namespace search {
 
-// SQLite FTS5 持久消息索引（message_search 批）：chirp_search 的检索结构。
-// 只存检索与过滤所需的最小列集；应答里的发送者/正文等展示字段一律回
-// MySQL 取（权威事实），索引列只是可过滤的镜像。
+// Persistent SQLite FTS5 message index (message_search batch): the retrieval
+// structure of chirp_search. It stores only the minimal column set needed for
+// search and filtering; display fields such as sender/body in responses are
+// always fetched back from MySQL (the source of truth) -- the index columns
+// are just a filterable mirror.
 //
-// 索引形态：FTS5 虚表（unicode61 tokenizer，content 列存 SegmentForIndex
-// 变换后的文本）+ 一张 message_id -> fts rowid 的映射表。映射表负责幂等
-// 覆写（重复 IndexMessage 同一消息先删旧行）与按 id 删除（FTS5 的
-// UNINDEXED 列没有索引，直接按 id 删会全表扫）。
+// Index shape: an FTS5 virtual table (unicode61 tokenizer, the content column
+// holds text transformed by SegmentForIndex) plus a message_id -> fts rowid
+// mapping table. The mapping table handles idempotent overwrite (a repeated
+// IndexMessage for the same message deletes the old rows first) and deletion
+// by id (FTS5's UNINDEXED columns are not indexed, so deleting by id directly
+// would scan the whole table).
 //
-// 生命周期：由调用方（tail 泵/核对路径）保证「撤回消息不入索引」；本类
-// 只做存储。线程模型：所有调用都发生在服务的单一 io 线程（tail 计时器与
-// 查询路径同线程），连接按 SQLITE_OPEN_FULLMUTEX 打开兜底。
+// Lifecycle: the caller (tail pump / reconciliation path) guarantees that
+// recalled messages never enter the index; this class only stores. Threading
+// model: every call happens on the service's single io thread (the tail timer
+// shares that thread with the query path); the connection is opened with
+// SQLITE_OPEN_FULLMUTEX as a backstop.
 class MessageSearchIndex {
  public:
-  // 一条待索引消息（与 messages 表行对应；content 为原文，入索引自分段）。
+  // One message to index (corresponds to a row of the messages table;
+  // content is the raw text, segmentation happens on indexing).
   struct Input {
     std::string message_id;
     std::string channel_id;
@@ -34,7 +41,7 @@ class MessageSearchIndex {
     std::string content;
   };
 
-  // 一条检索命中（无展示字段，见类注）。
+  // One search hit (no display fields; see the class comment).
   struct Hit {
     std::string message_id;
     std::string channel_id;
@@ -44,34 +51,39 @@ class MessageSearchIndex {
   };
 
   struct Query {
-    std::string keyword;             // 原文关键词；服务端 BuildMatchPhrase
-    std::string channel_id;          // 空 = 不限频道
-    std::vector<int> content_types;  // 空 = 不限类型
-    int64_t before_timestamp = 0;    // 复合游标（0 = 首页）
+    std::string keyword;             // raw keyword; server-side BuildMatchPhrase
+    std::string channel_id;          // empty = no channel restriction
+    std::vector<int> content_types;  // empty = no type restriction
+    int64_t before_timestamp = 0;    // compound cursor (0 = first page)
     std::string before_message_id;
-    int32_t limit = 20;              // 调用方已钳到 [1,50]
+    int32_t limit = 20;              // caller clamps to [1,50]
   };
 
   struct QueryResult {
-    // 最多 limit+1 条（timestamp DESC, message_id DESC）。has_more 置位时
-    // 第 limit+1 条是翻页边界样本：游标翻页的调用方以它推进游标，单次取页
-    // 的调用方只取前 limit 条。
+    // At most limit+1 rows (timestamp DESC, message_id DESC). When has_more
+    // is set, the limit+1-th row is a paging boundary sample: callers paging
+    // with a cursor advance the cursor with it, while callers fetching a
+    // single page take only the first limit rows.
     std::vector<Hit> hits;
     bool has_more = false;
   };
 
-  // 打开（不存在则建库建表）。失败返回 false 并置 *err。
+  // Open (create the db and tables if absent). Returns false and sets *err
+  // on failure.
   bool Open(const std::string& db_path, std::string* err);
   ~MessageSearchIndex();
 
-  // 幂等覆写：同 message_id 先删旧行再插入。
+  // Idempotent overwrite: for the same message_id, delete the old rows
+  // before inserting.
   bool IndexMessage(const Input& msg, std::string* err);
-  // 不存在时静默成功（核对自愈路径允许重复删除）。
+  // Silently succeeds when absent (the reconciliation self-healing path may
+  // delete twice).
   bool DeleteMessage(const std::string& message_id, std::string* err);
 
   QueryResult Search(const Query& q, std::string* err);
 
-  // 已索引消息数（映射表行数；stats 日志与测试用）。
+  // Number of indexed messages (mapping table rows; for stats logs and
+  // tests).
   int64_t DocumentCount();
 
  private:

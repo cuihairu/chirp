@@ -114,8 +114,8 @@ describe('message specs', () => {
   });
 
   it('carries the temp channel ttl in and the expiry out (P1 group TTL)', () => {
-    // 临时频道:ttl_seconds 进建群请求;到点时刻(expires_at)随群信息
-    // (GET_USER_GROUPS / GET_GROUP_INFO / GROUP_CREATED_NOTIFY)下发。
+    // Temporary channel: ttl_seconds goes into the create-group request; the expiry instant (expires_at) is delivered
+    // with the group info (GET_USER_GROUPS / GET_GROUP_INFO / GROUP_CREATED_NOTIFY).
     const bytes = CREATE_GROUP.encodeRequest({
       creatorId: 'u1',
       groupName: 'raid',
@@ -141,7 +141,7 @@ describe('message specs', () => {
   });
 
   it('inflates the gzip history form into plain messages', async () => {
-    // 服务端形态：清单装进同型 GetHistoryResponse 压缩后放 messagesGzip。
+    // Server shape: the list is packed into a same-shape GetHistoryResponse, compressed and put into messagesGzip.
     const inner = GetHistoryResponse.encode(
       GetHistoryResponse.fromPartial({
         code: 0,

@@ -2,10 +2,12 @@ import ChirpAppCore
 import ChirpProtos
 import SwiftUI
 
-/// 设备面板(09 稿 token 化,P4b):在线端镜像(chat 面同源)+ 注册设备
-/// 清单(设备面 GET_USER_DEVICES)+ 偏好(游戏在线状态开关,自组队面板
-/// 移来与 android/09 稿同位)。清单不可用时降级文案占位,在线端照常
-/// 展示——设备面挂不影响聊天。
+/// Devices panel (tokenized per draft 09, P4b): mirror of online endpoints
+/// (same source as the chat surface) + registered device list (device
+/// surface GET_USER_DEVICES) + preference (game online-status toggle, moved
+/// here from the party panel to match Android/draft 09). If the list is
+/// unavailable a fallback message is shown; online endpoints still display
+/// as usual — a device-surface outage does not affect chat.
 struct DevicesView: View {
     @EnvironmentObject var model: AppModel
 
@@ -35,7 +37,7 @@ struct DevicesView: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    // ---- 在线端(其他会话) ----------------------------------------------------
+    // ---- Online endpoints (other sessions) -----------------------------------
 
     private var onlineSection: some View {
         Section {
@@ -83,7 +85,7 @@ struct DevicesView: View {
         .contentShape(Rectangle())
     }
 
-    // ---- 注册设备 -------------------------------------------------------------
+    // ---- Registered devices ---------------------------------------------------
 
     private var registeredSection: some View {
         Section {
@@ -146,7 +148,7 @@ struct DevicesView: View {
         .contentShape(Rectangle())
     }
 
-    // ---- 偏好:游戏在线状态(09 稿,android 同位) -------------------------------
+    // ---- Preference: game online status (draft 09, matches Android) ----------
 
     private var gamePresenceSection: some View {
         Section {
@@ -187,9 +189,10 @@ struct DevicesView: View {
         }
     }
 
-    // ---- 共用件 ---------------------------------------------------------------
+    // ---- Shared components ----------------------------------------------------
 
-    /// 平台图标瓦片(36 圆角,surface-2 底):平台字符串映射线性图标。
+    /// Platform icon tile (36pt rounded, surface-2 background): maps a
+    /// platform string to a SF Symbols glyph.
     @ViewBuilder
     private func platformTile(_ platform: String) -> some View {
         let name = Self.platformIcon(platform)

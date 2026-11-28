@@ -157,7 +157,7 @@ describe('ChatPage friend-online toast', () => {
     expect(screen.getByTestId('friend-online-toast')).toBeTruthy();
     expect(screen.getByText(zh.social.friendOnlineNow('user_b'))).toBeTruthy();
 
-    // 新事件替换当前 toast（单槽去重，不叠加）。
+    // New event replaces the current toast (single-slot dedup, no stacking).
     act(() => {
       socialConn.emit(MsgID.FRIEND_ONLINE_NOTIFY, gameBody('user_c', 'g1'));
     });

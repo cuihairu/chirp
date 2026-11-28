@@ -11,11 +11,14 @@ import java.util.concurrent.TimeUnit
  * The `chirpPush=true` build: fetch the FCM registration token from
  * FirebaseMessaging.
  *
- * 假设（本批显式注明）：仓库里的 `google-services.json` 是占位文件（无真
- * 凭据）。占位值让 FirebaseApp 初始化照常成功，但对 Firebase 后端的
- * token 请求必然失败 → `onResult(null)` → DeviceRegistrar 按 dart
- * device_api 的降级路径注册空 token。换上真凭据（同路径覆盖该文件）即
- * 通，代码零改动。Play services 缺失的设备走同一 null 降级。
+ * Assumption (called out explicitly in this batch): the `google-services.json`
+ * in the repo is a placeholder (no real credentials). The placeholder values
+ * let FirebaseApp initialize as usual, but the token request to the Firebase
+ * backend is bound to fail → `onResult(null)` → DeviceRegistrar registers an
+ * empty token via the same degradation path as dart device_api. Dropping in
+ * real credentials (overwriting that file at the same path) makes it work
+ * with zero code changes. Devices without Play services take the same null
+ * degradation.
  */
 class PlatformPushTokenSource(@Suppress("UNUSED_PARAMETER") private val context: Context) : PushTokenSource {
     override fun fetchToken(onResult: (String?) -> Unit) {

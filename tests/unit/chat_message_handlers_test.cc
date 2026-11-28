@@ -56,7 +56,7 @@ class MessageHandlersTest : public ::testing::Test {
     typing_handlers_ = std::make_unique<chirp::chat::TypingHandlers>(typing_, resolver_, notifier_);
     reaction_handlers_ =
         std::make_unique<chirp::chat::ReactionHandlers>(reactions_, resolver_, notifier_);
-    // 举报面：存在性校验借编辑台账，记录进内存举报台账（按举报人去重）。
+    // Report surface: existence checks borrow the edit ledger; records go into the in-memory report ledger (deduplicated by reporter).
     report_handlers_ = std::make_unique<chirp::chat::ReportHandlers>(reports_, edits_);
   }
 
@@ -489,7 +489,7 @@ TEST_F(MessageHandlersTest, ReportLedgerDedupsPerReporter) {
   EXPECT_EQ(first.message_id(), "msg_r");
   EXPECT_EQ(first.report_count(), 1);
 
-  // 第二个举报人计入；同一举报人重复举报幂等，计数不再涨。
+  // The second reporter is counted; a repeat report from the same reporter is idempotent, so the count does not rise again.
   chirp::chat::ReportMessageRequest second;
   second.set_message_id("msg_r");
   EXPECT_EQ(report_handlers_->HandleReportMessage(second, "bob").report_count(), 2);
@@ -502,7 +502,7 @@ TEST_F(MessageHandlersTest, ReportLedgerDedupsPerReporter) {
 }
 
 TEST_F(MessageHandlersTest, ReportMessageRejectsUnknownMessage) {
-  // 台账外消息（本实例没投递过）拒收，也挡住垃圾 message_id 刷台账。
+  // Messages outside the ledger (never delivered by this instance) are rejected, which also stops junk message_id values from inflating the ledger.
   chirp::chat::ReportMessageRequest req;
   req.set_message_id("never-delivered");
   const auto resp = report_handlers_->HandleReportMessage(req, "alice");
@@ -528,9 +528,9 @@ TEST_F(MessageHandlersTest, ReportMessageRefusesUnauthenticated) {
 TEST_F(MessageHandlersTest, ReportMessageCountsReasonByCodePoints) {
   edits_.RegisterMessage("msg_r3", "carol", "bad stuff");
 
-  // 码点口径（非字节数）：500 个中文（1500 字节）放行，501 个拒收。
-  // 字面量用转义构造，避免源码编码把多字节字符压成单字节。
-  const std::string kHan = "\xE6\xB1\x89";  // 3 字节的中文
+  // Code-point contract (not byte count): 500 Chinese characters (1500 bytes) pass, 501 are rejected.
+  // The literal is built with escapes so the source encoding cannot collapse multibyte characters into single bytes.
+  const std::string kHan = "\xE6\xB1\x89";  // one 3-byte Chinese character
   auto TryReport = [this, &kHan](int codepoints) {
     std::string reason;
     reason.reserve(static_cast<size_t>(codepoints) * kHan.size());
@@ -544,12 +544,12 @@ TEST_F(MessageHandlersTest, ReportMessageCountsReasonByCodePoints) {
   };
   EXPECT_EQ(TryReport(500).code(), chirp::common::OK);
   EXPECT_EQ(TryReport(501).code(), chirp::common::INVALID_PARAM);
-  // 多字节超长不回写台账。
+  // An overlong multibyte reason is not written back to the ledger.
   EXPECT_EQ(reports_.ReportCount("msg_r3"), 1);
 }
 
 TEST_F(MessageHandlersTest, ReportLedgerCapsKeptReasonsAndKeepsCounting) {
-  // 每消息理由封顶 100 条（审核队列留料上限），计数不受封顶影响。
+  // Per-message reasons are capped at 100 (the cap on material kept for the moderation queue); the count itself is unaffected by the cap.
   constexpr int kMaxReasonsPerMessage = 100;
   edits_.RegisterMessage("msg_many", "carol", "spam");
 

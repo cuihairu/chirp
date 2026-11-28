@@ -1,7 +1,7 @@
 import XCTest
 @testable import ChirpAppCore
 
-/// 组队镜像(P4d):快照换入/清空、邀请队列去重与重置、队长位判定。
+/// Party mirror (P4d): snapshot swap/clear, invite queue dedup and reset, leader-slot determination.
 final class PartyIndexTests: XCTestCase {
     private func snapshot(
         _ id: String, leader: String, members: [(String, Bool)]

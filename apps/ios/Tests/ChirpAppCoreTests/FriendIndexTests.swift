@@ -1,7 +1,7 @@
 import XCTest
 @testable import ChirpAppCore
 
-/// 好友名册数据面(P4c):字典序、幂等插入/删除、入向申请去重、纯本地出向。
+/// Friend-roster data plane (P4c): lexicographic order, idempotent insert/delete, dedup of inbound requests, purely local outbound.
 final class FriendIndexTests: XCTestCase {
     private var index: FriendIndex!
 
@@ -47,7 +47,7 @@ final class FriendIndexTests: XCTestCase {
     }
 
     func testPendingInPreservesServerArrivalOrderOnReplace() {
-        // 整表换入:保服务端给的序,不排序。
+        // Whole-table swap: preserves the order given by the server, no sorting.
         index.replacePendingIn([
             .init(requestId: "z", fromUserId: "u9"),
             .init(requestId: "a", fromUserId: "u1"),
@@ -70,7 +70,7 @@ final class FriendIndexTests: XCTestCase {
         index.addPendingOut("u2")
         index.addPendingOut("u2")
         XCTAssertEqual(index.pendingOut(), ["u2"])
-        // 对方接受后进名册,出向记录随之让位。
+        // After the other party accepts, they enter the roster and the outbound record yields to it.
         index.addFriend("u2")
         XCTAssertEqual(
             index.friends(), ["u1", "u2"],

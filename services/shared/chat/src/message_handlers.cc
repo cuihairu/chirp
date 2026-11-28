@@ -438,8 +438,10 @@ chirp::chat::DeleteMessageResponse MessageEditHandlers::HandleDeleteMessage(
   notify.set_is_hard_delete(req.is_hard_delete());
   notify.set_deleted_by(req.user_id());
   notify.set_deleted_at(chirp::chat::runtime::NowMs());
-  // 软删/撤回同步在历史存档里立墓碑，GET_HISTORY 的读回据此带 is_recalled；
-  // 硬删除是治理抹除，历史语义不变，不在此处标记。
+  // Soft delete/recall also plants a tombstone in the history archive;
+  // GET_HISTORY readbacks carry is_recalled from it. A hard delete is a
+  // governance erasure and leaves the history semantics unchanged, so it is
+  // not flagged here.
   if (!req.is_hard_delete() && mark_recalled_) {
     mark_recalled_(channel_type, channel_id, req.message_id());
   }
@@ -494,9 +496,12 @@ chirp::chat::BulkDeleteResponse MessageEditHandlers::HandleBulkDelete(
       continue;
     }
     notify.set_message_id(message_id);
-    // 批量软删与单体软删必须同一语义：历史存档立墓碑（置位并抹正文）、
-    // 离线队列回收副本。少了这两步，从批量入口删掉的消息照样能在
-    // GET_HISTORY 里读出原文、离线方下次登录照样被补投。
+    // Bulk soft delete must have the same semantics as the single delete:
+    // plant a tombstone in the history archive (set the flag and erase the
+    // body) and reclaim copies from the offline queues. Without those two
+    // steps, messages deleted through the bulk entry can still be read back
+    // verbatim via GET_HISTORY, and offline receivers still get the replay
+    // on next login.
     if (mark_recalled_) {
       mark_recalled_(chirp::chat::GUILD, req.channel_id(), message_id);
     }
@@ -590,8 +595,8 @@ chirp::chat::ReportMessageResponse ReportHandlers::HandleReportMessage(
     resp.set_code(chirp::common::INVALID_PARAM);
     return resp;
   }
-  // 理由按码点计（与 alias 上限同一套口径）：每个非 UTF-8 续字节都是一个
-  // 新字符。
+  // The reason is counted in code points (the same contract as the alias
+  // cap): every non-UTF-8 continuation byte is one more character.
   size_t reason_chars = 0;
   for (char c : req.reason()) {
     if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) {
@@ -602,8 +607,9 @@ chirp::chat::ReportMessageResponse ReportHandlers::HandleReportMessage(
     resp.set_code(chirp::common::INVALID_PARAM);
     return resp;
   }
-  // 台账外消息拒收（USER_NOT_FOUND，与撤回的 kNotFound 同语义）：只允许举报
-  // 本实例实际投递过的消息，垃圾 message_id 进不了举报台账。
+  // Reject messages outside the ledger (USER_NOT_FOUND, same semantics as
+  // recall's kNotFound): only messages this instance actually delivered may
+  // be reported, so junk message_id values cannot enter the report ledger.
   chirp::chat::ChatMessageFull full;
   if (!edits_.GetFullMessage(req.message_id(), &full)) {
     resp.set_code(chirp::common::USER_NOT_FOUND);

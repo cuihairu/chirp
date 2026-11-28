@@ -13,8 +13,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * 消息压缩消费面：gzip 原语 + GET_HISTORY 双形态拆封 (game_chat_features P2)。
- * 与 C++/TS/C# 三端同形语义对拍。
+ * Message-compression consumption side: gzip primitive + GET_HISTORY
+ * dual-shape unwrapping (game_chat_features P2). Cross-checked for isomorphic
+ * semantics with the C++/TS/C# implementations.
  */
 class GzipTest {
     private fun gzip(data: ByteArray): ByteArray {

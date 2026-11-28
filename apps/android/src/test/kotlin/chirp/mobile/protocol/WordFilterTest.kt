@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** 与 mobile_companion test/protocol/word_filter_test.dart 同组测试向量对拍。 */
+/** Cross-checked test vectors for the same group as mobile_companion test/protocol/word_filter_test.dart. */
 class WordFilterTest {
     @Test
     fun parseWordLexiconTrimsDropsBlanksAndCommentsLowerCasesAndDedupes() {

@@ -2,12 +2,16 @@ import ChirpAppCore
 import ChirpProtos
 import SwiftUI
 
-/// 聊天窗口(键寻址,DM 与群共用):该频道历史 + 实时收发。进页面即
-/// markRead(索引+store)。P4a:长按气泡快捷反应、反应 chips、正在输入
-/// 横幅、输入上报。P4e:顶部「加载更早的消息」翻页(beforeTimestamp
-/// 游标)、群会话的发送者署名行与右上角群设置入口。消息引用(消息引用
-/// P1,web/desktop 同款):长按「回复」挂引用,气泡上方渲染被引摘要
-/// (仅本地已加载消息可解;已撤回/不在列表即「原消息已删除或不可见」)。
+/// Chat window (key-addressed, shared by DM and group): this channel's
+/// history plus real-time send/receive. Entering the page marks it read
+/// (index + store). P4a: long-press bubble quick reactions, reaction chips,
+/// typing banner, typing reports. P4e: "load earlier messages" paging at the
+/// top (beforeTimestamp cursor), sender attribution lines for group
+/// conversations, and a group-settings entry at the top right. Message
+/// quoting (message quote P1, same as web/desktop): long-press "Reply"
+/// attaches a quote and the quoted summary renders above the bubble
+/// (resolvable only for messages already loaded locally; recalled or missing
+/// from the list means "original message deleted or unavailable").
 struct ChatView: View {
     @EnvironmentObject var model: AppModel
     let channelKey: String
@@ -89,8 +93,10 @@ struct ChatView: View {
                 .padding(.vertical, 8)
             }
             .defaultScrollAnchor(.bottom)
-            // 只追尾部:键在最后一条消息上——翻页向前补历史不动尾部(内容
-            // 不变),新消息到达才滚到底(按 count 滚会在翻页时误跳底部)。
+            // Only follow the tail: the key is the last message — paging in
+            // earlier history leaves the tail untouched (content unchanged),
+            // and only a new arrival scrolls to the bottom (scrolling by
+            // count would jump to the bottom spuriously during paging).
             .onChange(of: tailOffset) { _, newTail in
                 guard let newTail else { return }
                 withAnimation {
@@ -100,7 +106,8 @@ struct ChatView: View {
         }
     }
 
-    /// 稳定定位键:优先服务端 messageId,发送侧存档副本没有 id 就用内容哈希。
+    /// Stable identity key: prefer the server messageId; for the sender's
+    /// archived copy without an id, fall back to a content hash.
     private func messageOffset(_ message: Chirp_Chat_ChatMessage) -> String {
         message.messageID.isEmpty
             ? "local:\(message.senderID):\(message.content.hashValue)"
@@ -111,9 +118,11 @@ struct ChatView: View {
         model.chatMessages.last.map(messageOffset)
     }
 
-    /// 署名(消息行/引用摘要/回复条共用):群聊=群昵称优先(aliases 快照,
-    /// 2124 双路维护;空回退 ID,web sender-name 映射同款;修订号触发重渲,
-    /// 变更即刻生效);DM=你/对方 id。
+    /// Attribution (shared by message rows / quote summaries / reply bar):
+    /// group = group alias first (aliases snapshot, maintained on both paths
+    /// by 2124; empty falls back to the ID, same as the web sender-name
+    /// mapping; the revision number triggers re-render so changes take effect
+    /// immediately); DM = "you" / the peer's id.
     private func displayName(_ uid: String) -> String {
         if isGroup {
             let alias = model.groupAlias(of: uid)
@@ -122,7 +131,8 @@ struct ChatView: View {
         return uid == model.currentUserId ? "你" : uid
     }
 
-    /// 被引消息摘要:仅本地已加载列表可解;已撤回视为不可见(web 同款)。
+    /// Quoted-message summary: resolvable only from the locally loaded list;
+    /// recalled counts as invisible (same as the web).
     private func quotedSummary(id: String) -> (senderName: String, content: String)? {
         guard let src = model.chatMessages.first(where: { $0.messageID == id }),
             !src.isRecalled
@@ -133,7 +143,9 @@ struct ChatView: View {
         )
     }
 
-    /// 引用块:左竖线 + 「回复 · 署名」+ 两行钳制摘要;不可解即占位行。
+    /// Quote block: left vertical rule + "Reply · attribution" + a
+    /// two-line-clamped summary; unresolvable quotes show the placeholder
+    /// line.
     @ViewBuilder
     private func quotedBlock(_ message: Chirp_Chat_ChatMessage, mine: Bool) -> some View {
         if !message.replyToMessageID.isEmpty {
@@ -166,7 +178,8 @@ struct ChatView: View {
         }
     }
 
-    /// 气泡外形(02 稿):18 圆角、自己/对方各自的底角收 6 做尾角。
+    /// Bubble shape (draft 02): 18pt corners, with the bottom corner on each
+    /// side tightened to 6 as the tail.
     private func bubbleShape(mine: Bool) -> some Shape {
         UnevenRoundedRectangle(
             cornerRadii: RectangleCornerRadii(
@@ -182,7 +195,8 @@ struct ChatView: View {
     private func bubble(_ message: Chirp_Chat_ChatMessage) -> some View {
         let mine = message.senderID == model.currentUserId
         return VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
-            // 群消息的非本人气泡带发送者署名行(web 同款;DM 里是显然的)。
+            // Bubbles for other people's group messages carry a sender
+            // attribution line (same as the web; in DMs it is obvious).
             if isGroup && !mine && !message.senderID.isEmpty {
                 Text(displayName(message.senderID))
                     .font(Theme.fontMeta)
@@ -202,7 +216,8 @@ struct ChatView: View {
                     )
                 if !mine { Spacer(minLength: 48) }
             }
-            // 本地存档副本没有服务端 id,不可反应(服务端按 messageID 记账)。
+            // The sender's local archived copy has no server id, so it
+            // cannot be reacted to (the server accounts by messageID).
             if !message.messageID.isEmpty,
                 let tallies = model.reactionSummaries[message.messageID],
                 !tallies.isEmpty
@@ -219,7 +234,8 @@ struct ChatView: View {
                         Text(emoji)
                     }
                 }
-                // 已撤回不可作为引用源(web 同款:删除态无操作行)。
+                // Recalled messages cannot be a quote source (same as the
+                // web: the deleted state has no action row).
                 if !message.isRecalled {
                     Button {
                         replying = message
@@ -231,7 +247,8 @@ struct ChatView: View {
         }
     }
 
-    /// 反应 chips:mine 高亮,点击切换(mine → remove;否则 add)。
+    /// Reaction chips: mine highlighted; tapping toggles (mine → remove;
+    /// otherwise add).
     private func reactionChips(
         _ tallies: [ReactionIndex.Tally], messageId: String, mine: Bool
     ) -> some View {
@@ -254,7 +271,8 @@ struct ChatView: View {
         }
     }
 
-    /// 正在输入横幅(TTL 6s 过期自动灭灯;stop 通知即灭)。
+    /// Typing banner (the TTL of 6s extinguishes it automatically; a stop
+    /// notification extinguishes it immediately).
     private var typingBanner: some View {
         Group {
             if let first = model.typingPeers.first {
@@ -271,7 +289,8 @@ struct ChatView: View {
         }
     }
 
-    /// 待发送引用条:被引摘要(引用源已撤回/不可解时降级显示占位)+ 取消。
+    /// Pending reply bar: quoted summary (degrades to the placeholder when
+    /// the source is recalled/unresolvable) + cancel.
     @ViewBuilder
     private var replyPreview: some View {
         if let replying {
@@ -308,7 +327,8 @@ struct ChatView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
-            // 引用条并入底部输入坞(02 稿 inputbar):surface 连片,顶线压条。
+            // The reply bar merges into the bottom input dock (draft 02
+            // inputbar): continuous surface with the top line drawn over it.
             .background(Theme.surface)
             .overlay(alignment: .top) {
                 Rectangle().fill(Theme.borderSoft).frame(height: 1)
@@ -320,8 +340,9 @@ struct ChatView: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// 输入坞(02 稿 inputbar):surface 连片 + border-soft 顶线,字段
-    /// 40 高胶囊(surface-2/border),发送 40 圆钮 accent+白纸飞机。
+    /// Input dock (draft 02 inputbar): continuous surface + border-soft top
+    /// line, a 40pt capsule field (surface-2/border), and a 40pt round send
+    /// button in accent with a white paper-plane.
     private var inputRow: some View {
         HStack(spacing: 8) {
             TextField("消息", text: $draft, axis: .vertical)
@@ -353,7 +374,8 @@ struct ChatView: View {
         .padding(.vertical, 8)
         .background(Theme.surface)
         .overlay(alignment: .top) {
-            // 引用条显示时顶线归它,这里不重复压线。
+            // When the reply bar is shown it owns the top line; do not draw
+            // a duplicate here.
             if replying == nil {
                 Rectangle().fill(Theme.borderSoft).frame(height: 1)
             }

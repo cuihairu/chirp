@@ -1,9 +1,9 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-// 与 web_companion 同一套别名约定：@chirp/proto 指 proto/ts 的 ts-proto 产物，
-// @chirp/app-protocol 指 apps/shared/protocol 的 app 侧协议层
-// （tsconfig paths 与此一一对应；app 不依赖 sdks/——那是游戏接入面）。
+// Same alias convention as web_companion: @chirp/proto points to the ts-proto output of proto/ts,
+// @chirp/app-protocol points to the app-side protocol layer in apps/shared/protocol
+// (tsconfig paths map to these one-to-one; the app does not depend on sdks/ — that is the game integration surface).
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,

@@ -2,12 +2,12 @@ import XCTest
 import ChirpProtos
 @testable import ChirpProtocol
 
-/// 消息压缩消费面：gzip 原语 + GET_HISTORY 双形态拆封
-/// (game_chat_features P2)。与 C++/TS/C#/Kotlin 四端同形向量对拍。
+/// Message-compression consumer side: the gzip primitive + unwrapping both GET_HISTORY forms
+/// (game_chat_features P2). Cross-checked against same-shape vectors on the C++/TS/C#/Kotlin ports.
 ///
-/// 容器在测试里手搓（stored deflate 块 + 自算 CRC32/ISIZE）：Swift 与 Linux
-/// Foundation 都没有 gzip 压缩面，而 inflate 面是生产代码真正依赖的那一半，
-/// 所以这里只补压缩侧的最小可用工具。
+/// Containers are hand-built in the tests (stored deflate blocks + self-computed CRC32/ISIZE): neither Swift nor Linux
+/// Foundation offers a gzip compression surface, and inflate is the half production code actually depends on,
+/// so only a minimal, usable compression helper is supplied here.
 final class GzipTests: XCTestCase {
     // ---- gzip container builder (RFC 1952 + stored deflate blocks) ----
 

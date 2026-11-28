@@ -10,57 +10,68 @@
 namespace chirp {
 namespace sdk {
 
-// SDK 回调类型
+// SDK callback types
 using LoginCallback = std::function<void(const std::error_code& ec, const std::string& user_id)>;
 using MessageCallback = std::function<void(const std::string& sender, const std::string& content)>;
 using DisconnectCallback = std::function<void(const std::error_code& ec)>;
 using KickCallback = std::function<void(const std::string& reason)>;
 
-// 通用请求回调:resp 为完整响应 Packet(body 由调用方按 resp_msg_id Parse);
-// ec 非 OK 时 resp 无意义。所有回调在 SDK 内部 io 线程触发,引擎适配层
-// (Unreal/桌面)负责派发回游戏线程。
+// Generic request callback: resp is the full response Packet (the caller
+// Parses the body according to resp_msg_id); when ec is not OK, resp is
+// meaningless. All callbacks fire on the SDK's internal io thread; the engine
+// adapter layer (Unreal/desktop) is responsible for dispatching back to the
+// game thread.
 using ResponseCallback = std::function<void(const std::error_code& ec, const std::string& body)>;
 using NotifyCallback = std::function<void(const std::string& body)>;
 
-// OnNotify 返回的订阅句柄;0 表示无效(未连接时订阅仍返回句柄,连接后生效)。
+// Subscription handle returned by OnNotify; 0 means invalid (subscribing while
+// disconnected still returns a handle, which takes effect once connected).
 using NotifyHandle = uint64_t;
 
-// SDK 配置
+// SDK configuration
 struct ChatConfig {
   std::string gateway_host = "localhost";
   uint16_t gateway_port = 5000;
   uint16_t gateway_ws_port = 5001;
 
-  // 仅支持 TCP 长连接(length-prefixed Packet 帧,与 WebSocket 消息内的帧
-  // 协议一致)。WS 外壳等 app_gateway 聚合边缘定案后再对齐;置 true 仍是
-  // fast-fail(连接前即回调 Disconnect)。
+  // Only persistent TCP connections are supported (length-prefixed Packet
+  // frames, matching the frame protocol inside WebSocket messages). The WS
+  // shell and other app_gateway aggregation edges will be aligned once a
+  // decision is made; setting true still fast-fails (Disconnect is invoked
+  // before connecting).
   bool enable_websocket = false;
   int heartbeat_interval_seconds = 25;
-  // 连续 N 个心跳未收到 pong 回声即判定连接死亡并进入自动重连。
+  // N consecutive heartbeats without receiving a pong echo means the
+  // connection is considered dead and automatic reconnection begins.
   int max_missed_pongs = 2;
-  // 运行中断线的自动重连:指数退避 500ms 起、每翻倍、上限 15s、±20% 抖动;
-  // KICK 是终态,不自动重连。
-  int max_reconnect_attempts = -1;  // -1 表示无限重连
-  // 单个请求的响应超时;超时回调 Timeout,迟到的响应被无害丢弃。
+  // Automatic reconnection after a mid-session disconnect: exponential
+  // backoff starting at 500ms, doubling each time, capped at 15s, with ±20%
+  // jitter; KICK is terminal and does not reconnect automatically.
+  int max_reconnect_attempts = -1;  // -1 means unlimited reconnects
+  // Response timeout for a single request; on timeout the Timeout callback
+  // fires and a late response is discarded harmlessly.
   int request_timeout_ms = 10000;
 
-  // 已弃用:重连节奏由上面的固定退避策略决定,该字段不再读取。
+  // Deprecated: reconnect pacing is governed by the fixed backoff policy
+  // above; this field is no longer read.
   int reconnect_interval_seconds = 5;
 };
 
-// SDK 状态
+// SDK state
 enum class ConnectionState {
   Disconnected,
   Connecting,
   Connected,
   LoggedIn,
-  // 运行中断线后等待退避重连;Disconnect() 或新的 Connect() 会离开该状态。
+  // Waiting for a backoff-driven reconnect after a mid-session disconnect;
+  // Disconnect() or a new Connect() leaves this state.
   WaitingReconnect,
-  // 收到 KICK_NOTIFY:终态,不自动重连,需重新 Connect+Login。
+  // KICK_NOTIFY received: terminal state, no automatic reconnect; requires
+  // Connect+Login again.
   Kicked,
 };
 
-// 简单的字符串错误码
+// Simple string error codes
 enum class ChatError {
   OK = 0,
   NotConnected = 1,
@@ -69,11 +80,13 @@ enum class ChatError {
   SendFailed = 4,
   InvalidParam = 5,
   Timeout = 6,
-  // 连接断开,请求被 flush(随后可能自动重连)。
+  // Connection dropped, requests flushed (automatic reconnect may follow).
   Closed = 7,
-  // 会话被顶号(KICK_NOTIFY),请求被 flush,且不再重连。
+  // Session taken over by another login (KICK_NOTIFY); requests flushed and
+  // no further reconnection.
   Kicked = 8,
-  // 响应帧无法按预期消息类型解析(协议层异常;正常服务端不会发生)。
+  // Response frame could not be parsed as the expected message type
+  // (protocol-layer anomaly; a well-behaved server never triggers this).
   BadResponse = 9,
 };
 

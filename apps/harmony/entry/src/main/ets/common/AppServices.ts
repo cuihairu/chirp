@@ -30,10 +30,10 @@ import {
 } from './WordFilterSettings';
 
 /**
- * 应用级单例（EntryAbility 与各页面共用的服务面）：组装五连接 + stores +
- * APIs，管理服务器地址、登录编排与生命周期。EntryAbility 契约：
- * bindContext / prewarm / setForeground / shutdown；页面契约：
- * configure / loginAll / logoutAll / services / configured。
+ * App-level singleton (the service surface shared by EntryAbility and every page): assembles
+ * the five connections + stores + APIs, and manages the server address, login orchestration
+ * and lifecycle. EntryAbility contract: bindContext / prewarm / setForeground / shutdown;
+ * page contract: configure / loginAll / logoutAll / services / configured.
  */
 class AppServices {
   private context: common.UIAbilityContext | null = null;
@@ -43,16 +43,17 @@ class AppServices {
   private foreground = true;
   private unsubs: Array<() => void> = [];
 
-  /** EntryAbility.onCreate：先绑上下文（preferences/deviceInfo 需要）。 */
+  /** EntryAbility.onCreate: bind the context first (preferences/deviceInfo need it). */
   bindContext(context: common.UIAbilityContext): void {
     this.context = context;
     bindNotifyContext(context);
   }
 
   /**
-   * 预载 HostConfig（幂等）：deviceId 落盘、deviceName 归纳；冷启动带着已存
-   * 地址时同时重建服务面——configure 只由 HostPage 触发，重启后守卫页直达
-   * 登录页，loginAll 需要已就绪的连接面，否则恒返回 1。
+   * Preload HostConfig (idempotent): persists deviceId, derives deviceName; on a cold start
+   * that carries a saved address it also rebuilds the service surface — configure is only
+   * triggered by HostPage, after a restart the guard page goes straight to the login page,
+   * and loginAll needs a ready connection surface or it always returns 1.
    */
   prewarm(): Promise<HostConfigData> {
     if (!this.prewarmPromise) {
@@ -83,7 +84,7 @@ class AppServices {
     return this.foreground;
   }
 
-  /** 守卫页等 ready 语义：prewarm 完成即可判定登录态与配置态。 */
+  /** Ready semantics for the guard page: once prewarm completes, login and configuration state can be determined. */
   ready(): Promise<HostConfigData> {
     return this.prewarm();
   }
@@ -92,7 +93,7 @@ class AppServices {
     return this.servicesRef?.auth.get().userId ?? null;
   }
 
-  /** 当前打开的会话（通知过滤与未读豁免共用）。 */
+  /** Currently open conversation (shared by notification filtering and the unread exemption). */
   private activeChannelKey: string | null = null;
 
   setActiveChannel(key: string | null): void {
@@ -107,7 +108,7 @@ class AppServices {
     this.foreground = value;
   }
 
-  /** HostPage：保存并按新地址重建服务面（旧连接先断）。 */
+  /** HostPage: save and rebuild the service surface at the new address (tear down old connections first). */
   async configure(baseUrl: string): Promise<void> {
     const ctx = this.requireContext();
     await saveBaseUrl(ctx, baseUrl);
@@ -124,17 +125,17 @@ class AppServices {
       deviceId: config.deviceId,
       deviceName: config.deviceName,
       ...planeUrls(config.baseUrl),
-      // code/ 层 framework-free：把偏好镜像的读法作为 getter 注入。
+      // The code/ layer is framework-free: inject the preference mirror read as a getter.
       wordFilterEnabled: () => wordFilterEnabledCache(),
     });
   }
 
-  /** 推送偏好（通知中心设置卡读写）：内存镜像同步 Notify.ts 的判定面。 */
+  /** Push preferences (read/write from the notification center settings card): an in-memory mirror synced to Notify.ts's decision surface. */
   get notifySettings(): NotifySettings | null {
     return this.notifySettingsRef;
   }
 
-  /** 从 preferences 预载推送偏好并落地系统通知开关；失败取默认值。 */
+  /** Preload push preferences from preferences and apply the system notification switch; on failure take the defaults. */
   async loadNotifySettings(): Promise<NotifySettings> {
     try {
       const ctx = this.requireContext();
@@ -149,7 +150,7 @@ class AppServices {
     }
   }
 
-  /** 设置卡写入：落盘 + 更新内存镜像 + 落地系统通知开关。 */
+  /** Settings-card write: persist + update the in-memory mirror + apply the system notification switch. */
   async setNotifySettings(settings: NotifySettings): Promise<void> {
     const ctx = this.requireContext();
     await saveNotifySettings(ctx, settings);
@@ -157,12 +158,12 @@ class AppServices {
     this.notifySettingsRef = settings;
   }
 
-  /** 词库过滤开关（ProfilePage 设置卡读写）：读走内存镜像（同步路径）。 */
+  /** Word filter switch (read/write from the ProfilePage settings card): reads go through the in-memory mirror (synchronous path). */
   get wordFilterEnabled(): boolean {
     return wordFilterEnabledCache();
   }
 
-  /** 从 preferences 预载词库过滤开关；失败取默认值（开）。 */
+  /** Preload the word filter switch from preferences; on failure take the default (on). */
   async loadWordFilterSettings(): Promise<boolean> {
     try {
       return await loadWordFilterSettings(this.requireContext());
@@ -172,26 +173,28 @@ class AppServices {
     }
   }
 
-  /** 设置卡写入：落盘 + 更新内存镜像（ChatApi 下一次发送即生效）。 */
+  /** Settings-card write: persist + update the in-memory mirror (takes effect on ChatApi's next send). */
   async setWordFilterEnabled(enabled: boolean): Promise<void> {
     const ctx = this.requireContext();
     await saveWordFilterEnabled(ctx, enabled);
   }
 
   /**
-   * LoginPage：主聊天登录（失败回错误码），成功后四个附属平面并行
-   * best-effort 登录（任一挂了聊天照常，特性面各自隐藏），并申请通知
-   * 权限 + 接线消息通知。
+   * LoginPage: chat main login (failures return the error code); on success the four
+   * auxiliary planes log in in parallel best-effort (if any fails chat continues and
+   * its feature surfaces hide individually), then notification permission is requested
+   * and message notifications are wired up.
    */
   async loginAll(userId: string): Promise<number> {
     const services = this.servicesRef;
     if (!services) {
-      // 理论不可达（守卫页保证先 configure）；按内部错误返回。
+      // Theoretically unreachable (the guard page guarantees configure first); return an internal error.
       return 1;
     }
     const code = await services.api.login(userId);
     if (code !== 0) return code;
-    // 登录成功后预载推送偏好（与通知权限申请同节奏）；失败走默认值，不阻断。
+    // After a successful login, preload push preferences (in step with requesting notification
+    // permission); failures fall back to defaults and do not block.
     void this.loadNotifySettings();
     this.wireNotifications();
     void ensureNotificationPermission();
@@ -217,7 +220,7 @@ class AppServices {
     return 0;
   }
 
-  /** 全平面登出（对齐 web 端 signOut）。 */
+  /** Log out of all planes (aligned with the web side's signOut). */
   async logoutAll(): Promise<void> {
     const services = this.servicesRef;
     if (!services) return;
@@ -225,7 +228,7 @@ class AppServices {
     services.partyApi?.logout();
     services.voiceApi?.logout();
     services.gamePresenceApi?.logout();
-    // 设备面登出只是断连 + 面板隐藏，失败不阻断主流程。
+    // Logging out of the device plane only disconnects + hides the panel; failure does not block the main flow.
     try {
       services.deviceApi?.logout();
     } catch {
@@ -235,7 +238,7 @@ class AppServices {
     this.detachNotifications();
   }
 
-  /** EntryAbility.onDestroy：断开全部连接。 */
+  /** EntryAbility.onDestroy: disconnect everything. */
   shutdown(): void {
     this.detachNotifications();
     this.teardownServices();
@@ -289,7 +292,7 @@ class AppServices {
 
   private requireContext(): common.UIAbilityContext {
     if (!this.context) {
-      // EntryAbility.onCreate 先于一切页面生命周期，缺绑定为编程错误。
+      // EntryAbility.onCreate precedes all page lifecycles; missing bind is a programming error.
       throw new Error('AppServices: context not bound');
     }
     return this.context;
@@ -303,12 +306,14 @@ function conversationTitle(channelKey: string): string {
   return channelKey.startsWith('g:') ? channelKey.slice(2) : channelKey;
 }
 
-/** 鸿蒙 WebSocket 工厂：createServices 的必传注入点。 */
+/** Harmony WebSocket factory: the required injection point for createServices. */
 const wsFactory = (url: string): WebSocketLike => new HarmonyWebSocket(url);
 
-// ArkTS 无 DecompressionStream：把平台 gzip 解压器（@ohos.zlib）装进共享
-// 协议核的注入缝，历史读回的拆封钩子照常走共享 msg_map。登录尚未声明
-// supports_gzip，服务端对未声明会话永远发明文，此注入当前为待验证的预备面。
+// ArkTS has no DecompressionStream: the platform gzip decompressor (@ohos.zlib) is installed into
+// the shared protocol core's injection seam, and the history read-back unwrap hook goes through
+// the shared msg_map as usual. Login does not yet declare supports_gzip, and the server always
+// sends plaintext to sessions that did not declare it, so this injection is currently an
+// unverified preparation surface.
 installHarmonyGzipDecompressor();
 
 export const appServices = new AppServices();

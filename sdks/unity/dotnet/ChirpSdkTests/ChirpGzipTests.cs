@@ -8,8 +8,8 @@ using Chirp.Sdk;
 using Google.Protobuf;
 using Xunit;
 
-/// <summary>消息压缩消费面：gzip 原语 + GET_HISTORY 双形态拆封
-/// (game_chat_features P2)。镜像 C++/TS 三端同形语义。</summary>
+/// <summary>Message compression consumer surface: gzip primitives + GET_HISTORY dual-shape unwrapping
+/// (game_chat_features P2). Mirrors the same semantics across the C++/TS sides.</summary>
 public class ChirpGzipTests
 {
     private static Task Settle() => FakeTransport.SettleAsync();

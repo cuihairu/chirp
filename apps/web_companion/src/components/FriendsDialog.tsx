@@ -44,13 +44,15 @@ export default function FriendsDialog({
   const selfId = useStoreValue(auth).userId ?? '';
   const friendState = useStoreValue(friends);
   const presenceState = useStoreValue(presence);
-  // 在线新鲜度按墙上时钟判 TTL 过期;时钟走状态(渲染期禁 Date.now())。
+  // Online freshness judges TTL expiry by wall clock; the clock goes through
+  // state (Date.now() is forbidden during render).
   const now = useNow(15_000);
   const [addId, setAddId] = useState('');
   const [error, setError] = useState<string | null>(null);
-  // 好友上线通知开关(3025/3027):打开面板拉当前偏好,切换即 SET。社交面
-  // 不可用时 getNotifyPrefs 回 null,按缺省全开渲染并保持可切(SET 失败静默,
-  // 下次打开重拉)。
+  // Friend-online notify switch (3025/3027): pull the current pref when the
+  // panel opens; toggling issues SET. When the social plane is unavailable,
+  // getNotifyPrefs returns null, so we render the default (all on) and keep it
+  // switchable (SET fails silently; re-pulled next open).
   const [notifyOn, setNotifyOn] = useState(true);
   useEffect(() => {
     if (!open || !socialApi) return;
@@ -60,8 +62,9 @@ export default function FriendsDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // 防骚扰私聊限制开关(2255-2257):同一面板形态,打开拉当前值(不可用回
-  // null 按缺省关渲染),切换即 SET(失败静默,下次打开重拉)。
+  // Anti-harassment DM restriction switch (2255-2257): same panel shape, pull the
+  // current value on open (unavailable returns null, render the default off),
+  // toggling issues SET (fails silently, re-pulled next open).
   const [dmRestricted, setDmRestricted] = useState(false);
   useEffect(() => {
     if (!open || !chatApi) return;

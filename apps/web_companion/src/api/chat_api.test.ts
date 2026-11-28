@@ -124,8 +124,8 @@ describe('ChatApi.login', () => {
   });
 
   it('declares the login level on the wire request', async () => {
-    // 世界频道等级门槛（game_chat_features P1）：level 随 LOGIN 上行；
-    // 伴侣面缺省 0 = 未声明。
+    // World-channel level gate (game_chat_features P1): level is sent with LOGIN;
+    // the companion surface defaults to 0 (undeclared).
     const h = makeHarness();
     h.conn.setResponder(async () => ({ code: 0 }));
     await h.api.login(SELF, 9);
@@ -1072,7 +1072,7 @@ describe('ChatApi receipts and groups', () => {
     await h.api.refreshGroups();
 
     const keys = h.conversations.get().conversations.map((c) => c.key);
-    // 名册外群（临时频道到点 / 退群）本地消失；私聊不参与名册修剪。
+    // Groups absent from the roster disappear locally (temporary-channel expiry / leave); DMs are not subject to roster pruning.
     expect(keys).not.toContain('g:gone');
     expect(keys).toContain('p:user_a|user_x');
   });

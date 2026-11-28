@@ -128,8 +128,9 @@ void HandleLogin(const std::shared_ptr<chirp::network::Session>& session,
     // drop every chat packet for token-authenticated deployments (the
     // game-plane shape, where game_chat verifies tokens locally).
     if (!resp.user_id().empty()) {
-      // 多端在线（P0）：槽位键 (user, platform)——同 platform 顶号、跨
-      // platform 共存；初始清单随响应下发，其余在线端收到上线事件。
+      // Multi-device online (P0): slot key (user, platform) -- same platform
+      // takes over, cross-platform coexists; the initial roster goes out with
+      // the response and other online devices receive a presence event.
       auto old = chirp::network::BindAuthenticatedSession(state, resp.user_id(), resp.session_id(),
                                                           req.device_id(), session,
                                                           req.platform());
@@ -187,8 +188,9 @@ void HandleLogin(const std::shared_ptr<chirp::network::Session>& session,
       CHIRP_GAUGE_INC("chirp_game_gateway_sessions");
     }
     CHIRP_COUNTER("chirp_game_gateway_logins_total", 1);
-    // 多端在线（P0）：初始在线端清单（不含本会话）随登录响应下发，其余
-    // 在线端收到本端上线事件。
+    // Multi-device online (P0): the initial online-device roster (excluding
+    // this session) goes out with the login response, and other online
+    // devices receive this device's presence event.
     chirp::network::FillOnlineDevices(state, user_id, &resp, session.get());
     chirp::network::BroadcastDevicePresence(state, user_id, req.platform(),
                                             chirp::network::NormalizeDeviceId(req.device_id()),
@@ -269,7 +271,8 @@ void HandleLogout(const std::shared_ptr<chirp::network::Session>& session,
           redis_mgr->AsyncRelease(removed_user_id.empty() ? req.user_id() : removed_user_id,
                                   removed_platform);
         }
-        // 多端在线（P0）：确认释放才广播下线（被顶的旧会话不广播）。
+        // Multi-device online (P0): only a confirmed release broadcasts the
+        // presence drop; a kicked old session does not broadcast.
         if (!removed_user_id.empty()) {
           chirp::network::BroadcastDevicePresence(state, removed_user_id, removed_platform,
                                                   removed_device_id, /*online=*/false);
@@ -344,10 +347,12 @@ void HandleClientPacket(const std::shared_ptr<chirp::network::SessionRegistry>& 
   }
   default: {
     const auto id = static_cast<int>(pkt.msg_id());
-    // 2248（SEARCH_MESSAGE_REQ）先于 chat 2xxx 通配路由：检索走 search 桥
-    // 的 per-client 管道，降级语义（不踢、断管回 SERVER_UNAVAILABLE、自动
-    // 重拨）都在桥内。search 未配置（search_bridge 为空）时落回 chat 通配，
-    // 与接 search 之前的边界行为字节一致。
+    // 2248 (SEARCH_MESSAGE_REQ) is routed ahead of the chat 2xxx wildcard:
+    // search goes through the search bridge's per-client pipe, whose
+    // degradation semantics (no kick, pipe drop returns SERVER_UNAVAILABLE,
+    // automatic redial) all live inside the bridge. When search is not
+    // configured (search_bridge is empty) it falls back to the chat wildcard,
+    // byte-identical to the boundary behavior before search was attached.
     if (search_bridge != nullptr && id == chirp::gateway::SEARCH_MESSAGE_REQ) {
       if (!chirp::network::GetAuthenticatedSession(state, session).user_id.empty()) {
         search_bridge->ForwardPacket(session.get(), pkt, id);
@@ -373,7 +378,8 @@ void HandleClientPacket(const std::shared_ptr<chirp::network::SessionRegistry>& 
 } // namespace
 
 int main(int argc, char** argv) {
-  // 崩溃采集:main 首条语句,早于一切 flag/日志初始化(见 CRASH_COLLECTION.md)。
+  // Crash collection: the first statement in main, before any flag/log
+  // initialization (see CRASH_COLLECTION.md).
   chirp::common::crash::Initialize(argc, argv);
   using chirp::common::Logger;
 
@@ -424,8 +430,9 @@ int main(int argc, char** argv) {
     bridge = std::make_unique<chirp::gateway::ServiceBridge>(io, chat_host, chat_port,
                                                              chat_service_id, chat_service_secret);
   }
-  // 检索管道（2248 专用，降级失败语义）：与 chat 桥同门（service_id/
-  // secret 复用 chat 配置，search 侧 --gateway_service_secret 相同即可）。
+  // Search pipe (dedicated to 2248, with degradation semantics): same gate as
+  // the chat bridge (service_id/secret reuse the chat configuration; the
+  // search side just needs the same --gateway_service_secret).
   std::unique_ptr<chirp::gateway::ServiceBridge> search_bridge;
   if (!search_host.empty()) {
     search_bridge = std::make_unique<chirp::gateway::ServiceBridge>(
@@ -439,7 +446,8 @@ int main(int argc, char** argv) {
         io, redis_host, redis_port, instance_id, redis_ttl_seconds,
         // The payload carries the normalized platform: kick exactly the
         // session logged in from the same platform, other platforms coexist
-        // (多端在线顶号的跨实例半边，槽位键与本地 registry 一致).
+        // (cross-instance half of multi-device takeover, slot key consistent
+        // with the local registry).
         [state](const std::string& user_id, const std::string& platform) {
           if (auto s = chirp::network::GetSession(state, user_id, platform)) {
             KickSession(s, "login from another gateway instance");
@@ -474,7 +482,8 @@ int main(int argc, char** argv) {
       if (redis_mgr) {
         redis_mgr->AsyncRelease(user_id, platform);
       }
-      // 多端在线（P0）：确认释放才广播下线。
+      // Multi-device online (P0): only a confirmed release broadcasts the
+      // presence drop.
       if (!user_id.empty()) {
         chirp::network::BroadcastDevicePresence(state, user_id, platform, device_id,
                                                 /*online=*/false);

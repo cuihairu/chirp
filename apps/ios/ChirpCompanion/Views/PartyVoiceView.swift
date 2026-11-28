@@ -2,9 +2,11 @@ import ChirpAppCore
 import ChirpProtos
 import SwiftUI
 
-/// 组队/语音合并面板(08 稿 token 化,P4d):两个副平面一个 sheet,避免
-/// toolbar 图标挤爆。游戏在线状态偏好已移去设备面板(与 android/09 稿
-/// 同位)。任一面失败静默降级——notice 行提示,其余段照常。
+/// Combined party/voice panel (tokenized per draft 08, P4d): two auxiliary
+/// planes share one sheet so the toolbar icons do not overflow. The game
+/// online-status preference has moved to the devices panel (same placement
+/// as Android/draft 09). If either plane fails it degrades silently — the
+/// notice row says so, and the remaining sections render as usual.
 struct PartyVoiceView: View {
     @EnvironmentObject var model: AppModel
     @State private var inviteTarget = ""
@@ -44,7 +46,7 @@ struct PartyVoiceView: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    // ---- 组队邀请 -------------------------------------------------------------
+    // ---- Party invitations ----------------------------------------------------
 
     @ViewBuilder private var partyInvitesSection: some View {
         if !model.partyInvites.isEmpty {
@@ -89,7 +91,7 @@ struct PartyVoiceView: View {
         }
     }
 
-    // ---- 组队 ----------------------------------------------------------------
+    // ---- Party ---------------------------------------------------------------
 
     private var partySection: some View {
         Section {
@@ -190,7 +192,7 @@ struct PartyVoiceView: View {
         .listRowSeparator(.hidden)
     }
 
-    // ---- 语音房间 ------------------------------------------------------------
+    // ---- Voice rooms ---------------------------------------------------------
 
     private var voiceSection: some View {
         Section {
@@ -279,7 +281,8 @@ struct PartyVoiceView: View {
                         .foregroundStyle(Theme.textTertiary)
                 }
                 Spacer(minLength: 8)
-                // 图标徽记:拒听(danger)优先于闭麦(warn),与 08 稿语义一致。
+                // Icon badge: deafened (danger) takes priority over muted
+                // (warn), matching draft 08's semantics.
                 if participant.deafened == true {
                     Image(systemName: "speaker.slash")
                         .font(.system(size: 13))
@@ -337,7 +340,7 @@ struct PartyVoiceView: View {
         }
     }
 
-    // ---- 共用件 ---------------------------------------------------------------
+    // ---- Shared components ----------------------------------------------------
 
     private func sectionHeader(_ title: String) -> some View {
         SectionLabel(text: title)

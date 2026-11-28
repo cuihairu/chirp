@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
   // the connection but never replies keeps this client hanging forever.
   if (timeout_ms > 0) {
 #ifdef _WIN32
-    // Winsock 的 SO_RCVTIMEO 收 DWORD 毫秒(POSIX 是 struct timeval)。
+    // Winsock's SO_RCVTIMEO takes DWORD milliseconds (POSIX takes struct timeval).
     const DWORD ms = static_cast<DWORD>(timeout_ms);
     ::setsockopt(sock.native_handle(), SOL_SOCKET, SO_RCVTIMEO,
                  reinterpret_cast<const char*>(&ms), sizeof(ms));

@@ -284,7 +284,8 @@ TEST_F(SocialServiceTest, SameDeviceRebindKicksOldSession) {
 }
 
 TEST_F(SocialServiceTest, DifferentPlatformsCoexist) {
-  // 多端在线：跨 platform 共存（同 device 不同 platform 也互不干扰）。
+  // Multi-device online: coexistence across platforms (same device on
+  // different platforms also leaves each other alone).
   auto phone = Login("user_a", "phone", "ios");
   auto desktop = Login("user_a", "desktop", "web");
   auto sessions = chirp::network::GetUserSessions(state_->registry, "user_a");
@@ -717,12 +718,13 @@ TEST_F(SocialServiceTest, DisconnectWithoutLoginIsSilent) {
 }
 
 // ---------------------------------------------------------------------------
-// 好友上线通知（P1，可关闭）：3025-3029
+// Friend online notify (P1, opt-out): 3025-3029
 // ---------------------------------------------------------------------------
 
 TEST_F(SocialServiceTest, LoginTransitionFiresFriendOnlineNotify) {
-  // a 的花名册行决定 a 上线时谁收通知（与 LoginBroadcastsOnlineToFriendsOnly
-  // 的播种方向一致）；b 是好友、x 不是。
+  // a's roster row decides who gets notified when a comes online (seeded in
+  // the same direction as LoginBroadcastsOnlineToFriendsOnly); b is a friend,
+  // x is not.
   state_->friends["user_a"].insert("user_b");
   state_->friends["user_x"];
 
@@ -739,7 +741,8 @@ TEST_F(SocialServiceTest, LoginTransitionFiresFriendOnlineNotify) {
   ASSERT_TRUE(notify.ParseFromString(body));
   EXPECT_EQ(notify.user_id(), "user_a");
   EXPECT_EQ(notify.status(), chirp::social::ONLINE);
-  // 非好友不收；花名册 PRESENCE_NOTIFY 照常（不受本功能影响）。
+  // Non-friends receive nothing; the roster PRESENCE_NOTIFY still fires
+  // (unaffected by this feature).
   EXPECT_EQ(CountNotify(*x, chirp::gateway::FRIEND_ONLINE_NOTIFY), 0);
   EXPECT_EQ(CountNotify(*b, chirp::gateway::PRESENCE_NOTIFY), 1);
 }
@@ -759,7 +762,8 @@ TEST_F(SocialServiceTest, FriendOnlineNotifySuppressedByPrefs) {
 
   Login("user_a");
 
-  // 开关只压 FRIEND_ONLINE_NOTIFY：花名册 PRESENCE_NOTIFY 仍到达。
+  // The toggle only suppresses FRIEND_ONLINE_NOTIFY: the roster
+  // PRESENCE_NOTIFY still arrives.
   EXPECT_EQ(CountNotify(*b, chirp::gateway::FRIEND_ONLINE_NOTIFY), 0);
   EXPECT_EQ(CountNotify(*b, chirp::gateway::PRESENCE_NOTIFY), 1);
 }
@@ -773,7 +777,7 @@ TEST_F(SocialServiceTest, NotifyPrefsDefaultOnAndRoundTrip) {
   chirp::social::GetNotifyPrefsResponse get_resp;
   ASSERT_TRUE(LastBody(*a, &get_resp));
   ASSERT_EQ(get_resp.code(), chirp::common::OK);
-  EXPECT_TRUE(get_resp.prefs().friend_online_notify());  // 缺省全开
+  EXPECT_TRUE(get_resp.prefs().friend_online_notify());  // defaults all-on
 
   chirp::social::SetNotifyPrefsRequest set;
   set.set_user_id("user_a");
@@ -793,14 +797,14 @@ TEST_F(SocialServiceTest, NotifyPrefsDefaultOnAndRoundTrip) {
   ASSERT_TRUE(LastBody(*a, &set_resp));
   EXPECT_TRUE(set_resp.prefs().friend_online_notify());
 
-  // prefs 子消息缺失 = 参数不完整，不静默当关。
+  // A missing prefs submessage = incomplete params, not silently treated as off.
   chirp::social::SetNotifyPrefsRequest bare;
   bare.set_user_id("user_a");
   Deliver(chirp::gateway::SET_NOTIFY_PREFS_REQ, 5, bare.SerializeAsString(), a);
   ASSERT_TRUE(LastBody(*a, &set_resp));
   EXPECT_EQ(set_resp.code(), chirp::common::INVALID_PARAM);
 
-  // 未登录会话过不了 RequireUser。
+  // A not-logged-in session cannot pass RequireUser.
   chirp::social::GetNotifyPrefsRequest anon;
   anon.set_user_id("user_a");
   Deliver(chirp::gateway::GET_NOTIFY_PREFS_REQ, 6, anon.SerializeAsString());
@@ -814,7 +818,8 @@ TEST_F(SocialServiceTest, FriendOnlineNotifyOnlyOnOfflineFlip) {
   auto a = Login("user_a");
   auto b = Login("user_b");
 
-  // a 已在线：AWAY/DND 等非 OFFLINE 间切换不算上线，不补发。
+  // a is already online: switching among non-OFFLINE states (AWAY/DND etc.)
+  // is not a coming-online and fires no notify.
   chirp::social::SetPresenceRequest set;
   set.set_user_id("user_a");
   set.set_status(chirp::social::AWAY);
@@ -825,7 +830,8 @@ TEST_F(SocialServiceTest, FriendOnlineNotifyOnlyOnOfflineFlip) {
   EXPECT_EQ(CountNotify(*b, chirp::gateway::FRIEND_ONLINE_NOTIFY), 0);
   EXPECT_EQ(CountNotify(*b, chirp::gateway::PRESENCE_NOTIFY), 1);
 
-  // 显式下线再回 ONLINE 是一次 OFFLINE→非 OFFLINE 跃迁：补发一次。
+  // An explicit offline then back to ONLINE is an OFFLINE→non-OFFLINE
+  // transition: one notify is sent.
   set.set_status(chirp::social::OFFLINE);
   Deliver(chirp::gateway::SET_PRESENCE_REQ, 2, set.SerializeAsString(), a);
   ASSERT_TRUE(LastBody(*a, &resp));
@@ -937,7 +943,8 @@ TEST_F(SocialRedisTest, NotifyPrefsSurviveRestore) {
   ASSERT_TRUE(LoadSocialState(redis_, restored));
   ASSERT_EQ(restored->notify_prefs.count("user_a"), 1u);
   EXPECT_FALSE(restored->notify_prefs["user_a"].friend_online_notify());
-  // 未显式设置过的用户没有快照，装载后仍走缺省全开。
+  // Users who never set prefs explicitly have no snapshot and still fall back
+  // to the all-on defaults after a load.
   EXPECT_EQ(restored->notify_prefs.count("user_b"), 0u);
 }
 
@@ -1000,7 +1007,7 @@ TEST_F(SocialRedisTest, PresenceSnapshotKeepsTtlKey) {
 
 
 // ---------------------------------------------------------------------------
-// 游戏在线状态 overlay (chat chirp:game_presence:events -> friends)
+// Game presence overlay (chat chirp:game_presence:events -> friends)
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -1036,7 +1043,7 @@ TEST_F(SocialServiceTest, ReleasedGameAssertionFallsBackToBase) {
   ConsumeGamePresenceEvent(state_, kEventsChannel, PresenceEventBody("user_b", "g1", true));
   EXPECT_EQ(EffectivePresence(state_, "user_b").status(), chirp::social::IN_GAME);
 
-  // 退出游戏(断言失效)→ 状态自然下线:回到基础的 ONLINE。
+  // Leaving the game (assertion cleared) → the status drops naturally: back to the base ONLINE.
   ConsumeGamePresenceEvent(state_, kEventsChannel, PresenceEventBody("user_b", "g1", false));
   const auto info = EffectivePresence(state_, "user_b");
   EXPECT_EQ(info.status(), chirp::social::ONLINE);
@@ -1177,8 +1184,9 @@ TEST_F(SocialServiceTest, MalformedOrOffChannelEventsAreIgnored) {
 }
 
 TEST_F(SocialServiceTest, SetPresenceAfterGameAssertionStillPresentsInGame) {
-  // 基础状态与游戏断言互不覆盖:SET_PRESENCE AWAY 只是 base,正在游戏中
-  // 仍然是更具体的事实。
+  // The base status and the game assertion do not overwrite each other:
+  // SET_PRESENCE AWAY is only the base; being in a game remains the more
+  // specific fact.
   auto b = Login("user_b");
   ConsumeGamePresenceEvent(state_, kEventsChannel, PresenceEventBody("user_b", "g1", true));
 
@@ -1199,7 +1207,8 @@ TEST_F(SocialServiceTest, GameAssertionFromOfflineFiresFriendOnline) {
   state_->friends["user_a"].insert("user_b");
   auto b = Login("user_b");
 
-  // 无会话玩家被游戏平面断言进游戏：有效状态 OFFLINE→IN_GAME，补发。
+  // A session-less player is asserted in-game by the game plane: effective
+  // status OFFLINE→IN_GAME, notify fired.
   ConsumeGamePresenceEvent(state_, kEventsChannel,
                            PresenceEventBody("user_a", "g1", true));
   ASSERT_EQ(CountNotify(*b, chirp::gateway::FRIEND_ONLINE_NOTIFY), 1);
@@ -1211,16 +1220,17 @@ TEST_F(SocialServiceTest, GameAssertionFromOfflineFiresFriendOnline) {
   EXPECT_EQ(notify.status(), chirp::social::IN_GAME);
   EXPECT_EQ(notify.status_message(), "g1");
 
-  // IN_GAME→IN_GAME（换游戏）不是上线，不重复补发；逐个退到 OFFLINE 也不发。
+  // IN_GAME→IN_GAME (switching games) is not a coming-online and fires no
+  // repeat; exiting one by one down to OFFLINE fires none either.
   ConsumeGamePresenceEvent(state_, kEventsChannel,
                            PresenceEventBody("user_a", "g2", true));
   ConsumeGamePresenceEvent(state_, kEventsChannel,
-                           PresenceEventBody("user_a", "g2", false));  // 还在 g1，仍 IN_GAME
+                           PresenceEventBody("user_a", "g2", false));  // still in g1, remains IN_GAME
   ConsumeGamePresenceEvent(state_, kEventsChannel,
-                           PresenceEventBody("user_a", "g1", false));  // 退光 → OFFLINE
+                           PresenceEventBody("user_a", "g1", false));  // all exited → OFFLINE
   EXPECT_EQ(CountNotify(*b, chirp::gateway::FRIEND_ONLINE_NOTIFY), 1);
 
-  // 再次上线（OFFLINE→IN_GAME）再发一次。
+  // Coming online again (OFFLINE→IN_GAME) fires once more.
   ConsumeGamePresenceEvent(state_, kEventsChannel,
                            PresenceEventBody("user_a", "g1", true));
   EXPECT_EQ(CountNotify(*b, chirp::gateway::FRIEND_ONLINE_NOTIFY), 2);
@@ -1748,7 +1758,7 @@ TEST_F(SocialServiceTest, LoadSkipsCorruptAndBareKeySnapshots) {
   EXPECT_TRUE(fresh->blocked.empty());
 }
 
-// --- notify prefs 请求面边界与降级 -----------------------------------------
+// --- notify prefs request-face edges and degrade ---------------------------
 
 TEST_F(SocialServiceTest, SetNotifyPrefsRejectsGarbageBody) {
   auto a = Login("user_a");
@@ -1776,7 +1786,8 @@ TEST_F(SocialServiceTest, GetNotifyPrefsRejectsGarbageBody) {
 }
 
 TEST_F(SocialRedisTest, SetNotifyPrefsSurvivesDeadRedis) {
-  // 写穿快照失败只留告警，在线开关照常生效并回 OK（尽力而为语义）。
+  // A write-through snapshot failure only logs a warning; the online toggle
+  // still takes effect and answers OK (best-effort semantics).
   auto dead = std::make_shared<chirp::network::RedisClient>("127.0.0.1", static_cast<uint16_t>(1));
   auto a = Login("user_a");
   redis_ = dead;

@@ -2,7 +2,7 @@ import ChirpProtos
 import XCTest
 @testable import ChirpAppCore
 
-/// 多端在线数据面(P4b):平台键控一槽、offline 保留、排序、reset。
+/// Multi-device presence data plane (P4b): one slot keyed by platform, offline retention, ordering, reset.
 final class OnlineDeviceIndexTests: XCTestCase {
     private var index: OnlineDeviceIndex!
 
@@ -23,7 +23,7 @@ final class OnlineDeviceIndexTests: XCTestCase {
     }
 
     func testSamePlatformReplacesSlot() {
-        // 同平台重登顶掉旧会话:一平台至多一槽,后到为准。
+        // A re-login on the same platform displaces the old session: at most one slot per platform, latest wins.
         index.apply(presence("web", "web-1", true), nowMs: 1_000)
         index.apply(presence("web", "web-2", true), nowMs: 1_100)
         let entries = index.entries()
@@ -33,7 +33,7 @@ final class OnlineDeviceIndexTests: XCTestCase {
     }
 
     func testOfflineEntryRetainedAsLastSeen() {
-        // offline 不删条目:面板展示 last-seen 形状(web 无 TTL 同口径)。
+        // offline does not delete entries: the panel shows a last-seen shape (same contract as web's no-TTL behavior).
         index.apply(presence("web", "web-1", true), nowMs: 1_000)
         index.apply(presence("web", "web-1", false), nowMs: 1_200)
         let entries = index.entries()
@@ -51,7 +51,7 @@ final class OnlineDeviceIndexTests: XCTestCase {
     }
 
     func testBatchApplyAndEmptyPlatformNormalizes() {
-        // 登录清单是批量;空 platform 归一成 default 不当独立空键。
+        // Login lists arrive in batches; an empty platform is normalized to default, not kept as a separate empty key.
         index.apply(
             [
                 presence("web", "w", true),
@@ -67,7 +67,7 @@ final class OnlineDeviceIndexTests: XCTestCase {
         index.apply(presence("web", "w", true), nowMs: 1)
         index.reset()
         XCTAssertTrue(index.entries().isEmpty)
-        // reset 后新账号事件照常从零记账。
+        // After reset, the new account's events are accounted from zero as usual.
         index.apply(presence("android", "a", true), nowMs: 2)
         XCTAssertEqual(index.entries().map(\.platform), ["android"])
     }

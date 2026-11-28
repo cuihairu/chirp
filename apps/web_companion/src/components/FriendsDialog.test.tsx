@@ -121,7 +121,7 @@ describe('FriendsDialog', () => {
 
   it('loads the friend-online notify pref and toggles it (3025/3027)', async () => {
     const social = new FakeChatConnection();
-    let pref = false; // 服务端记着的值：关
+    let pref = false; // value stored on the server: off
     social.setResponder(async (msgId, req) => {
       if (msgId === MsgID.GET_NOTIFY_PREFS_REQ) {
         return { code: 0, prefs: { friendOnlineNotify: pref } };
@@ -136,7 +136,7 @@ describe('FriendsDialog', () => {
       socialConn: social,
     });
 
-    // 打开面板拉当前偏好（服务端记着关）。
+    // Opening the panel pulls the current pref (server remembers off).
     await waitFor(() =>
       expect(social.requests.some((r) => r.msgId === MsgID.GET_NOTIFY_PREFS_REQ)).toBe(true),
     );
@@ -145,7 +145,7 @@ describe('FriendsDialog', () => {
       .querySelector('input') as HTMLInputElement;
     await waitFor(() => expect(input.checked).toBe(false));
 
-    // 打开开关 → SET_NOTIFY_PREFS 带显式 true 上线。
+    // Turning the switch on → SET_NOTIFY_PREFS goes out with an explicit true.
     fireEvent.click(input);
     await waitFor(() => expect(input.checked).toBe(true));
     const setReq = social.requests.find((r) => r.msgId === MsgID.SET_NOTIFY_PREFS_REQ);
@@ -154,8 +154,8 @@ describe('FriendsDialog', () => {
   });
 
   it('loads the dm restriction switch and toggles it (2255-2257)', async () => {
-    // 防骚扰开关走聊天面连接（不是 socialConn）。
-    let enabled = true; // 服务端记着的值：开
+    // The anti-harassment switch goes over the chat-plane connection (not socialConn).
+    let enabled = true; // value stored on the server: on
     const mounted = await renderLoggedIn(
       <FriendsDialog open onClose={vi.fn()} onOpenChannel={vi.fn()} />,
       {
@@ -172,7 +172,7 @@ describe('FriendsDialog', () => {
       },
     );
 
-    // 打开面板拉当前开关（服务端记着开）。
+    // Opening the panel pulls the current switch (server remembers on).
     await waitFor(() =>
       expect(mounted.conn.requests.some((r) => r.msgId === MsgID.GET_DM_RESTRICTION_REQ)).toBe(true),
     );
@@ -181,7 +181,7 @@ describe('FriendsDialog', () => {
       .querySelector('input') as HTMLInputElement;
     await waitFor(() => expect(input.checked).toBe(true));
 
-    // 关掉开关 → SET_DM_RESTRICTION 带显式 false 上线。
+    // Turning the switch off → SET_DM_RESTRICTION goes out with an explicit false.
     fireEvent.click(input);
     await waitFor(() => expect(input.checked).toBe(false));
     const setReq = mounted.conn.requests.find((r) => r.msgId === MsgID.SET_DM_RESTRICTION_REQ);

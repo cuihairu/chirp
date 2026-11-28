@@ -9,8 +9,8 @@
 namespace chirp::chat {
 
 // Minimum send interval per channel in milliseconds (game_chat_features P0
-// 发送频率限制): world 5s, guild 2s, private 1s. 0 = unpaced — team, marquee
-// and any future channel type rely on the blunt per-user gate alone.
+// send-frequency limit): world 5s, guild 2s, private 1s. 0 = unpaced -- team,
+// marquee and any future channel type rely on the blunt per-user gate alone.
 int64_t MinSendIntervalMs(ChannelType type);
 
 // Per-user, per-channel send pacing. Handlers run on the connection's io

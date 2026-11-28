@@ -62,9 +62,9 @@ export interface Services {
   partyState: Store<PartyState>;
   voiceState: Store<VoiceState>;
   devices: Store<DeviceState>;
-  /** 多端在线（P0）：本账号其他在线端清单。 */
+  /** Multi-device presence (P0): the list of other online devices under this account. */
   onlineDevices: Store<OnlineDevicesState>;
-  /** 游戏在线状态（P0）：开关与当前生效的游戏清单。 */
+  /** Game presence (P0): the switch and the currently active game list. */
   gamePresence: Store<GamePresenceState>;
 }
 

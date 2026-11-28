@@ -25,16 +25,16 @@ struct MessageRouter::Impl {
   std::string host;
   uint16_t port;
 
-  // Redis 客户端（用于发布）
+  // Redis client (used for publishing)
   std::unique_ptr<RedisClient> publisher;
 
-  // Redis 订阅者
+  // Redis subscriber
   std::unique_ptr<RedisSubscriber> subscriber;
 
-  // 订阅的频道集合
+  // Set of subscribed channels
   std::set<std::string> subscribed_channels;
 
-  // 订阅回调映射
+  // Subscription callback map
   std::unordered_map<std::string, SubscribeCallback> subscriptions;
 
   // Guards the two containers above: mutated on the caller's thread
@@ -44,7 +44,7 @@ struct MessageRouter::Impl {
   // while holding it, which would invert the lock order and deadlock.
   mutable std::mutex state_mu;
 
-  // 运行状态
+  // Runtime state
   std::atomic<bool> running{false};
   std::atomic<bool> connected{false};
 
@@ -67,7 +67,7 @@ struct MessageRouter::Impl {
       return;
     }
 
-    // 设置订阅者回调
+    // Set the subscriber callbacks
     subscriber->SetMessageCallback([this, &io](const std::string& channel, const std::string& message) {
       SubscribeCallback cb;
       {
@@ -78,7 +78,7 @@ struct MessageRouter::Impl {
         }
       }
       if (cb) {
-        // 将回调投递到主 io_context
+        // Post the callback onto the main io_context
         asio::post(io, [cb = std::move(cb), msg = message]() {
           cb(msg);
         });
@@ -94,8 +94,9 @@ struct MessageRouter::Impl {
       chirp::common::Logger::Instance().Info("MessageRouter Redis connected");
       connected = true;
 
-      // 重新订阅之前的频道：先在锁内取快照，锁外再发 SUBSCRIBE，
-      // 与调用方的订阅/退订互不持锁等待。
+      // Re-subscribe to earlier channels: take a snapshot under the lock, then
+      // send SUBSCRIBE outside it, so this and the caller's subscribe/unsubscribe
+      // never wait on each other's lock.
       std::vector<std::string> channels;
       {
         std::lock_guard<std::mutex> lock(state_mu);
@@ -155,7 +156,8 @@ struct MessageRouter::Impl {
     if (subscriber) {
       subscriber->Stop();
     }
-    // subscriber 线程已在 Stop() 内 join，此处已无并发访问；仍走锁保持纪律。
+    // The subscriber thread is already joined inside Stop(), so there is no
+    // concurrent access here; still take the lock to keep the discipline.
     std::lock_guard<std::mutex> lock(state_mu);
     subscribed_channels.clear();
     subscriptions.clear();
@@ -230,12 +232,12 @@ bool MessageRouter::SendChatMessage(const std::string& user_id,
 int64_t MessageRouter::SendChatMessageCount(const std::string& user_id,
                                             const std::string& message,
                                             std::function<bool(const std::string&)> local_send) {
-  // 1. 尝试本地投递
+  // 1. Try local delivery
   if (local_send && local_send(user_id)) {
     return 1;
   }
 
-  // 2. 本地投递失败，通过 Redis Pub/Sub 转发
+  // 2. Local delivery failed: forward via Redis Pub/Sub
   std::string channel = RouterChannels::UserChat(user_id);
   return PublishCount(channel, message);
 }

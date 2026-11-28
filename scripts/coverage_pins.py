@@ -273,19 +273,22 @@ KNOWN_UNCOVERABLE = {
     # exception-cleanup arcs, but MakeDecodeTable is non-throwing so those
     # arcs can never fire.
     ("libs/common/base64.cc", 21),
-    # Search index（message_search 批）的死臂，三类：
-    # ① I/O 类——建表/BEGIN/COMMIT 语句的 step 期失败只剩磁盘 I/O /
-    #   SQLITE_FULL 一类故障，进程内无注入点；prepare 期损坏库形态由
-    #   CorruptDatabaseFailsOpen 在 Open 的 schema 臂覆盖。
-    # ② 二连接篡改下的 prepare 失败臂（del/ins_map/delete/search）——实测
-    #   linked sqlite 在开放事务 + 二连接 DDL 之下错误全部落在 step 期
-    #   （连接内 schema 缓存；篡改测试系列已逐步覆盖各 step 失败臂），同
-    #   语句文本为常量、健康 schema 下 prepare 不会失败。del 臂（220 段）
-    #   由 DeleteMessageFailsWhenMapDropped 实测覆盖（map 被篡改后 del_fts
-    #   的子查询 prepare 即失败），不在此列。151-154/194-198 含 152/195：
-    #   gcov 把多字面量拼接的错误消息续行单独记行，需逐行钉。
-    # ③ UpsertMessage 内 ins_fts.Run 失败的回滚臂（187-188）不可达：fts 镜
-    #   像表受损时事务内先行的 del step 必先失败（同②），ins_map 同理。
+    # Search index (message_search batch) dead arms, of three kinds:
+    # (1) I/O class — step-time failures of the CREATE TABLE / BEGIN / COMMIT statements reduce
+    #   to disk I/O / SQLITE_FULL-type faults, with no in-process injection point; the prepare-time
+    #   corrupted-database shape is covered by CorruptDatabaseFailsOpen on Open's schema arm.
+    # (2) prepare-failure arms under two-connection tampering (del/ins_map/delete/search) — real
+    #   runs of the linked sqlite showed that with an open transaction plus second-connection DDL,
+    #   all errors land in the step phase (per-connection schema cache; the tampering test series
+    #   now covers each step-failure arm in turn), while the statement text is constant and prepare
+    #   cannot fail on a healthy schema. The del arm (block 220) is covered empirically by
+    #   DeleteMessageFailsWhenMapDropped (after the map is tampered with, del_fts's subquery prepare
+    #   fails immediately), so it is not listed here. Lines 151-154/194-198 including 152/195:
+    #   gcov counts continuation lines of multi-literal-concatenated error messages separately,
+    #   so each line must be pinned individually.
+    # (3) The rollback arm for ins_fts.Run failure in UpsertMessage (187-188) is unreachable: when
+    #   the fts mirror table is damaged, the earlier del step in the transaction must fail first
+    #   (same as (2)), and likewise for ins_map.
     ("services/search/src/message_search_index.cc", 114),
     ("services/search/src/message_search_index.cc", 115),
     ("services/search/src/message_search_index.cc", 116),
@@ -496,44 +499,45 @@ KNOWN_UNCOVERABLE = {
     # orderings (user<=peer and peer<user) are covered by the SSO/heap
     # receiver probes.
     ("sdks/core/src/sdk_client.cc", 990),
-    # -- 2026-11-09 LAY-003/004 拆分迁账：main.cc 的这些行原本躺在覆盖率豁免的
-    # 入口文件里（basename main* 被排除），拆出到 *_dispatch.cc 后进入统计。
-    # 均为锁内不变式保护的不可达臂（成员数检查与 RemoveMemberLocked 同一
-    # 临界区，map 不可能分歧；kNoGamePrefix 在外层 if 已被拦下）。
-    # party HandleLeaveParty: members.count(user_id) > 0 刚在 874-880 过检，
-    # 同一锁内 RemoveMemberLocked 重查同一 party、erase 同一成员必然成功，
-    # false 臂不可达（party_service_test 锁前置臂）。
+    # -- 2026-11-09 LAY-003/004 split migration: these lines in main.cc used to sit in coverage-exempt
+    # entry files (basename main* was excluded); after the split into *_dispatch.cc they entered the
+    # statistics. All are unreachable arms protected by lock-held invariants (the member-count check and
+    # RemoveMemberLocked share the same critical section, so the map cannot diverge; kNoGamePrefix is
+    # already intercepted by the outer if).
+    # party HandleLeaveParty: members.count(user_id) > 0 was just checked at 874-880, and RemoveMemberLocked
+    # under the same lock re-queries the same party and erases the same member, so it cannot fail — the
+    # false arm is unreachable (party_service_test pins the lock-guarded arm).
     ("services/party/src/party_dispatch.cc", 883),
     ("services/party/src/party_dispatch.cc", 884),
     ("services/party/src/party_dispatch.cc", 885),
     ("services/party/src/party_dispatch.cc", 886),
-    # party HandleKickPartyMember: members.count(target) > 0 刚在 946-950
-    # 过检，同一临界区内 RemoveMemberLocked 必然成功，false 臂不可达。
+    # party HandleKickPartyMember: members.count(target) > 0 was just checked at 946-950, and
+    # RemoveMemberLocked in the same critical section cannot fail — the false arm is unreachable.
     ("services/party/src/party_dispatch.cc", 951),
     ("services/party/src/party_dispatch.cc", 952),
     ("services/party/src/party_dispatch.cc", 954),
     ("services/party/src/party_dispatch.cc", 955),
-    # party offline 移除：user_to_party 命中（1168-1171 过检）后
-    # RemoveMemberLocked 失败要求 parties/members 与 user_to_party 分歧——
-    # 两个映射永远在同一临界区内成对增删（RemoveMemberLocked 同段 erase），
-    # 不变式不可能破坏。
+    # party offline removal: after the user_to_party hit (checked at 1168-1171), RemoveMemberLocked failing
+    # would require parties/members to diverge from user_to_party — both maps are always inserted and
+    # erased in pairs inside the same critical section (RemoveMemberLocked erases in the same stretch),
+    # so the invariant cannot break.
     ("services/party/src/party_dispatch.cc", 1174),
-    # -- 2026-11-09 LAY-001 拆分迁账：basic 分发表的 game-relay switch 被
-    # 外层 `if (outcome != kNoGamePrefix)` 拦截，kNoGamePrefix case 标签+
-    # break 是防御性不可达臂（源码注释同句）。
+    # -- 2026-11-09 LAY-001 split migration: the basic dispatch table's game-relay switch is already
+    # intercepted by the outer `if (outcome != kNoGamePrefix)`; the kNoGamePrefix case label + break is a
+    # defensively unreachable arm (the source comment says the same).
     ("services/shared/chat/src/basic_packet_handler.cc", 501),
     ("services/shared/chat/src/basic_packet_handler.cc", 502),
-    # -- 2026-11-09 LAY-002 拆分迁账：main_enhanced.cc 的对应行进入统计。
-    # NPC 改道发布回调的成功臂：SendEventPublish 的回调只有在网关真应答
-    # EVENT_PUBLISH_RESP(OK) 时才走 Info 分支——单测只持有未 Start 的 peer
-    # （fail-fast 失败臂已由 NpcReceiverPublishesUtteranceEvent 覆盖），活链
-    # 路语义由 --smoke-npc 冒烟另行证明；单测无法在不起完整网关握手的前提下
-    # 确定性地驱动回调 OK 臂。
+    # -- 2026-11-09 LAY-002 split migration: the corresponding lines in main_enhanced.cc entered the
+    # statistics. Success arm of the NPC rerouted-publish callback: SendEventPublish's callback only takes
+    # the Info branch when the gateway truly answers EVENT_PUBLISH_RESP(OK) — unit tests only hold a peer
+    # that was never Start()ed (the fail-fast failure arm is covered by NpcReceiverPublishesUtteranceEvent),
+    # and the live-link semantics are proven separately by the --smoke-npc smoke run; a unit test cannot
+    # deterministically drive the callback's OK arm without running the full gateway handshake.
     ("services/shared/chat/src/enhanced_dispatch.cc", 401),
-    # MakeEnhancedRecallRuntime 成员解析器的私聊频道坏 id 防御臂：撤回解析的
-    # channel_id 一律来自发送路径 HybridMessageStore::PrivateChannelId 铸出的
-    # "left|right"（两侧非空，sep 恒在中间），npos/0/尾部分隔的形态不存在于
-    # 任何真实记录。
+    # Defensive arm for bad private-channel ids in MakeEnhancedRecallRuntime's member resolver: the recall
+    # parse's channel_id always comes from the "left|right" cast by HybridMessageStore::PrivateChannelId on
+    # the send path (both sides non-empty, separator always in the middle), so the npos / 0 / trailing-
+    # separator shapes never exist in any real record.
     ("services/shared/chat/src/enhanced_dispatch.cc", 537),
 }
 
@@ -681,7 +685,7 @@ KNOWN_UNCOVERABLE_ARMS = {
         "KickMember post-closure construction unwind edges"),
     ("sdks/core/src/sdk_client.cc", 1399): ((4, 6, 7),
         "FetchGroupInfo post-closure construction unwind edges"),
-    # -- 覆盖率批次5（hybrid_message_store.cc 逐臂审计）----------------------
+    # -- coverage batch 5 (hybrid_message_store.cc per-arm audit) -------------
     # All semantic input classes are exercised for each of the lines below
     # (empty field, non-numeric text, 17-digit heap-allocated field, ERANGE
     # overflow, INT64_MAX-exact boundary, valid values; see
@@ -804,7 +808,7 @@ KNOWN_UNCOVERABLE_ARMS = {
         "at line 576), or lettered (letters fail the c <= '9' upper-bound "
         "arm, which tests cover) - no resolvable name can evaluate a char "
         "below '0' here (re-pinned 534 -> 578 for the resolve-phase drift)"),
-    # -- 覆盖率批次8（2026-09-29 陈旧行钉审计：降格迁移）------------------
+    # -- coverage batch 8 (2026-09-29 stale whole-line pin audit: downgrade migration) -------
     # Each of these lines carried a whole-line KNOWN_UNCOVERABLE pin while
     # every block on the line actually executed (count>0, unexecuted_block
     # false in every gcda context of the audit run) - the pin was deflating

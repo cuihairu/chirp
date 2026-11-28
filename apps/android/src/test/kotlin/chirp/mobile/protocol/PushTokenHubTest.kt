@@ -4,8 +4,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * PushTokenHub：FCM 刷新 → 进程级 latest + 监听扇出的语义钉子。单例状态
- * 跨用例共存（同一 JVM），故每例用独立 token、监听 finally 摘除。
+ * PushTokenHub: semantic pins for FCM refresh → process-wide latest + listener
+ * fan-out. Singleton state is shared across cases (same JVM), so each case
+ * uses its own token and removes its listener in finally.
  */
 class PushTokenHubTest {
 
@@ -15,7 +16,8 @@ class PushTokenHubTest {
         val listener = PushTokenHub.Listener { seen.add(it) }
         PushTokenHub.addListener(listener)
         try {
-            // 单例 latest 可能已被其他用例占位（同 JVM 共存），不跨用例断言初值。
+            // The singleton latest may already be occupied by another case
+            // (same JVM), so don't assert the initial value across cases.
             PushTokenHub.remember("tok-round")
             assertEquals("tok-round", PushTokenHub.latest())
             assertEquals(listOf("tok-round"), seen)
@@ -85,11 +87,11 @@ class PushTokenHubTest {
         var calls = 0
         val listener = PushTokenHub.Listener { token ->
             calls++
-            if (calls == 1) PushTokenHub.remember(token) // 同 token 再入：幂等 no-op
+            if (calls == 1) PushTokenHub.remember(token) // re-entry with the same token: idempotent no-op
         }
         PushTokenHub.addListener(listener)
         try {
-            PushTokenHub.remember("tok-re") // 扇出在锁外，同步返回
+            PushTokenHub.remember("tok-re") // fan-out happens outside the lock, so this returns synchronously
             assertEquals(1, calls)
         } finally {
             PushTokenHub.removeListener(listener)

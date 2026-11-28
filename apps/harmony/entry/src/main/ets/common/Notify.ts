@@ -9,9 +9,11 @@ import {
 } from './NotifySettings';
 
 /**
- * 消息通知接线：权限申请一次（登录成功后用户可感的时机），通知在后台或
- * 非当前会话收到消息时弹出。判定面与 web 端同源（shouldNotifyFor），其后
- * 再看本地推送设置（NotifySettings：总开关/免打扰/仅提及）。
+ * Message notification wiring: request permission once (after a successful login,
+ * when it is perceptible to the user), and pop up notifications for messages
+ * received in the background or outside the current conversation. The decision
+ * surface shares its source with the web side (shouldNotifyFor), then local push
+ * settings are applied (NotifySettings: master switch / do-not-disturb / mentions only).
  */
 let context: common.UIAbilityContext | null = null;
 let permissionRequested = false;
@@ -21,14 +23,14 @@ export function bindNotifyContext(ctx: common.UIAbilityContext): void {
   context = ctx;
 }
 
-/** 登录成功后申请通知权限（用户拒绝则静默降级：仅应用内展示）。 */
+/** Request notification permission after login succeeds (if the user declines, degrade silently: in-app display only). */
 export async function ensureNotificationPermission(): Promise<void> {
   if (permissionRequested || !context) return;
   permissionRequested = true;
   try {
     await notification.requestEnableNotification(context);
   } catch {
-    // 拒绝/不支持：无系统通知，聊天不受影响。
+    // Denied/unsupported: no system notifications; chat is unaffected.
   }
 }
 
@@ -47,28 +49,30 @@ export async function showChatNotification(params: {
   try {
     await notification.publish(request);
   } catch {
-    // 通知失败不追责：聊天面不受影响。
+    // Notification failures are non-fatal: the chat surface is unaffected.
   }
 }
 
-/** 系统通知总开关落地；重复调用（与上次同值）直接跳过，避免每次弹通知都打 API。 */
+/** Persist the system-notification master switch; skip calls that repeat the last value to avoid an API call on every notification. */
 export function applySystemPush(on: boolean): void {
   if (!context || on === systemPushApplied) return;
   systemPushApplied = on;
   void (on ? notification.enableNotification(context) : notification.disableNotification(context)).catch(() => {
-    // 落地失败不追责：内存镜像仍反映用户选择，下次弹通知再试。
+    // Persistence failures are non-fatal: the in-memory mirror still reflects the user choice; retry on the next notification.
   });
 }
 
-/** 推送设置卡的写入入口：更新内存镜像 + 落地系统通知开关。 */
+/** Write entry for the push-settings card: update the in-memory mirror + persist the system notification switch. */
 export function applyNotifySettings(settings: NotifySettings): void {
   setNotifySettingsCache(settings);
   applySystemPush(settings.systemPush);
 }
 
 /**
- * api.onMessage 的过滤回调：后台或非当前会话才弹（与 web 端一致——
- * 前台当前会话的消息上屏即可，不重复打扰），其后再看本地推送设置。
+ * Filter callback for api.onMessage: pop up only in the background or outside the
+ * current conversation (same as web — messages in the foreground current
+ * conversation are already on screen, no need to nag twice), then apply local push
+ * settings.
  */
 export function notifyIfUnattended(params: {
   foreground: boolean;
@@ -77,7 +81,7 @@ export function notifyIfUnattended(params: {
   fromUserId: string;
   content: string;
   channelKey: string;
-  /** 群频道才受「仅好友与群提及」约束（私聊始终通知）。 */
+  /** Only group channels are subject to the friends-and-mentions-only restriction (DMs always notify). */
   groupChannel: boolean;
   selfUserId: string;
 }): void {

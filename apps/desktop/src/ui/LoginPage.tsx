@@ -3,10 +3,12 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 
 /**
- * 登录页（第一阶段）：scaffold 模式——用户 ID 即 token，经 App 平面边缘
- * （chirp_app_sdk_gateway WS）转发 chirp_app_auth 校验（--allow_scaffold_login）。
- * 服务器地址形如 `127.0.0.1:5201`（app_gateway WS 口）；social/party/voice
- * 三个实验平面按同主机约定端口自动推导，宕机各自静默降级。
+ * Login page (phase one): scaffold mode — the user ID is the token, forwarded
+ * through the App plane edge (chirp_app_sdk_gateway WS) to chirp_app_auth for
+ * validation (--allow_scaffold_login). The server address looks like
+ * `127.0.0.1:5201` (app_gateway WS port); the three experimental planes
+ * social/party/voice derive their ports by same-host convention and silently
+ * degrade independently when down.
  */
 export default function LoginPage(props: {
   defaultHost: string;

@@ -1,23 +1,30 @@
 import Foundation
 
-/// 群内昵称快照(对齐 web:groupId → userId → alias;缺键 = 未设或已清除)。
-/// 渲染两处消费:成员列表行 + 群聊消息发送者名(ChatMessage 无 alias 字段,
-/// 映射走这份快照而非改协议)。两路维护——loadGroupMembers 名册行整群重建、
-/// 2124 通知折叠单点变更(空串 = 清除即移除);名册未载入的群不落快照。
+/// In-group alias snapshot (aligned with the web: groupId → userId → alias;
+/// a missing key means unset or cleared). Consumed in two rendering places:
+/// member-list rows and group-chat message sender names (ChatMessage has no
+/// alias field, so mapping goes through this snapshot rather than changing
+/// the protocol). Maintained on two paths — loadGroupMembers rebuilds the
+/// whole group from roster rows, and 2124 notifications fold single-point
+/// changes (empty string = clear, i.e. remove); no snapshot is stored for
+/// groups whose roster has not been loaded.
 public final class GroupAliasIndex {
     private let lock = NSLock()
     private var byGroup: [String: [String: String]] = [:]
 
     public init() {}
 
-    /// 读群内昵称;未设或该群名册未载入回空串(发送者名映射按此回退本名)。
+    /// Read an in-group alias; unset or a group whose roster is not loaded
+    /// returns an empty string (sender-name mapping falls back to the real
+    /// name on this).
     public func aliasOf(groupId: String, userId: String) -> String {
         lock.lock()
         defer { lock.unlock() }
         return byGroup[groupId]?[userId] ?? ""
     }
 
-    /// 名册为准重建整群快照(alias 非空才落,loadGroupMembers 应答行同款)。
+    /// Rebuild the whole group snapshot from the roster (only non-empty
+    /// aliases land, same as the loadGroupMembers response rows).
     public func replace(groupId: String, members: [(userId: String, alias: String)]) {
         lock.lock()
         defer { lock.unlock() }
@@ -28,8 +35,10 @@ public final class GroupAliasIndex {
         byGroup[groupId] = aliases
     }
 
-    /// 2124 折叠:空串 = 清除(移除,发送者名回退本名);该群快照未载入则
-    /// 忽略(web onGroupMemberAliasUpdated 同款,等名册拉取后才有基线)。
+    /// 2124 fold: empty string = clear (removed, sender name falls back to
+    /// the real name); ignore when the group's snapshot is not loaded (same
+    /// as the web's onGroupMemberAliasUpdated — there is no baseline until
+    /// the roster pull).
     public func fold(groupId: String, userId: String, alias: String) {
         lock.lock()
         defer { lock.unlock() }
@@ -41,7 +50,9 @@ public final class GroupAliasIndex {
         }
     }
 
-    /// 退群/被踢时随群行清快照(iOS 服务面同槽清理,防陈旧映射滞留)。
+    /// Clear the snapshot together with the group row on leave/kick (the
+    /// iOS service surface clears the same slot, preventing stale mappings
+    /// from lingering).
     public func remove(groupId: String) {
         lock.lock()
         defer { lock.unlock() }

@@ -85,8 +85,9 @@ class ServiceBridge {
 
  private:
   struct InternalConn;
-  // Attach 留存的登录凭据（弱引用客户端）：降级模式下断管后的下一条查询
-  // 用它自动重拨，客户端无感。
+  // Login credentials retained by Attach (weak reference to the client): in
+  // degrade mode the next query after a dropped pipe auto-redials with them,
+  // transparently to the client.
   struct ClientCreds {
     std::weak_ptr<chirp::network::Session> client;
     std::string token;
@@ -96,11 +97,13 @@ class ServiceBridge {
   InternalConn& StartConn(const std::shared_ptr<chirp::network::Session>& client,
                           const std::string& token, const std::string& device_id);
   void FailClient(InternalConn& conn, const std::string& reason);
-  // 2248 的降级回码：以请求的 sequence 合成 SEARCH_MESSAGE_RESP(SERVER_
-  // UNAVAILABLE)，经客户端连接原路发回（不关闭、不断开）。
+  // Degrade reply for 2248: synthesize SEARCH_MESSAGE_RESP(SERVER_
+  // UNAVAILABLE) using the request's sequence and send it back over the
+  // client's connection (without closing or detaching).
   void DegradeSearch(chirp::network::Session& client,
                      const chirp::gateway::Packet& pkt);
-  // 降级重拨：凭据仍在且客户端存活时按原 token/device 重开管道。
+  // Degrade redial: when the credentials are still present and the client is
+  // alive, reopen the pipe with the original token/device.
   void ReattachForDegrade(const chirp::network::Session* client);
 
   asio::io_context& io_;

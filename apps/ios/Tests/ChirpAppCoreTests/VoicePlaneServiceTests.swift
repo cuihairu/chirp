@@ -3,8 +3,8 @@ import ChirpProtocol
 import XCTest
 @testable import ChirpAppCore
 
-/// 语音面服务(P4d):登录认领在房状态(restore→整表拉取)、join 带
-/// 空 sdp_offer、三 notify 拼 roster、mute 本地回显。
+/// Voice-plane service (P4d): claims in-room state at login (restore → whole-table pull), join with
+/// an empty sdp_offer, three notifies assembling the roster, and local mute echo.
 final class VoicePlaneServiceTests: XCTestCase {
     private var events: [VoicePlaneService.Event] = []
     private var scheduler: ManualScheduler!
@@ -46,7 +46,7 @@ final class VoicePlaneServiceTests: XCTestCase {
         t.deliver(try wsResponse(.loginResp, seq, ok))
     }
 
-    /// GET_USER_ROOM 应答:空 roomID=不在房;否则链一帧 GET_ROOM_INFO 整表。
+    /// GET_USER_ROOM response: empty roomID = not in a room; otherwise chain one GET_ROOM_INFO frame for the whole table.
     private func answerUserRoom(
         _ t: FakeWsTransport, roomId: String,
         roster: [Chirp_Voice_ParticipantInfo] = []
@@ -132,21 +132,21 @@ final class VoicePlaneServiceTests: XCTestCase {
         try answerUserRoom(
             t, roomId: "r1", roster: [participant("alice", state: .connected)])
 
-        // 别人进房(操作者被排除,永不是自己)。
+        // Someone else joins (the operator is excluded, never self).
         var joined = Chirp_Voice_ParticipantJoinedNotify()
         joined.roomID = "r1"
         joined.participant = participant("bob", state: .connected)
         t.deliver(try wsNotify(.participantJoinedNotify, joined))
         XCTAssertEqual(service.roomIndex.room()?.participants.map(\.userId), ["alice", "bob"])
 
-        // 陈旧 roomId 的 joined 不得误插。
+        // A joined with a stale roomId must not insert wrongly.
         var staleJoined = Chirp_Voice_ParticipantJoinedNotify()
         staleJoined.roomID = "r-other"
         staleJoined.participant = participant("eve", state: .connected)
         t.deliver(try wsNotify(.participantJoinedNotify, staleJoined))
         XCTAssertEqual(service.roomIndex.room()?.participants.count, 2)
 
-        // 状态变化:只改 state。
+        // State change: only state is updated.
         var stateChanged = Chirp_Voice_ParticipantStateChangedNotify()
         stateChanged.roomID = "r1"
         stateChanged.userID = "bob"
@@ -155,7 +155,7 @@ final class VoicePlaneServiceTests: XCTestCase {
         XCTAssertEqual(
             service.roomIndex.room()?.participants.first { $0.userId == "bob" }?.state, .muted)
 
-        // 离房:移除;陈旧 roomId 的 left 忽略。
+        // Leaving: remove; a left with a stale roomId is ignored.
         var left = Chirp_Voice_ParticipantLeftNotify()
         left.roomID = "r1"
         left.userID = "bob"
@@ -211,8 +211,8 @@ final class VoicePlaneServiceTests: XCTestCase {
         service.shutdown()
     }
 
-    /// joinRoom 之后的 GET_ROOM_INFO 整表应答(answerUserRoom 已含同款
-    /// 逻辑,这里独立出来给 join 用例复用)。
+    /// Whole-table GET_ROOM_INFO response after joinRoom (answerUserRoom already contains the same
+    /// logic; it is factored out here for reuse in the join cases).
     private func answerRoster(
         _ t: FakeWsTransport, roomId: String,
         roster: [Chirp_Voice_ParticipantInfo]

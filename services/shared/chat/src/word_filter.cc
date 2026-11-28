@@ -23,10 +23,13 @@ std::string ToLower(const std::string& text) {
 }
 
 // File mtime in milliseconds; 0 when the file cannot be stat'ed.
-// C++20 filesystem 而非 ::stat:glibc 的 st_mtim、BSD/macOS 的 st_mtimespec、
-// MSVC 的 plain st_mtime 是三种方言,整体绕开。取 file_time_type 自身纪元
-// 而非 to_sys 对齐系统时钟(MSVC 的文件时钟不是 std::chrono::file_clock,
-// 没有 to_sys):本值只与同进程内上一次读数比相等,纪元平台各异无妨。
+// C++20 filesystem rather than ::stat: glibc's st_mtim, BSD/macOS's
+// st_mtimespec, and MSVC's plain st_mtime are three dialects that this
+// sidesteps entirely. Use file_time_type's own epoch rather than to_sys to
+// align with the system clock (MSVC's file clock is not
+// std::chrono::file_clock and has no to_sys): this value is only ever
+// compared for equality with a previous reading in the same process, so
+// differing epochs across platforms are harmless.
 int64_t MtimeMs(const std::string& path) {
   std::error_code ec;
   const auto mtime = std::filesystem::last_write_time(std::filesystem::path(path), ec);

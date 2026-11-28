@@ -26,10 +26,12 @@ InjectOutcome InjectConsumer::HandleInject(
     return outcome;
   }
 
-  // inject_id 是契约上的幂等键（game_server_gateway.proto）：hub 在收到 ack
-  // 之前重投同一个 INJECT_MESSAGE_NOTIFY 时，第二次进来直接回吐首次落库的
-  // message_id，不再重复落库/投递。空 inject_id 视为不带幂等语义（旧游戏侧
-  // 调用零感知），不参与去重。
+  // inject_id is the contract-level idempotency key (game_server_gateway.proto):
+  // when the hub re-delivers the same INJECT_MESSAGE_NOTIFY before receiving
+  // the ack, the second arrival returns the message_id persisted on the first
+  // attempt instead of persisting/delivering again. An empty inject_id is
+  // treated as carrying no idempotency semantics (transparent to legacy game
+  // callers) and does not participate in deduplication.
   const std::string& inject_id = req.inject_id();
   if (idempotency_ && !inject_id.empty()) {
     const std::optional<std::string> replay = idempotency_->Lookup(inject_id);
@@ -51,14 +53,19 @@ InjectOutcome InjectConsumer::HandleInject(
   } else {
     msg.set_channel_id(req.channel_id());
   }
-  // SenderKind 网关→chat 按契约直传：两侧枚举数值对齐（gateway UNKNOWN=0 /
-  // SYSTEM=1 / NPC=2 / SERVICE=3 ↔ chat 同值），UNKNOWN 已在上方拒绝。值域
-  // 契约见 chat.proto / game_server_gateway.proto 两侧 SenderKind 注释。
+  // SenderKind is passed through gateway→chat verbatim per contract: the
+  // enum values line up on both sides (gateway UNKNOWN=0 / SYSTEM=1 / NPC=2 /
+  // SERVICE=3 ↔ same values in chat), and UNKNOWN was rejected above. The
+  // value-domain contract is documented in the SenderKind comments of both
+  // chat.proto and game_server_gateway.proto.
   msg.set_sender_kind(static_cast<chirp::chat::SenderKind>(req.sender_kind()));
-  // 展示面元数据同款直传（int32 值域与 chat.Priority 对齐；channel_type 同
-  // 口径）：priority/ttl_seconds 是走马灯（URGENT+ttl>0）与系统弹窗（HIGH）
-  // 的判定二要素，缺省 0 = 普通消息，旧游戏侧注入零感知。枚举外值客户端
-  // 回落普通气泡，不做服务端拦截（与「不越权校验」同口径）。
+  // Display-surface metadata is also passed through verbatim (int32 value
+  // domain aligned with chat.Priority; same contract as channel_type):
+  // priority/ttl_seconds are the two deciding factors for the marquee
+  // (URGENT+ttl>0) and the system dialog (HIGH); default 0 = a normal
+  // message, transparent to legacy game-side injections. Out-of-enum values
+  // fall back to a normal bubble on the client, with no server-side
+  // interception (same contract as "no privilege escalation check").
   msg.set_priority(static_cast<chirp::chat::Priority>(req.priority()));
   msg.set_ttl_seconds(req.ttl_seconds());
 

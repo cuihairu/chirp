@@ -36,8 +36,8 @@ bool MessageIndexSync::IngestBatch(const std::string& sql, int64_t* ingested,
   const auto rows = conn->FetchResults();
   pool_.ReturnConnection(std::move(conn));
   for (const auto& row : rows) {
-    // 列序见 SELECT：id, message_id, channel_id, channel_type, msg_type,
-    // timestamp, content。
+    // Column order matches the SELECT: id, message_id, channel_id,
+    // channel_type, msg_type, timestamp, content.
     if (row.size() < 7) {
       continue;
     }
@@ -67,8 +67,9 @@ bool MessageIndexSync::IngestBatch(const std::string& sql, int64_t* ingested,
 
 bool MessageIndexSync::Backfill(int64_t* indexed, std::string* err, int64_t batch) {
   *indexed = 0;
-  // 起点游标：重启续传没有意义（索引文件可与库一起删掉重建），固定从 0
-  // 全量扫；已入索引的行幂等覆写。
+  // Starting cursor: resume-after-restart is meaningless (the index files can
+  // be deleted and rebuilt together with the database), so always scan the
+  // full range from 0; already-indexed rows are idempotently overwritten.
   last_id_ = 0;
   while (true) {
     std::string sql =
@@ -81,7 +82,7 @@ bool MessageIndexSync::Backfill(int64_t* indexed, std::string* err, int64_t batc
     }
     *indexed += ingested;
     if (ingested < batch) {
-      break;  // 吃完了
+      break;  // all consumed
     }
   }
   indexed_total_ += *indexed;

@@ -1,71 +1,76 @@
 #!/usr/bin/env python3
-"""配置开关效果证据采集（服务端 CLI 旗标）：off/on 两次真跑 + 终端样式帧 + GIF。
+"""Collect evidence of config switch effects (server CLI flags): real off/on runs + terminal-style frames + GIF.
 
-覆盖口径：能不带凭据、不依赖外部网络就证明「开≠关」的旗标。当前清单：
+Coverage contract: flags that can prove "on differs from off" without credentials or external network
+dependencies. Current inventory:
 
-  --metrics_port <port>   默认 0=不监听；给端口后 libs/common 的 MetricsHttpServer 起来。
-                          off = 该端口拒连；on = GET /health 200 "OK"、GET /metrics 200。
-                          实测发现 /metrics 正文是空的：仓内没有任何服务注册
-                          SetMetricsHandler（只有 tests/unit/common_metrics_test.cc 调过），
-                          计数确实在收（services/shared/chat/src/enhanced_dispatch.cc 有
-                          CHIRP_GAUGE_INC("chirp_chat_sessions")）但从未导出。
-  --allow_scaffold_login  默认 0。1 = 允许「token 即用户 ID」的开发脚手架登录；
-                          0 = token 既不是有效 access token 也不是活跃 session 就拒绝。
-                          用裸 TCP 客户端直连 auth 发 LOGIN_REQ 取证（零第三方依赖，
-                          编解码照 libs/network/protobuf_framing.h 的 u32be 长度前缀，
-                          与 scripts/demo_account.py 同手法）。off = code 3 AUTH_FAILED，
-                          on = code 0 且 user_id 回填成 token。
-  --kick_previous <0|1>   缺省 1。仅密码登录路径消费，且只在会话数撞上限（--max_sessions）
-                          时才分叉：1 = 撤销该用户旧会话并让新登录成功（响应带
-                          kick_previous=true）；0 = 返回 SESSION_EXPIRED「Maximum
-                          session limit reached」。探针注册一次性账号（前缀 kickprobe-），
-                          发两次 PASSWORD_LOGIN_REQ，跑完把账号连用户表/会话表/刷新令牌表
-                          一并删干净，不污染外部席位的共享开发库。
-  --word_filter_policy   取值 replace|reject|record（词源 word_filter.cc 的
-                          WordFilterPolicyFromString；写错也回落 replace）。三种策略各起
-                          一个带词表的 chirp_chat，同一发件人发同一条含敏感词的私信，
-                          对照 SEND_MESSAGE_RESP 的 code 与 messages 表落库内容：
-                          replace=OK+内容被掩码落库；reject=WORD_FILTERED+零落库；
-                          record=OK+原文落库（命中只进服务端 Warn 日志）。这是 3 态枚举，
-                          帧按 3 帧轮播，不走 off/on 对。
-  --enable_migration <0|1>  缺省 1。控制后台「Redis 热层 -> MySQL 冷层」迁移 worker：
-                          0=worker 不启动（日志 MessageMigrationWorker disabled by
-                          configuration）；1=worker 周期扫 chirp:chat:history:* 与
-                          chirp:chat:offline:* 逐条 INSERT。探针不造旧库——直接把一条
-                          序化 ChatMessage（字段布局与 store 写入一致，键用
-                          PrivateChannelId 的 a|b 排序拼接）RPUSH 进 chirp:chat:history:*，
-                          该消息从没走过 SendMessage，除 worker 外无路径能落库：on 的行
-                          下一个 tick 进 messages 表，off 的行保持只在 Redis。
-  --hub_mode <0|1>         缺省 0。1 = chirp_chat 开出 game-chat peer 接入器
-                          （--hub_peer_port，缺省 8200，日志 hub mode enabled）。探针
-                          裸 TCP 发 PEER_REGISTER_REQ（5050，白名单 peer）：off=该
-                          端口拒连；on=应答 code=OK 且回心跳节奏。
-  --allow_unknown_peers <0|1>  缺省 0。只在 --hub_mode 1 时被消费：白名单
-                          （--allowed_peers）外的 peer 注册，0=拒（AUTH_FAILED+连接
-                          关+日志 not whitelisted）；1=开放注册（code=OK）。探针两变体
-                          都不开白名单，注册同一个未知 service_id 对照。
-  --broker_redis_host <host>  缺省空＝整个 Redis Streams 摄入关闭（chirp_server_gateway）。
-                          非空＝StreamBrokerConsumer 起来建组读流。--broker_consumer
-                          只是消费者名（空=自动 hostname:pid），不是开关。探针 XADD 一条
-                          inject 信封（sender_kind/channel_type 取枚举名 + service_id/
-                          secret 过凭据闸门）：off=无 stream broker enabled 日志+
-                          XPENDING 报 NOGROUP（无人建组）；on=建组消费、HandleInject
-                          因无 chat spoke 答 SERVER_UNAVAILABLE（Warn chat service
-                          unavailable）+XPENDING 显示 1 条 pending。
+  --metrics_port <port>   Default 0 = no listener; with a port, libs/common's MetricsHttpServer starts.
+                          off = the port refuses connections; on = GET /health 200 "OK", GET /metrics 200.
+                          Real runs showed /metrics has an empty body: no service in the repo registers
+                          SetMetricsHandler (only tests/unit/common_metrics_test.cc ever called it),
+                          counters are indeed collected (services/shared/chat/src/enhanced_dispatch.cc has
+                          CHIRP_GAUGE_INC("chirp_chat_sessions")) but are never exported.
+  --allow_scaffold_login  Default 0. 1 = allow the development scaffold login ("token is the user ID");
+                          0 = refuse when the token is neither a valid access token nor an active session.
+                          Evidence is gathered with a bare TCP client talking directly to auth via
+                          LOGIN_REQ (zero third-party dependencies; encode/decode follows the u32be length
+                          prefix in libs/network/protobuf_framing.h, same technique as scripts/demo_account.py).
+                          off = code 3 AUTH_FAILED, on = code 0 with user_id echoed back as the token.
+  --kick_previous <0|1>   Default 1. Consumed only on the password-login path, and only forks when the
+                          session count hits the cap (--max_sessions): 1 = revoke the user's old sessions
+                          and let the new login succeed (response carries kick_previous=true);
+                          0 = return SESSION_EXPIRED "Maximum session limit reached". The probe registers a
+                          one-shot account (prefix kickprobe-), sends two PASSWORD_LOGIN_REQs, then deletes
+                          the account along with its user/session/refresh-token rows when done, so as not
+                          to pollute other seats' shared dev database.
+  --word_filter_policy    Values replace|reject|record (source: WordFilterPolicyFromString in word_filter.cc;
+                          a bad value also falls back to replace). One chirp_chat with a lexicon file is
+                          started for each policy; the same sender sends the same private message containing
+                          a sensitive term, then the SEND_MESSAGE_RESP code and the messages-table rows are
+                          compared: replace = OK + masked content persisted; reject = WORD_FILTERED + zero
+                          rows persisted; record = OK + original content persisted (the hit only goes to the
+                          server Warn log). This is a 3-state enum, so frames rotate through 3 frames rather
+                          than an off/on pair.
+  --enable_migration <0|1>  Default 1. Controls the background "Redis hot tier -> MySQL cold tier" migration
+                          worker: 0 = worker does not start (log "MessageMigrationWorker disabled by
+                          configuration"); 1 = worker periodically scans chirp:chat:history:* and
+                          chirp:chat:offline:* and INSERTs rows one by one. The probe does not fabricate an
+                          old database — it RPUSHes a serialized ChatMessage (field layout matching what the
+                          store writes, key from the sorted a|b concatenation of PrivateChannelId) into
+                          chirp:chat:history:*. That message never went through SendMessage, so no path
+                          other than the worker can persist it: with on, the row lands in messages on the
+                          next tick; with off, it stays only in Redis.
+  --hub_mode <0|1>        Default 0. 1 = chirp_chat opens a game-chat peer acceptor
+                          (--hub_peer_port, default 8200, log hub mode enabled). The probe sends a bare TCP
+                          PEER_REGISTER_REQ (5050, a whitelisted peer): off = the port refuses connections;
+                          on = reply code=OK with the heartbeat cadence.
+  --allow_unknown_peers <0|1>  Default 0. Consumed only when --hub_mode is 1: registration of a peer outside
+                          the whitelist (--allowed_peers) is 0 = denied (AUTH_FAILED + connection closed +
+                          log not whitelisted); 1 = open registration (code=OK). Both probe variants run with
+                          no whitelist and register the same unknown service_id for comparison.
+  --broker_redis_host <host>  Empty by default = the whole Redis Streams intake is off (chirp_server_gateway).
+                          Non-empty = StreamBrokerConsumer starts, creates a group, and reads the stream.
+                          --broker_consumer is just a consumer name (empty = automatic hostname:pid), not a
+                          switch. The probe XADDs an inject envelope (sender_kind/channel_type use enum names,
+                          service_id/secret pass the credential gate): off = no stream broker enabled log +
+                          XPENDING reports NOGROUP (nobody created a group); on = group created and consumed,
+                          HandleInject answers SERVER_UNAVAILABLE because there is no chat spoke (Warn chat
+                          service unavailable) + XPENDING shows 1 pending entry.
 
-未覆盖（同页「开关清单」表里逐条写了缺什么）：--push_transport / --apns-* 这组要一个把
-chirp_app_notification 接进栈的 rig（桌面 dev 栈没起这个服务，gateway 侧还要配
---notification_host/--notification_port/--notification_secret），真投递又卡在 FCM/APNs
-凭据上（台账 L25）。
+Not covered (the "switch inventory" table on the same page spells out what is missing for each): the
+--push_transport / --apns-* group needs a rig that plugs chirp_app_notification into the stack (the desktop
+dev stack does not run that service, and the gateway side also needs --notification_host/--notification_port/
+--notification_secret configured); real delivery is also gated on FCM/APNs credentials (ledger L25).
 
-取证形态：本机没有 xterm/asciinema，录不了真终端录屏。帧是把两次真实运行的实测输出渲染
-成终端样式再用 ffmpeg 缝合——帧内每一行都是实测拿回来的文本（连 curl 的报错串都是真的）。
+Evidence format: there is no xterm/asciinema on this host, so a real terminal recording is not possible.
+Frames are made by rendering the actual measured output of two real runs in terminal style and stitching
+them with ffmpeg — every line in a frame is text captured from a real run (even the curl error strings are real).
 
-用法：python3 scripts/capture_cli_switch_effects.py
-产物：docs/screenshots/switches/cli-{metrics-port,scaffold-login,kick-previous,
-      enable-migration,hub-mode,allow-unknown-peers,broker}-{off,on}.png 与 .gif、
-      cli-word-filter-{replace,reject,record}.png 与 .gif（需本机 mariadbd 上的
-      chirp 库与 redis-server，凭据=编译默认值）
+Usage: python3 scripts/capture_cli_switch_effects.py
+Artifacts: docs/screenshots/switches/cli-{metrics-port,scaffold-login,kick-previous,
+      enable-migration,hub-mode,allow-unknown-peers,broker}-{off,on}.png and .gif,
+      cli-word-filter-{replace,reject,record}.png and .gif (requires the chirp database on local mariadbd
+      and redis-server; credentials = compiled-in defaults)
 """
 
 import http.client
@@ -96,7 +101,7 @@ OK, AUTH_FAILED, SESSION_EXPIRED, WORD_FILTERED = 0, 3, 4, 10
 CODE_NAMES = {OK: "OK", 1: "INTERNAL_ERROR", 2: "INVALID_PARAM",
              3: "AUTH_FAILED", 4: "SESSION_EXPIRED", 5: "USER_NOT_FOUND",
              10: "WORD_FILTERED"}
-# --max_sessions 的默认 5，探针用 1 让第二个登录撞会话上限。
+# --max_sessions defaults to 5; the probe uses 1 so the second login hits the session cap.
 MAX_SESSIONS = 1
 PROBE_PREFIX = "kickprobe"
 
@@ -142,7 +147,7 @@ def _read_varint(buf, pos):
 
 
 def decode_packet(raw):
-    """只解我们要的 msg_id/sequence/body（字段号 1/2/3）。"""
+    """Decode only the msg_id/sequence/body we need (field numbers 1/2/3)."""
     fields, pos = {}, 0
     while pos < len(raw):
         key, pos = _read_varint(raw, pos)
@@ -160,10 +165,10 @@ def decode_packet(raw):
 
 
 def scaffold_probe(port, token="uia", timeout=4.0):
-    """裸 TCP 连 auth，发一个 LOGIN_REQ，回读 LOGIN_RESP。零依赖。
+    """Bare-TCP connect to auth, send one LOGIN_REQ, read back the LOGIN_RESP. Zero dependencies.
 
-    帧 = u32be 长度前缀 + Packet{msg_id=1003, sequence=1, body=LoginRequest{token}}，
-    与 libs/network/protobuf_framing.h / demo_account.py 同格式。
+    Frame = u32be length prefix + Packet{msg_id=1003, sequence=1, body=LoginRequest{token}},
+    the same format as libs/network/protobuf_framing.h / demo_account.py.
     """
     sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
     try:
@@ -189,7 +194,7 @@ def _recv_exact(sock, count, timeout):
 
 
 def _decode_body(fields):
-    """从 Packet 的 body 里解字段号→值（varint→int、串→str，proto3 缺省省略）。"""
+    """Decode field-number -> value from the Packet body (varint -> int, string -> str; proto3 defaults are omitted)."""
     if not fields or 3 not in fields:
         raise RuntimeError("no body in reply")
     out, pos = {}, 0
@@ -210,7 +215,7 @@ def _decode_body(fields):
 
 
 def _rpc_on(sock, msg_id, sequence, body, timeout=6.0):
-    """在已连的 socket 上收发一个 Packet，回读并解出 body（同 _rpc）。"""
+    """Send and receive one Packet on an already-connected socket, read back and decode the body (same as _rpc)."""
     raw = packet(msg_id, sequence, body)
     sock.sendall(struct.pack(">I", len(raw)) + raw)
     header = _recv_exact(sock, 4, timeout)
@@ -219,7 +224,7 @@ def _rpc_on(sock, msg_id, sequence, body, timeout=6.0):
 
 
 def _rpc(port, msg_id, sequence, body, timeout=6.0):
-    """连 auth 收发一个 Packet，回读并解出 body（字段号→值，varint→int、串→str）。"""
+    """Connect to auth, send and receive one Packet, read back and decode the body (field number -> value, varint -> int, string -> str)."""
     sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
     try:
         return _rpc_on(sock, msg_id, sequence, body, timeout)
@@ -228,7 +233,7 @@ def _rpc(port, msg_id, sequence, body, timeout=6.0):
 
 
 def register_user(port, username, email, password):
-    """REGISTER_REQ；返回 (code, user_id, error_message)。code 缺省按 proto3 视为 0=OK。"""
+    """REGISTER_REQ; returns (code, user_id, error_message). A missing code is treated as 0 = OK per proto3."""
     body = (_sfield(1, username) + _sfield(2, email) + _sfield(3, password)
             + _sfield(4, username))
     out = _rpc(port, REGISTER_REQ, 1, body)
@@ -236,7 +241,7 @@ def register_user(port, username, email, password):
 
 
 def password_login(port, identifier, password, device, sequence):
-    """PASSWORD_LOGIN_REQ；返回 (code, session_id, kick_previous, error_message)。"""
+    """PASSWORD_LOGIN_REQ; returns (code, session_id, kick_previous, error_message)."""
     body = (_sfield(1, identifier) + _sfield(2, password)
             + _sfield(3, device) + _sfield(4, "cli-probe"))
     out = _rpc(port, PASSWORD_LOGIN_REQ, sequence, body)
@@ -244,9 +249,10 @@ def password_login(port, identifier, password, device, sequence):
 
 
 def db_cleanup(usernames):
-    """删掉本脚本注册的探针账号（users/sessions/refresh_tokens/failed_login_attempts）。
+    """Delete the probe accounts registered by this script (users/sessions/refresh_tokens/failed_login_attempts).
 
-    探针往共享开发库写了两三个一次性账号，跑完即清，避免污染外部席位的 dev 栈。
+    The probe writes two or three one-shot accounts to the shared dev database and cleans them up
+    when done, so as not to pollute other seats' dev stack.
     """
     if not usernames:
         return
@@ -262,7 +268,7 @@ def db_cleanup(usernames):
 
 
 def pick_port(used):
-    """bind(0) 取空闲端口；记进 used 避免同一轮重复挑到同一个。"""
+    """Get a free port via bind(0); record it in used so the same round cannot pick it twice."""
     for _ in range(20):
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
@@ -312,7 +318,7 @@ def port_dead(port):
         sock.close()
 
 
-# ---------------------------------------------------------------- 开关 1
+# ---------------------------------------------------------------- switch 1
 def capture_metrics(used):
     metrics_port = pick_port(used)
     if not port_dead(metrics_port):
@@ -362,7 +368,7 @@ def _http_get(port, path):
     return status, body
 
 
-# ---------------------------------------------------------------- 开关 2
+# ---------------------------------------------------------------- switch 2
 def capture_scaffold(used):
     auth = REPO / "build/services/app/auth/chirp_app_auth"
     results = {}
@@ -382,10 +388,10 @@ def capture_scaffold(used):
 
 
 def login_fields_of(fields):
-    """从 Packet 的 body 里解 LoginResponse{code=1, session_id=2, user_id=4, ...}。
+    """Decode LoginResponse{code=1, session_id=2, user_id=4, ...} from the Packet body.
 
-    返回 (code, session_id, user_id)。code 缺省按 protobuf3 规则视为 0（=OK，
-    零值不写盘）；session_id/user_id 缺省为 None。
+    Returns (code, session_id, user_id). A missing code is treated as 0 (=OK, zero values are not
+    written to the wire) per protobuf3 rules; missing session_id/user_id default to None.
     """
     body = fields[3][-1]
     code, session_id, user_id = 0, None, None
@@ -410,13 +416,14 @@ def login_fields_of(fields):
     return code, session_id, user_id
 
 
-# ---------------------------------------------------------------- 开关 3
+# ---------------------------------------------------------------- switch 3
 def capture_kick(used):
-    """--kick_previous off/on：同账号两次密码登录，--max_sessions 1 撞会话上限。
+    """--kick_previous off/on: two password logins for the same account, with --max_sessions 1 hitting the cap.
 
-    off：第二次登录被拒（SESSION_EXPIRED），旧会话原样保留。
-    on：最后一次登录获胜——旧会话被撤销，新登录成功且响应带 kick_previous=true。
-    两个变体各用独立的一次性账号，避免 off 跑留下的活跃会话污染 on 跑。
+    off: the second login is refused (SESSION_EXPIRED) and the old session survives unchanged.
+    on: the last login wins — the old session is revoked, the new login succeeds and the response
+    carries kick_previous=true. Each variant uses its own one-shot account so active sessions left
+    by the off run cannot pollute the on run.
     """
     auth = REPO / "build/services/app/auth/chirp_app_auth"
     stamp = int(time.time())
@@ -445,7 +452,7 @@ def capture_kick(used):
     return results
 
 
-# ---------------------------------------------------------------- 开关 4
+# ---------------------------------------------------------------- switch 4
 WF_POLICIES = ("replace", "reject", "record")
 WF_TERM = "badword"
 WF_SENDER = {p: f"wfuia-{p}" for p in WF_POLICIES}
@@ -464,7 +471,7 @@ def send_message_request(sender, receiver, content):
 
 
 def mysql_query(sql):
-    """对本地 chirp 库跑一条查询，返回第一列文本（-N -B 去了表头）。"""
+    """Run one query against the local chirp database, returning the first column as text (-N -B strips headers)."""
     out = subprocess.run(
         ["mysql", "-h127.0.0.1", "-P3306", "-uchirp", "-pchirp_password", "chirp",
          "-N", "-B", "-e", sql],
@@ -475,10 +482,10 @@ def mysql_query(sql):
 
 
 def chat_probe(port, token, content, receiver=WF_RECEIVER):
-    """一条 TCP 连接上先 LOGIN_REQ 绑会话、再 SEND_MESSAGE_REQ（会话跟连接走）。
+    """On a single TCP connection, send LOGIN_REQ to bind a session, then SEND_MESSAGE_REQ (the session follows the connection).
 
-    --token_secret 缺省空 = 脚手架登录（token 即 user_id，无需 JWT），与桌面
-    dev 栈同一条路径。返回 (login_code, send_code, message_id)。
+    Empty --token_secret by default = scaffold login (token is the user_id, no JWT needed),
+    the same path as the desktop dev stack. Returns (login_code, send_code, message_id).
     """
     sock = socket.create_connection(("127.0.0.1", port), timeout=6.0)
     try:
@@ -491,12 +498,13 @@ def chat_probe(port, token, content, receiver=WF_RECEIVER):
 
 
 def capture_word_filter(used):
-    """--word_filter_policy replace|reject|record：同一条消息穿三种处置策略。
+    """--word_filter_policy replace|reject|record: the same message through three disposition policies.
 
-    每种策略起一个带词表文件的 chirp_chat（各自全新端口、各自探针用户
-    wfuia-<policy>），脚手架登录后发同一条 "hello badword world"，读
-    SEND_MESSAGE_RESP 的 code/message_id，再回读 messages 表看落库内容。
-    探针用户与 redis 都是本脚本起的，跑完连 redis 带 messages 行一起清掉。
+    Each policy starts its own chirp_chat with a lexicon file (fresh ports and its own probe user
+    wfuia-<policy>), logs in via the scaffold path, sends the same "hello badword world", reads
+    the SEND_MESSAGE_RESP code/message_id, then reads back the messages table to see what was persisted.
+    The probe users and redis are all started by this script and are cleaned up along with the messages
+    rows when it finishes.
     """
     chat = REPO / "build/services/shared/chat/chirp_chat"
     if not shutil.which("redis-server"):
@@ -531,21 +539,21 @@ def capture_word_filter(used):
                     sys.exit(f"word filter ({policy}): scaffold login failed {login_code}")
                 if send_code == OK and message_id:
                     stored = ""
-                    for _ in range(20):            # StoreMessageAsync 异步落库，轮询
+                    for _ in range(20):            # StoreMessageAsync persists asynchronously; poll
                         stored = mysql_query(
                             f"SELECT content FROM messages WHERE message_id='{message_id}'")
                         if stored:
                             break
                         time.sleep(0.25)
                 else:
-                    time.sleep(1.0)                # 给异步落库留窗，再数行
+                    time.sleep(1.0)                # leave a window for async persistence, then count rows
                     stored = mysql_query(
                         f"SELECT COUNT(*) FROM messages WHERE sender_id='{sender}'")
                 results[policy] = {"code": send_code, "message_id": message_id,
                                    "stored": stored}
             finally:
                 stop(proc)
-            # 取命中的那行 Warn（词表「已加载」INFO 会先出现，按 hit 措辞挑）
+            # Pick the Warn line for the hit (the "lexicon loaded" INFO appears first, so select by hit wording)
             log_line = next((line.strip() for line in
                              log_path.read_text(errors="replace").splitlines()
                              if ("term hit" in line or "rejected a message" in line
@@ -559,28 +567,28 @@ def capture_word_filter(used):
     return results
 
 
-# ---------------------------------------------------------------- 开关 5
-MIG_INTERVAL = 3                 # --migration_interval 秒，探针压短加速 tick
+# ---------------------------------------------------------------- switch 5
+MIG_INTERVAL = 3                 # --migration_interval in seconds; the probe shortens it to speed up ticks
 MIG_SENDER = {"off": "miguia-off", "on": "miguia-on"}
 MIG_RECEIVER = "miguib"
 MIG_CONTENT = "migration probe"
 
 
 def _row_count(message_id):
-    """该 message_id 在 messages 表的行数（int——COUNT 的字符串 \"0\" 是真值）。"""
+    """Number of rows in messages for this message_id (int — COUNT's string "0" is truthy)."""
     return int(mysql_query(f"SELECT COUNT(*) FROM messages WHERE message_id='{message_id}'"))
 
 
 def _mig_channel_id(a, b):
-    """HybridMessageStore::PrivateChannelId 的排序拼接（小者在前）。"""
+    """HybridMessageStore::PrivateChannelId's sorted concatenation (smaller one first)."""
     return a + "|" + b if a < b else b + "|" + a
 
 
 def _seed_redis(redis_port, message_id, sender, receiver, content):
-    """往 chirp:chat:history:<channel> 手工种一条 ChatMessage（与 MessageData 同构）。
+    """Manually seed one ChatMessage into chirp:chat:history:<channel> (isomorphic with MessageData).
 
-    这条消息从不写 MySQL——正是一份「仅存 Redis 热层」的消息，即迁移 worker 的
-    输入态。字段号照 proto/chat.proto 的 ChatMessage。
+    This message is never written to MySQL — it is exactly a "Redis-hot-tier-only" message, i.e.
+    the input state for the migration worker. Field numbers follow proto/chat.proto's ChatMessage.
     """
     channel_id = _mig_channel_id(sender, receiver)
     key = f"chirp:chat:history:{channel_id}"
@@ -597,13 +605,13 @@ def _seed_redis(redis_port, message_id, sender, receiver, content):
 
 
 def capture_migration(used):
-    """--enable_migration off/on：种一条「仅存 Redis」的消息，看后台迁移是否落 MySQL。
+    """--enable_migration off/on: seed a "Redis-only" message and see whether the background migration persists it to MySQL.
 
-    on（--enable_migration 1 --migration_interval N）：worker 周期扫
-    chirp:chat:history:* 逐条 INSERT，种进去的消息会在下一个 tick 落进 messages；
-    off（--enable_migration 0）：worker 不启动（日志 "MessageMigrationWorker
-    disabled by configuration"），消息只留在 Redis 热层。两种变体各自独立 redis +
-    独立探针用户，跑完从 messages 表删干净。
+    on (--enable_migration 1 --migration_interval N): the worker periodically scans
+    chirp:chat:history:* and INSERTs rows one by one; the seeded message lands in messages on the next tick.
+    off (--enable_migration 0): the worker does not start (log "MessageMigrationWorker
+    disabled by configuration") and the message stays only in the Redis hot tier. Both variants use
+    their own redis and probe user, and are deleted from the messages table when done.
     """
     chat = REPO / "build/services/shared/chat/chirp_chat"
     if not shutil.which("redis-cli"):
@@ -634,13 +642,13 @@ def capture_migration(used):
                 _seed_redis(redis_port, message_id, sender, receiver, MIG_CONTENT)
                 appeared = False
                 if label == "on":
-                    for _ in range(24):          # worker 每 MIG_INTERVAL 秒 tick
+                    for _ in range(24):          # worker ticks every MIG_INTERVAL seconds
                         if _row_count(message_id):
                             appeared = True
                             break
                         time.sleep(0.5)
                 else:
-                    time.sleep(MIG_INTERVAL * 2 + 2)   # 等两倍 interval 确认不落库
+                    time.sleep(MIG_INTERVAL * 2 + 2)   # wait twice the interval to confirm it is not persisted
                     appeared = bool(_row_count(message_id))
                 results[label] = {"message_id": message_id, "back": appeared}
             finally:
@@ -656,7 +664,7 @@ def capture_migration(used):
     return results
 
 
-# ---------------------------------------------------------------- 开关 6+7
+# ---------------------------------------------------------------- switch 6+7
 PEER_REGISTER_REQ, PEER_REGISTER_RESP = 5050, 5051   # gateway.proto MsgID
 HUB_SERVICE = "peuhub"
 HUB_SECRET = "peusecret"
@@ -665,18 +673,18 @@ PEU_GAME_ID = "peuigame"
 
 def peer_register_request(service_id, secret, version=1):
     """gateway.proto PeerRegisterReq{service_id=1, service_secret=2,
-    protocol_version=3, game_id=4, supported_features=5}（特征可省）。"""
+    protocol_version=3, game_id=4, supported_features=5} (features may be omitted)."""
     return (_sfield(1, service_id) + _sfield(2, secret)
             + _tag(3, 0) + _varint(version) + _sfield(4, PEU_GAME_ID))
 
 
 def _probe_register(peer_port, service_id, secret, timeout=6.0):
-    """连 hub 的 peer 端口，发 PEER_REGISTER_REQ，回读 PEER_REGISTER_RESP body。
+    """Connect to the hub's peer port, send PEER_REGISTER_REQ, read back the PEER_REGISTER_RESP body.
 
-    帧与客户端协议同款：u32be 长度前缀 + Packet{msg_id,sequence,body}
-    （libs/network/protobuf_framing.h）。hub 用同步 asio::write 回 resp 再
-    Close，所以被拒路径也能先读到 code。端口未监听时 create_connection 抛
-    ConnectionRefusedError——这正是 hub_mode off 的签名。
+    Same framing as the client protocol: u32be length prefix + Packet{msg_id,sequence,body}
+    (libs/network/protobuf_framing.h). The hub answers with a synchronous asio::write and then Close,
+    so the refused path can still read the code first. When the port is not listening, create_connection raises
+    ConnectionRefusedError — exactly the signature of hub_mode off.
     """
     sock = socket.create_connection(("127.0.0.1", peer_port), timeout=timeout)
     try:
@@ -687,7 +695,7 @@ def _probe_register(peer_port, service_id, secret, timeout=6.0):
 
 
 def _start_hub(used, args_extra, label, peer_port, hub_value):
-    """起一个 chirp_chat hub 变体：自带探针 redis，返回 (proc, redis, log_path)。"""
+    """Start a chirp_chat hub variant: comes with its own probe redis, returns (proc, redis, log_path)."""
     redis_port = pick_port(used)
     redis = subprocess.Popen(
         ["redis-server", "--port", str(redis_port), "--save", "", "--appendonly", "no"],
@@ -715,7 +723,7 @@ def _hub_line(log_path, needle):
 
 
 def capture_hub_mode(used):
-    """--hub_mode off/on：off 不绑 peer 端口（连接被拒），on 绑口并放行白名单注册。"""
+    """--hub_mode off/on: off does not bind the peer port (connections refused), on binds it and allows whitelisted registration."""
     results = {}
     for label, value in (("off", "0"), ("on", "1")):
         peer_port = pick_port(used)
@@ -747,8 +755,8 @@ def capture_hub_mode(used):
 
 
 def capture_allow_unknown(used):
-    """--allow_unknown_peers off/on：无 --allowed_peers 时未知 peer 被拒
-    （AUTH_FAILED + 连接关）或放行（OK + 心跳节奏）。两变体都开 --hub_mode 1。"""
+    """--allow_unknown_peers off/on: with no --allowed_peers, an unknown peer is either denied
+    (AUTH_FAILED + connection closed) or admitted (OK + heartbeat cadence). Both variants run --hub_mode 1."""
     results = {}
     for label, value in (("off", "0"), ("on", "1")):
         peer_port = pick_port(used)
@@ -769,7 +777,7 @@ def capture_allow_unknown(used):
     return results
 
 
-# ---------------------------------------------------------------- 开关 8
+# ---------------------------------------------------------------- switch 8
 BROKER_STREAM = "chirp:server_plane:inject"
 BROKER_GROUP = "chirp-plane"
 BROKER_SVC, BROKER_SECRET = "brksvc", "brksecret"
@@ -783,8 +791,8 @@ def _redis_cmd(redis_port, *args):
 
 
 def _xadd_inject(redis_port, inject_id):
-    """XADD 一条 inject 信封（stream_broker.cc ParseInjectEnvelope 的字段口径：
-    sender_kind/channel_type 取枚举名，service_id+secret 过凭据闸门）。"""
+    """XADD one inject envelope (field contract of stream_broker.cc ParseInjectEnvelope:
+    sender_kind/channel_type use enum names; service_id + secret pass the credential gate)."""
     out = _redis_cmd(
         redis_port, "XADD", BROKER_STREAM, "*",
         "inject_id", inject_id,
@@ -801,12 +809,13 @@ def _xadd_inject(redis_port, inject_id):
 
 
 def capture_broker(used):
-    """--broker_redis_host 空/非空（空=整个 broker 摄入关闭）。空：网关日志没有
-    stream broker enabled、流上无人建消费组（XINFO GROUPS 空、XPENDING 报
-    NOGROUP）、XADD 的信封无人消费；非空：StreamBrokerConsumer 起来（建组
-    chirp-plane、BLOCK 读流），消费信封过凭据闸门后进 HandleInject——本 rig 不接
-    chat spoke，应答 SERVER_UNAVAILABLE，Warn 日志 chat service unavailable，
-    信封按语义留在 PEL 等 redelivery（无 XACK）。"""
+    """--broker_redis_host empty/non-empty (empty = the whole broker intake is off). Empty: no
+    stream broker enabled in the gateway log, no consumer group on the stream (XINFO GROUPS empty,
+    XPENDING reports NOGROUP), the XADDed envelope is unconsumed. Non-empty: StreamBrokerConsumer starts
+    (creates group chirp-plane, BLOCK-reads the stream), consumes the envelope, passes the credential
+    gate, then enters HandleInject — this rig has no chat spoke, so it answers SERVER_UNAVAILABLE with
+    a Warn log chat service unavailable, and the envelope semantically stays in the PEL awaiting
+    redelivery (no XACK)."""
     gw = REPO / "build/services/game/server_gateway/chirp_game_server_gateway"
     if not gw.exists():
         sys.exit(f"missing {gw}")
@@ -836,13 +845,13 @@ def capture_broker(used):
                 entry = _xadd_inject(redis_port, inject_id)
                 log_text = ""
                 if enabled:
-                    for _ in range(24):        # 消费循环 BLOCK 读，秒级到达
+                    for _ in range(24):        # consume loop BLOCK-reads; arrives within seconds
                         log_text = log_path.read_text(errors="replace")
                         if "chat service unavailable" in log_text:
                             break
                         time.sleep(0.5)
                 else:
-                    time.sleep(4)              # 确认无人消费
+                    time.sleep(4)              # confirm nobody consumes it
                     log_text = log_path.read_text(errors="replace")
                 pending = _redis_cmd(redis_port, "XPENDING", BROKER_STREAM, BROKER_GROUP)
                 results[label] = {"entry": entry, "inject_id": inject_id,
@@ -863,7 +872,7 @@ def capture_broker(used):
 
 
 def _sid(session_id):
-    """帧里用的缩写形式（session_id 是真实值，只截前 24 字符排版）。"""
+    """Abbreviated form for frames (session_id is real, truncated to 24 chars for layout)."""
     return (session_id[:24] + "...") if session_id and len(session_id) > 27 else session_id
 
 
@@ -875,7 +884,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     used = set()
 
-    # ---- 开关 1：--metrics_port ----
+    # ---- switch 1: --metrics_port ----
     off_curl, metrics_body = capture_metrics(used)
     render_frame([
         ("$ chirp_chat --port <p> --ws_port <w>   # 不带 --metrics_port", PROMPT),
@@ -896,7 +905,7 @@ def main():
     print(f"metrics off: {off_curl}")
     print(f"metrics on : /health 200 OK, /metrics body {len(metrics_body)} bytes")
 
-    # ---- 开关 2：--allow_scaffold_login ----
+    # ---- switch 2: --allow_scaffold_login ----
     results = capture_scaffold(used)
     off_fields, on_fields = results["off"], results["on"]
     off_code, off_session, off_user = login_fields_of(off_fields)
@@ -932,7 +941,7 @@ def main():
     print(f"scaffold off: code={off_code} ({CODE_NAMES.get(off_code, off_code)})")
     print(f"scaffold on : code={on_code} ({CODE_NAMES.get(on_code, on_code)}) user_id={on_user}")
 
-    # ---- 开关 3：--kick_previous ----
+    # ---- switch 3: --kick_previous ----
     probe_names = []
     try:
         kick = capture_kick(used)
@@ -977,7 +986,7 @@ def main():
     finally:
         db_cleanup(probe_names)
 
-    # ---- 开关 4：--word_filter_policy（3 态枚举）----
+    # ---- switch 4: --word_filter_policy (3-state enum) ----
     wf = capture_word_filter(used)
     rep, rej, rec = wf["replace"], wf["reject"], wf["record"]
     if rep["code"] != OK or rep["stored"] != "hello ** world":
@@ -1033,7 +1042,7 @@ def main():
     print(f"word filter record : code={rec['code']} stored={rec['stored']!r} "
           f"log={rec['log']!r}")
 
-    # ---- 开关 5：--enable_migration ----
+    # ---- switch 5: --enable_migration ----
     mig = capture_migration(used)
     if "disabled" not in mig["off"]["log"] or mig["off"]["back"]:
         sys.exit(f"migration off: expected disabled-log + row still gone, got {mig['off']!r}")
@@ -1069,7 +1078,7 @@ def main():
     print(f"migration off: log={mig['off']['log']!r} row_back={mig['off']['back']}")
     print(f"migration on : log={mig['on']['log']!r} row_back={mig['on']['back']}")
 
-    # ---- 开关 6：--hub_mode ----
+    # ---- switch 6: --hub_mode ----
     hub = capture_hub_mode(used)
     if hub["off"]["code"] != "REFUSED":
         sys.exit(f"hub off: expected the peer port to refuse, got {hub['off']!r}")
@@ -1107,7 +1116,7 @@ def main():
     print(f"hub on : code={hub['on']['code']} heartbeat={hub['on']['heartbeat']} "
           f"log={hub['on']['log']!r}")
 
-    # ---- 开关 7：--allow_unknown_peers ----
+    # ---- switch 7: --allow_unknown_peers ----
     peu = capture_allow_unknown(used)
     if peu["off"]["code"] != AUTH_FAILED:
         sys.exit(f"allow_unknown off: expected AUTH_FAILED, got {peu['off']!r}")
@@ -1145,7 +1154,7 @@ def main():
     print(f"allow_unknown off: code={peu['off']['code']} log={peu['off']['log']!r}")
     print(f"allow_unknown on : code={peu['on']['code']} log={peu['on']['log']!r}")
 
-    # ---- 开关 8：--broker_redis_host（broker 摄入） ----
+    # ---- switch 8: --broker_redis_host (broker intake) ----
     brk = capture_broker(used)
     if "stream broker enabled" in brk["off"]["log"] or brk["off"]["warn"]:
         sys.exit(f"broker off: expected no broker at all, got {brk['off']!r}")

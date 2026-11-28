@@ -1,4 +1,4 @@
-// hvigor 工程级构建脚本（编译腿用；本机无 OHOS SDK，见 README）。
+// hvigor project-level build script (used by the compile leg; no OHOS SDK on this machine, see README).
 import { appTasks } from '@ohos/hvigor-ohos-plugin';
 
 export default {

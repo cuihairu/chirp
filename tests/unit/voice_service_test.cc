@@ -144,7 +144,7 @@ class VoiceServiceTest : public ::testing::Test {
   }
 
   // Drives one speaking-queue request on the given session and returns the
-  // parsed ack (VOICE-RT 麦序模式).
+  // parsed ack (VOICE-RT mic-queue mode).
   template <typename ReqT>
   std::optional<chirp::voice::MicQueueResponse> MicOp(const std::shared_ptr<MockSession>& s,
                                                       chirp::gateway::MsgID req_id,
@@ -2028,8 +2028,9 @@ TEST_F(VoiceServiceTest, HeartbeatSweepTimerFiresReschedulesAndCancelStops) {
 }
 
 // ---------------------------------------------------------------------------
-// Speaking queue (VOICE-RT 麦序模式): the full 申请 -> 批准 -> 发言 -> 下麦
-// lifecycle plus host moderation, 切麦 and the permission boundaries.
+// Speaking queue (VOICE-RT mic-queue mode): the full apply -> approve ->
+// speak -> release lifecycle plus host moderation, force-handover and the
+// permission boundaries.
 // ---------------------------------------------------------------------------
 
 TEST_F(VoiceServiceTest, MicQueueFlowApplyApproveRelease) {
@@ -2075,7 +2076,7 @@ TEST_F(VoiceServiceTest, MicQueueFlowApplyApproveRelease) {
   ASSERT_TRUE(r.has_value());
   EXPECT_EQ(r->code(), chirp::common::AUTH_FAILED);
 
-  // Alice steps down (下麦).
+  // Alice steps down (releases the mic).
   chirp::voice::MicQueueReleaseRequest release;
   release.set_user_id("alice");
   release.set_room_id(room);
@@ -2131,7 +2132,7 @@ TEST_F(VoiceServiceTest, MicQueueGrantBypassesQueueAndPullsApplicants) {
   ASSERT_TRUE(r.has_value());
   EXPECT_EQ(r->queue_depth(), 1);
 
-  // 切麦: the host hands the floor to bob directly; alice stays queued.
+  // Force-handover: the host hands the floor to bob directly; alice stays queued.
   chirp::voice::MicQueueGrantRequest grant;
   grant.set_user_id("creator");
   grant.set_room_id(room);
@@ -2446,7 +2447,7 @@ TEST_F(VoiceServiceTest, MicQueueHostLeaveResetsRoomToFreeSpeech) {
   EXPECT_EQ(info->mic_queue_user_ids_size(), 0);
 }
 
-// Media tier classification (VOICE-RT 旁路分级): the boundary sits at 12
+// Media tier classification (VOICE-RT bypass tiering): the boundary sits at 12
 // participants; above it the SFU bypass takes over with a slower RTCP pace.
 TEST(VoiceMediaTierTest, ClassificationPicksTierByRoomSize) {
   EXPECT_EQ(chirp::voice::direct::MediaTierForRoom(1), chirp::voice::FULL_MIX);

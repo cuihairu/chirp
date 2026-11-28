@@ -33,8 +33,9 @@ bool StreamOps<asio::ip::tcp::socket>::PeerHalfClosed(asio::ip::tcp::socket& s) 
   // both mean still alive as far as we can tell.
   char peek;
 #ifdef _WIN32
-  // Winsock 无 MSG_DONTWAIT:asio 的异步会话本就在非阻塞模式下,recv 出
-  // WSAEWOULDBLOCK 与 POSIX 的 EAGAIN 同义(视为存活);返回 int,无 ssize_t。
+  // Winsock has no MSG_DONTWAIT: asio's async sessions already run
+  // non-blocking, so a WSAEWOULDBLOCK from recv is the same thing as POSIX
+  // EAGAIN (treated as alive); it returns int, not ssize_t.
   const int n = ::recv(s.native_handle(), &peek, 1, MSG_PEEK);
 #else
   const ssize_t n = ::recv(s.native_handle(), &peek, 1, MSG_PEEK | MSG_DONTWAIT);

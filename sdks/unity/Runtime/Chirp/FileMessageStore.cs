@@ -6,24 +6,24 @@ using Google.Protobuf;
 
 namespace Chirp.Sdk
 {
-    /// <summary>文件版本地存档:append-only 日志 + 启动重放,零外部依赖
-    /// (序列化直接用管线里已有的 Google.Protobuf 运行时),Unity 工程
-    /// 拖入 Runtime/Chirp 即可编译。语义对齐 MemoryMessageStore(分桶
-    /// newest-first、超限淘汰最旧),并额外提供持久化与已读跟踪:
-    /// - Save 追加一条 [kind|len|payload] 记录;进程崩溃最多丢尾部半条
-    ///   (重放时忽略),已落盘记录不受影响。
-    /// - MarkRead 追加一条已读记录;GetUnreadCount = 该频道内"服务端
-    ///   已回填 messageId、且未标已读"的条数(发送侧本地存档的
-    ///   messageId 为空,天然不计未读——与 IMessageStore 契约一致)。
-    /// - 日志只增不删:超限淘汰与 Cleanup 先作用于内存索引;Cleanup
-    ///   与显式 Compact() 会把当前内存快照原子重写回文件(tmp +
-    ///   File.Replace),此后被淘汰/清理的条目不再复活。只靠超限淘汰
-    ///   而从未 Compact 的频道,重启后可能看到被淘汰的旧条目——需要
-    ///   紧收历史时调 Compact(重写成本 O(存量),勿在高频路径调用)。
-    /// - 文件头不是 CHIRPLOG1(空文件/他源文件)时按损坏处理:重置为
-    ///   空档案,不抛异常。
-    /// 全部方法加锁,任意线程可调(与 MemoryMessageStore 相同;IO 在
-    /// 锁内完成,聊天消息频率下可接受)。</summary>
+    /// <summary>File-backed local archive: append-only log + replay on startup, zero external dependencies
+    /// (serialization uses the Google.Protobuf runtime the pipeline already carries); a Unity project
+    /// can just drop in Runtime/Chirp to compile. Semantics align with MemoryMessageStore (bucketed
+    /// newest-first, oldest evicted beyond the cap), plus persistence and read tracking:
+    /// - Save appends one [kind|len|payload] record; a process crash loses at most a partial trailing record
+    ///   (ignored on replay); already-flushed records are unaffected.
+    /// - MarkRead appends a read record; GetUnreadCount = the number of entries in that channel that are "filled in
+    ///   by the server with a messageId and not yet marked read" (a send-side local archive has
+    ///   an empty messageId and is naturally not counted as unread—consistent with the IMessageStore contract).
+    /// - The log only grows: eviction and Cleanup act on the in-memory index first; Cleanup
+    ///   and an explicit Compact() atomically rewrite the current in-memory snapshot back to the file (tmp +
+    ///   File.Replace); afterwards, evicted/cleaned entries no longer come back. A channel relying on eviction alone
+    ///   that has never been Compacted may show evicted old entries after restart—call Compact when
+    ///   history needs tightening (rewrite cost O(stock); do not call on hot paths).
+    /// - A file whose header is not CHIRPLOG1 (empty file / foreign file) is treated as corrupt: reset to
+    ///   an empty archive, without throwing.
+    /// All methods are locked and callable from any thread (same as MemoryMessageStore; IO happens
+    /// under the lock, acceptable at chat-message frequency).</summary>
     public sealed class FileMessageStore : IMessageStore
     {
         private const string Magic = "CHIRPLOG1";
@@ -38,8 +38,8 @@ namespace Chirp.Sdk
         private readonly Dictionary<string, HashSet<string>> _reads =
             new Dictionary<string, HashSet<string>>();
 
-        /// <param name="path">存档文件路径;不存在则创建,存在则重放。</param>
-        /// <param name="maxPerChannel">每频道内存上限,超出淘汰最旧;0 = 不设限。</param>
+        /// <param name="path">Archive file path; created if absent, replayed if present.</param>
+        /// <param name="maxPerChannel">Per-channel in-memory cap; the oldest is evicted beyond it. 0 = no limit.</param>
         public FileMessageStore(string path, int maxPerChannel = 200)
         {
             _path = path;
@@ -118,7 +118,7 @@ namespace Chirp.Sdk
                 var unread = 0;
                 foreach (var message in bucket)
                 {
-                    // 发送侧本地存档的 messageId 为空,天然不计未读。
+                    // A send-side local archive has an empty messageId and is naturally not counted as unread.
                     if (message.MessageId.Length > 0 && ids?.Contains(message.MessageId) != true)
                     {
                         unread++;
@@ -141,8 +141,8 @@ namespace Chirp.Sdk
             }
         }
 
-        /// <summary>把当前内存快照原子重写回文件(tmp + File.Replace):
-        /// 此后被淘汰/清理的条目不再随重放复活。锁内串行执行。</summary>
+        /// <summary>Atomically rewrite the current in-memory snapshot back to the file (tmp + File.Replace):
+        /// afterwards, evicted/cleaned entries no longer come back on replay. Serialized under the lock.</summary>
         public void Compact()
         {
             lock (_gate)
@@ -207,15 +207,15 @@ namespace Chirp.Sdk
                     // Corrupt record: keep everything replayed before it.
                 }
 
-                // 残尾(崩溃时写了一半)就地截掉,保证后续 append 永远
-                // 接在干净边界上;完整记录一字节不动。
+                // A partial trailing record (half-written at crash) is truncated in place so subsequent appends always
+                // land on a clean boundary; complete records are not touched by a single byte.
                 if (offset < blob.Length)
                 {
                     TruncateTo(offset);
                 }
             }
 
-            // 坏头/空文件:铺一个新头;已识别的日志:只补缺失的头。
+            // Bad header/empty file: lay down a new header; recognized log: only add the missing header.
             if (offset < Magic.Length)
             {
                 WriteHeader();
@@ -267,15 +267,15 @@ namespace Chirp.Sdk
             }
             catch (IOException)
             {
-                // 截不掉也不影响本次会话:内存索引已是干净前缀,残尾
-                // 会在下次 Replay 时再次尝试移除。
+                // If the truncation fails, this session is unaffected: the in-memory index is already a clean prefix, and the partial tail
+                // will get another removal attempt on the next Replay.
             }
         }
 
         private void CompactLocked()
         {
-            // 已删消息的已读标记没有存在的意义:先丢弃,再落盘快照,
-            // 保证 Compact 之后文件里不再有死条目。
+            // Read markers for deleted messages have no reason to exist: drop them first, then flush the snapshot,
+            // guaranteeing no dead entries remain in the file after Compact.
             foreach (var key in new List<string>(_reads.Keys))
             {
                 if (!_channels.ContainsKey(key))
@@ -296,7 +296,7 @@ namespace Chirp.Sdk
                 }
             }
 
-            // 先写临时文件再原子替换:重写中途崩溃也不会损坏旧档案。
+            // Write to a temp file first, then swap atomically: a crash mid-rewrite cannot corrupt the old archive.
             var tmp = _path + ".tmp";
             var dir = Path.GetDirectoryName(Path.GetFullPath(_path));
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);

@@ -47,7 +47,7 @@ export function createWxSocketFactory(
       onclose: null,
       onerror: null,
       send(data) {
-        // wx 只收二进制视图;宽接口下先挡掉文本/裸 buffer 分支。
+        // wx accepts only binary views; the wide interface needs text/raw-buffer branches filtered out first.
         if (typeof data === 'string' || data instanceof Blob || data instanceof ArrayBuffer) {
           return;
         }

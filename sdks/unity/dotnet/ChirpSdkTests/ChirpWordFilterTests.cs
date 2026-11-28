@@ -6,8 +6,8 @@ using Chirp.Sdk;
 using Google.Protobuf;
 using Xunit;
 
-/// <summary>WordFilterInterceptor:词库解析与改写/拒绝语义对齐服务端
-/// chirp::chat::WordFilter;管线用例验证经 ChirpClient 的真实改写/拦截。</summary>
+/// <summary>WordFilterInterceptor: lexicon parsing and rewrite/reject semantics aligned with the server-side
+/// chirp::chat::WordFilter; pipeline cases verify the real rewrite/interception through ChirpClient.</summary>
 public class ChirpWordFilterTests
 {
     private static Chirp.Chat.SendMessageRequest Req(string content)
@@ -84,7 +84,7 @@ public class ChirpWordFilterTests
 
         var message = Req("abc");
         Assert.True(filter.OnBeforeSend(message));
-        // 两个词的命中区间首尾相接,重建时塌缩成一次替换。
+        // The two words' hit spans are adjacent end to end and collapse into a single replacement on rebuild.
         Assert.Equal("#", TextOf(message));
     }
 
@@ -176,6 +176,6 @@ public class ChirpWordFilterTests
         var error = await Assert.ThrowsAsync<RequestError>(() => client.SendMessageAsync(
             new SendOptions { ReceiverId = "alice" }, "banned goods", senderId: "u1"));
         Assert.Equal(RequestErrorKind.Blocked, error.Kind);
-        Assert.Single(transport.Sent); // 只有 LOGIN_REQ,零 SEND_MESSAGE_REQ
+        Assert.Single(transport.Sent); // only LOGIN_REQ, zero SEND_MESSAGE_REQ
     }
 }

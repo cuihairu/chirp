@@ -1,7 +1,7 @@
 import XCTest
 @testable import ChirpAppCore
 
-/// 群名单镜像(P4e):整表换入、本地移除、缺名回落。
+/// Group-list mirror (P4e): whole-table swap, local removal, fallback for missing names.
 final class GroupIndexTests: XCTestCase {
     func testReplaceSortsByIdAndSkipsEmptyIds() {
         let groups = GroupIndex()
@@ -30,7 +30,7 @@ final class GroupIndexTests: XCTestCase {
         let groups = GroupIndex()
         groups.replace([GroupIndex.Entry(info: groupInfo("g1", name: "一号", owner: "alice"))])
         groups.remove(groupId: "g1")
-        groups.remove(groupId: "ghost")  // 未知 id 无副作用
+        groups.remove(groupId: "ghost")  // Unknown id has no side effects
         XCTAssertTrue(groups.entries().isEmpty)
         XCTAssertNil(groups.entry(groupId: "g1"))
     }

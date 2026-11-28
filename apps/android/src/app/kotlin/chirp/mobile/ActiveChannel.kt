@@ -1,12 +1,16 @@
 package chirp.mobile
 
 /**
- * 当前正在看的会话键（"p:a|b" / "g:gid"）：壳层前台且打开着该会话才有值
- * （onResume 算、onPause 清）。FCM 接收服务读它做前台呈现裁决
- * （[PushForegroundPolicy] 同款语义：正在看该会话才抑制横幅）。
+ * The session key currently being viewed ("p:a|b" / "g:gid"): it has a value
+ * only while the shell is in the foreground with that session open
+ * (computed in onResume, cleared in onPause). The FCM receive service reads
+ * it to make the foreground-presentation verdict (same semantics as
+ * [PushForegroundPolicy]: suppress the banner only while that session is
+ * actually on screen).
  *
- * 静态单例跨 Activity/Service 生存期——推送服务没有 Activity 上下文可查
- * 「现在在看什么」，进程内共享一个 @Volatile 槽位是最小接线面。
+ * The static singleton outlives any Activity/Service — a push service has no
+ * Activity context through which to ask "what is being viewed right now",
+ * so a single process-wide @Volatile slot is the minimal wiring surface.
  */
 object ActiveChannel {
     @Volatile

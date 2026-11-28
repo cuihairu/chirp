@@ -9,10 +9,11 @@
 
 namespace chirp::network {
 
-/// @brief 多端在线（P0）顶号理由：同 platform 新登录顶掉旧会话时随
-/// KICK_NOTIFY 下发的文案。原始 platform 为空时按旧语义回退 "device"
-/// （legacy 客户端没有 platform 概念，归一化后的 "default" 不该出现在
-/// 玩家可见的文案里）。
+/// @brief Multi-device online (P0) takeover reason: the copy sent down with
+/// KICK_NOTIFY when a new login on the same platform takes over an older
+/// session. Falls back to "device" with the legacy semantics when the raw
+/// platform is empty (legacy clients have no platform concept, and the
+/// normalized "default" must not surface in player-visible copy).
 std::string LoginKickReason(const std::string& raw_platform);
 
 /// @brief Fills resp->online_devices with the user's live (platform, device)

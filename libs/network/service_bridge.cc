@@ -70,7 +70,7 @@ struct ServiceBridge::InternalConn : std::enable_shared_from_this<InternalConn> 
   bool closing{false};
   bool failed{false};
   int64_t next_seq{1};
-  // request_id 兜底生成器(ForwardPacket 对缺省包补齐,单调、连接内)。
+  // request_id backstop generator (ForwardPacket fills it in for packets left at the default; monotonic, per connection).
   int64_t next_request_id{1};
 
   std::array<uint8_t, 4> header{};
@@ -330,8 +330,9 @@ void ServiceBridge::Attach(const std::shared_ptr<chirp::network::Session>& clien
   if (!enabled_) {
     return;
   }
-  // 凭据留存：降级模式下断管后的下一条查询据此自动重拨（kick 模式不需要,
-  // 但多存一份无副作用,两种模式共用一条 Attach 路径）。
+  // Credential retention: in degrade mode the next query after a dropped pipe
+  // auto-redials based on these (kick mode does not need them, but keeping a
+  // copy has no side effects, so both modes share one Attach path).
   ClientCreds& creds = creds_[client.get()];
   creds.client = client;
   creds.token = token;
@@ -346,9 +347,11 @@ void ServiceBridge::ForwardPacket(chirp::network::Session* client,
   }
   const auto it = conns_.find(client);
   if (it == conns_.end() || it->second->closing) {
-    // 无可用管道（未拨/已断/握手失败已清）。kick 模式下客户端已被踢或
-    // 即将被踢,这里无事可做;search 降级模式回 SERVER_UNAVAILABLE 并就地
-    // 重拨——search 恢复后,客户端的下一条查询自动拿到新管道。
+    // No usable pipe (never dialed / disconnected / handshake-failure already
+    // cleared). In kick mode the client has been or is about to be kicked, so
+    // there is nothing to do here; in search degrade mode answer
+    // SERVER_UNAVAILABLE and redial in place - once search recovers, the
+    // client's next query automatically gets a fresh pipe.
     if (search_degrade_ && msg_id == static_cast<int>(chirp::gateway::SEARCH_MESSAGE_REQ)) {
       DegradeSearch(*client, pkt);
       ReattachForDegrade(client);
@@ -356,9 +359,11 @@ void ServiceBridge::ForwardPacket(chirp::network::Session* client,
     return;
   }
   auto& conn = *it->second;
-  // request_id 缺省=0 时按连接内单调值兜底(发送侧 SDK 显式带值时原样
-  // 透传):网关是客户端 2xxx 包的出口,未生成 request_id 的裸协议接入方
-  // 也保证能跨服务关联。
+  // When request_id defaults to 0, backfill it with the per-connection
+  // monotonic value (when the sending-side SDK carries an explicit value it is
+  // passed through untouched): the gateway is the egress for client 2xxx
+  // packets, so bare-protocol integrations that never generate a request_id
+  // are still guaranteed cross-service correlation.
   auto outbound = pkt;
   if (outbound.request_id() == 0) {
     outbound.set_request_id(conn.next_request_id++);
@@ -370,9 +375,12 @@ void ServiceBridge::ForwardPacket(chirp::network::Session* client,
   }
   if (conn.pending.size() >= kMaxPendingPackets) {
     if (search_degrade_) {
-      // 队列打满=后端持续无响应：整管降级（挂起的查询逐条补降级回码），
-      // 当前这条也回码，凭据留存待下一条查询重拨。search 实例按 gateway
-      // 契约只收 2248（拦截在边缘完成），无需再按 msg_id 分流。
+      // Queue full = the backend is persistently unresponsive: degrade the
+      // whole pipe (reply to each pending query with a degrade response),
+      // reply to this one too, and keep the credentials for the next query to
+      // redial. A search instance only receives 2248 per the gateway contract
+      // (interception happens at the edge), so there is no need to branch on
+      // msg_id here.
       FailClient(conn, "pending queue full");
       DegradeSearch(*client, pkt);
       return;
@@ -397,8 +405,8 @@ void ServiceBridge::FailClient(InternalConn& conn, const std::string& reason) {
   if (conn.failed || conn.closing) {
     return;
   }
-  // 本函数会从 conns_ 抹掉自身：先持有共享副本，调用方的 conn 引用在
-  // erase 之后不得再触碰。
+  // This function erases its own entry from conns_: hold a shared copy first,
+  // and the caller's conn reference must not be touched after the erase.
   auto keep = conn.shared_from_this();
   conn.failed = true;
   conn.Close();
@@ -411,9 +419,11 @@ void ServiceBridge::FailClient(InternalConn& conn, const std::string& reason) {
     SendKickAndClose(client, reason);
     return;
   }
-  // search 降级语义：不踢客户端、不动客户端连接。挂起中的查询逐条补
-  // SERVER_UNAVAILABLE，凭据留在 creds_ 里——客户端下一条查询自动重拨。
-  // （挂起帧全部是 gateway 拦截转发进来的 2248，逐帧直接回码即可。）
+  // Search degrade semantics: do not kick the client and do not touch its
+  // connection. Each pending query is answered SERVER_UNAVAILABLE, and the
+  // credentials stay in creds_ - the client's next query auto-redials.
+  // (Every pending frame is a 2248 the gateway intercepted and forwarded in,
+  // so replying frame by frame is sufficient.)
   chirp::common::Logger::Instance().Warn(
       "service bridge: search pipe lost, degrading 2248 to SERVER_UNAVAILABLE: " + reason);
   while (!conn.pending.empty()) {

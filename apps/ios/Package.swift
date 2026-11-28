@@ -9,10 +9,12 @@ import PackageDescription
 
 let package = Package(
     name: "chirp-ios",
-    // WsTransportDarwin 的 URLSessionWebSocketTask 是 iOS 13/macOS 10.15+。
-    // 不声明时 SwiftPM 按 iOS 12 下限编译包——Xcode 里 app 工程（部署目标
-    // 17）引本地包照样按包自身下限编，可用性检查即挂（首跑 CI 实测）。
-    // Linux 门禁不受 platforms 影响。
+    // WsTransportDarwin's URLSessionWebSocketTask needs iOS 13/macOS 10.15+.
+    // Without this declaration SwiftPM compiles the package against the iOS
+    // 12 floor — an Xcode app project (deployment target 17) that references
+    // the local package still builds it against the package's own floor, and
+    // availability checks fail (observed on the first CI run).
+    // The Linux gate is unaffected by platforms.
     platforms: [
         .iOS(.v13),
         .macOS(.v10_15),
@@ -57,7 +59,8 @@ let package = Package(
             name: "ChirpAppCoreTests",
             dependencies: [
                 "ChirpAppCore",
-                // P2 服务级测试直接驱动假传输/虚拟时钟(与协议包测试同手法)。
+                // P2 service-level tests drive a fake transport/virtual clock
+                // directly (same technique as the protocol package tests).
                 "ChirpProtocol",
                 "ChirpProtos",
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),

@@ -3,8 +3,8 @@ import ChirpProtos
 import SwiftProtobuf
 @testable import ChirpProtocol
 
-/// 词库下发同步（WordFilterSync）的协议面测试：真实 ChatConnection +
-/// FakeWsTransport，按线格式应答 FETCH_RESP / 投递 UPDATE_NOTIFY。
+/// Protocol-surface tests for word-filter delivery sync (WordFilterSync): a real ChatConnection +
+/// FakeWsTransport, answering FETCH_RESP / delivering UPDATE_NOTIFY in the wire format.
 final class WordFilterSyncTests: XCTestCase {
     private let scheduler = ManualScheduler(startMs: 1_000)
     private var transports: [FakeWsTransport] = []
@@ -76,7 +76,7 @@ final class WordFilterSyncTests: XCTestCase {
         var request = Chirp_Chat_SendMessageRequest()
         request.content = Data(content.utf8)
         guard let effective = try sync.onBeforeSend(request) else {
-            return Verdict(allowed: false, content: content) // nil = 拦截（内容不上线）
+            return Verdict(allowed: false, content: content) // nil = intercepted (content never reaches the wire)
         }
         return Verdict(allowed: true, content: String(decoding: effective.content, as: UTF8.self))
     }
@@ -115,7 +115,7 @@ final class WordFilterSyncTests: XCTestCase {
             lex: lexicon(3, true, .wordFilterPolicyReplace, "spam")))
         XCTAssertTrue(try future.get())
 
-        // 第二轮：同版本应答不带文本（条件 GET 命中），预检不动。
+        // Second round: a same-version response carries no text (conditional GET hit), leaving the pre-check unchanged.
         future = sync.fetch()
         packet = try Chirp_Gateway_Packet(serializedBytes: transport.lastSentPayload())
         XCTAssertEqual(try sentRequest(transport).knownVersion, Int64(3))

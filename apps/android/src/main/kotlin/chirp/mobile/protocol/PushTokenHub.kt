@@ -44,7 +44,8 @@ object PushTokenHub {
             try {
                 listener.onTokenRefreshed(token)
             } catch (_: Throwable) {
-                // 隔离：单个坏消费者不得打断 FCM 回调线程与其余监听者。
+                // Isolation: a single bad consumer must not interrupt the FCM
+                // callback thread or the remaining listeners.
             }
         }
     }

@@ -51,10 +51,12 @@ using ChannelModeratorChecker = std::function<bool(
 using OfflineMessagePurger = std::function<void(
     const std::string& message_id, const std::string& receiver_id)>;
 
-// 撤回墓碑（P0）：撤回/版主软删成功后，把历史存档里的这条消息标记为已撤回，
-// 让 GET_HISTORY 的读回带出 is_recalled（离线队列副本由 OfflineMessagePurger
-// 回收，历史存档这一半由它补齐）。Wired to the message store on the basic
-// form; left unset (or set to a no-op) where the archive carries no flag.
+// Recall tombstone (P0): after a successful recall or moderator soft delete,
+// mark that message in the history archive as recalled so GET_HISTORY
+// readbacks carry is_recalled (offline-queue copies are reclaimed by
+// OfflineMessagePurger; this covers the history-archive half). Wired to the
+// message store on the basic form; left unset (or set to a no-op) where the
+// archive carries no flag.
 using RecallTombstoneMarker = std::function<void(
     chirp::chat::ChannelType channel_type, const std::string& channel_id,
     const std::string& message_id)>;

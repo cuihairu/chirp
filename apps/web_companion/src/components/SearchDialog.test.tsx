@@ -60,7 +60,7 @@ describe('SearchDialog', () => {
       zh.search.groupChannel('guild-1'),
     );
 
-    // 群命中本地无会话 → 行存在但禁用;私聊命中可点,跳 p:user_a|user_b。
+    // Group hit with no local conversation → row exists but disabled; the private hit is clickable and navigates to p:user_a|user_b.
     const guildRow = screen.getByTestId('search-match-m2') as HTMLButtonElement;
     expect(guildRow.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(screen.getByTestId('search-match-m1'));

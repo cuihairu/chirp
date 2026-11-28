@@ -106,13 +106,14 @@ export interface ChatApiDeps {
   conversations: Store<ConversationState>;
   messages: Store<MessageState>;
   typing: Store<TypingState>;
-  /** 多端在线（P0）；optional so older constructions stay source-compatible. */
+  /** Multi-device presence (P0); optional so older constructions stay source-compatible. */
   onlineDevices?: Store<OnlineDevicesState>;
   /**
-   * 发送侧词库预检开关（ProfilePage 设置行，AppServices 供偏好镜像读取；
-   * optional so older constructions stay source-compatible）。缺省恒开。
-   * 注入 getter 而非布尔值：common/ 的偏好镜像有 @ohos 依赖，code/ 层保持
-   * framework-free，由组合根把镜像读法接进来。
+   * Send-side word-list pre-check switch (ProfilePage setting row, AppServices supplies the
+   * preference mirror read; optional so older constructions stay source-compatible). On by default.
+   * A getter is injected instead of a boolean: the common/ preference mirror has @ohos
+   * dependencies, the code/ layer stays framework-free, and the composition root wires in
+   * the mirror read.
    */
   wordFilterEnabled?: () => boolean;
 }
@@ -137,9 +138,9 @@ export class ChatApi {
   private readonly messages: Store<MessageState>;
   private readonly typing: Store<TypingState>;
   private readonly onlineDevices: Store<OnlineDevicesState> | null;
-  /** 词库下发同步（MsgID 2245-2247）：发送侧预检跟随服务端词库。 */
+  /** Word-list distribution sync (MsgID 2245-2247): the send-side pre-check follows the server word list. */
   private readonly wordFilter: WordFilterSync;
-  /** 发送侧预检开关（设置行）：关闭只跳过预检，词库同步照常。 */
+  /** Send-side pre-check switch (setting row): off only skips the pre-check, word-list sync continues. */
   private readonly wordFilterEnabled: () => boolean;
   /** The channel currently open on screen; it never accumulates local unread. */
   private activeChannelKey: string | null = null;
@@ -148,11 +149,12 @@ export class ChatApi {
   private messageListeners = new Set<
     (message: { channel: ChannelRef; fromUserId: string; content: string; messageId: string }) => void
   >();
-  // ---- 群昵称快照（渲染两处消费：成员列表行 + 群聊消息发送者名） ----
-  // groupId → userId → alias；缺键 = 未设或已清除。名册拉取与 2124 通知双路
-  // 维护；ChatMessage 无 alias 字段，映射走这份快照而非改协议（web 同款）。
+  // ---- Group alias snapshot (consumed in two render sites: member list rows + group chat sender names) ----
+  // groupId → userId → alias; a missing key = unset or cleared. Maintained by both roster
+  // fetches and the 2124 notify; ChatMessage has no alias field, so the mapping uses this
+  // snapshot instead of changing the protocol (same as web).
   private aliasByGroup = new Map<string, Map<string, string>>();
-  /** 群昵称快照变更订阅（名册刷新或 2124 落地后触发；web 同款）。 */
+  /** Subscribe to group alias snapshot changes (triggered by a roster refresh or a landed 2124; same as web). */
   private aliasListeners = new Set<() => void>();
 
   constructor(deps: ChatApiDeps) {
@@ -162,9 +164,9 @@ export class ChatApi {
     this.messages = deps.messages;
     this.typing = deps.typing;
     this.onlineDevices = deps.onlineDevices ?? null;
-    // WordFilterSync 只用 request/onNotify 两面；ChatConnection 未声明
-    // onReconnecting/onReconnected（真实现 ChirpClient 都有，测试桩没有，
-    // 也用不到），故经 unknown 收窄 cast。
+    // WordFilterSync only uses the request/onNotify surfaces; ChatConnection does not
+    // declare onReconnecting/onReconnected (the real ChirpClient has both, test stubs
+    // do not, and they are unused here), so narrow the cast through unknown.
     this.wordFilter = new WordFilterSync(deps.conn as unknown as PipelineConnection);
     this.wordFilterEnabled = deps.wordFilterEnabled ?? (() => true);
   }
@@ -178,13 +180,13 @@ export class ChatApi {
       this.conn.onNotify(MsgID.GROUP_MEMBER_LEFT_NOTIFY, () => void this.refreshGroups()),
       this.conn.onNotify(MsgID.GROUP_MEMBER_KICKED_NOTIFY, (body) => this.onKickedNotify(body)),
       this.conn.onNotify(MsgID.GROUP_UPDATED_NOTIFY, () => void this.refreshGroups()),
-      // 群昵称别名变更通知(GROUP_MEMBER_ALIAS_UPDATED_NOTIFY 2124)：折叠
-      // 快照 + 刷新群列表（渲染两处消费——成员列表行 + 发送者名）。
+      // Group alias update notify (GROUP_MEMBER_ALIAS_UPDATED_NOTIFY 2124): fold into the
+      // snapshot + refresh the group list (two render sites — member list rows + sender names).
       this.conn.onNotify(MsgID.GROUP_MEMBER_ALIAS_UPDATED_NOTIFY, (body) =>
         this.onGroupMemberAliasUpdated(body),
       ),
-      // 群禁言态变更通知(GROUP_MEMBER_MUTED_NOTIFY 2252)：刷新群列表，
-      // 成员行据此渲染禁言徽章(GroupMember.mutedUntilTs 随名册下发)。
+      // Group mute state change notify (GROUP_MEMBER_MUTED_NOTIFY 2252): refresh the group list;
+      // member rows render the muted badge from it (GroupMember.mutedUntilTs arrives with the roster).
       this.conn.onNotify(MsgID.GROUP_MEMBER_MUTED_NOTIFY, (body) =>
         this.onGroupMemberMutedUpdated(body),
       ),
@@ -194,7 +196,7 @@ export class ChatApi {
       this.conn.onNotify(MsgID.REACTION_REMOVED_NOTIFY, (body) => this.onReactionNotify(body, false)),
       this.conn.onNotify(MsgID.MESSAGE_EDITED_NOTIFY, (body) => this.onEditedNotify(body)),
       this.conn.onNotify(MsgID.MESSAGE_DELETED_NOTIFY, (body) => this.onDeletedNotify(body)),
-      // 多端在线（P0）：同账号其他端的上线/下线清单变更。
+      // Multi-device presence (P0): online/offline list changes for other devices of the same account.
       ...(this.onlineDevices
         ? [
             this.conn.onNotify(MsgID.DEVICES_PRESENCE_NOTIFY, (body) =>
@@ -246,14 +248,15 @@ export class ChatApi {
     if (resp.code === 0) {
       patch(this.auth, { userId, loggedIn: true, kicked: false });
       this.conn.resetBackoff();
-      // 多端在线（P0）：登录响应带其他在线端的初始清单（服务端已排除自己）。
+      // Multi-device presence (P0): the login response carries the initial list of other online devices (server already excluded self).
       if (this.onlineDevices) {
         resetOnlineDevices(this.onlineDevices);
         applyPresenceList(this.onlineDevices, resp.onlineDevices, Date.now());
       }
       this.start();
-      // 词库下发同步：订阅 2247 + 条件 GET（失败静默——兜底词库继续生效，
-      // 下次登录/重连再拉）。重登先摘后订，防重复订阅。
+      // Word-list sync: subscribe to 2247 + conditional GET (failures are silent — the
+      // backstop word list stays in effect; refetch on next login/reconnect). On re-login,
+      // stop before starting to avoid duplicate subscriptions.
       this.wordFilter.stop();
       this.wordFilter.start();
       void this.wordFilter.fetch();
@@ -288,10 +291,10 @@ export class ChatApi {
   async sendMessage(channel: ChannelRef, text: string): Promise<void> {
     const senderId = this.auth.get().userId;
     if (!senderId) return;
-    // 发送侧预检（词库下发同步）：REPLACE 在上线前就地改写，REJECT 拦下。
-    // 气泡以实际上线的文本上屏——本地所见与线上/服务端一致。
+    // Send-side pre-check (word-list sync): REPLACE rewrites in place before going on the wire, REJECT blocks.
+    // The bubble shows the text that actually went out — what the user sees locally matches the wire/server.
     const contentBytes = new TextEncoder().encode(text);
-    // Partial 与改造前 conn.request 的入参面一致（缺省字段保持缺省，不上线）。
+    // Partial matches the pre-refactor conn.request input surface (missing fields stay missing, not sent on the wire).
     const wire: Partial<SendMessageRequest> = {
       senderId,
       // Group sends MUST leave receiver empty (chat_validation.cc rejects it).
@@ -302,8 +305,8 @@ export class ChatApi {
       content: contentBytes,
       clientTimestamp: Date.now(),
     };
-    // 预检只读写 content（两面在我们手上非缺省），断言为完整消息面。
-    // 设置行关闭时跳过本地预检：词库同步照常，重新打开即时生效。
+    // The pre-check only reads/writes content (both sides non-default), asserting the full message surface.
+    // When the setting row is off, the local pre-check is skipped: word-list sync continues, and reopening takes effect immediately.
     const blocked =
       !this.wordFilterEnabled() || !this.wordFilter.onBeforeSend(wire as SendMessageRequest);
     const clientId = `pending-${Date.now().toString(36)}-${pendingCounter++}`;
@@ -482,12 +485,12 @@ export class ChatApi {
     return conversations;
   }
 
-  /** 读群内昵称；未设或已清除返回空串（发送者名映射按此回退本名）。 */
+  /** Read a group alias; returns the empty string when unset or cleared (sender-name mapping falls back to the real name). */
   groupAliasOf(groupId: string, userId: string): string {
     return this.aliasByGroup.get(groupId)?.get(userId) ?? '';
   }
 
-  /** 群昵称快照变更订阅（名册刷新或 2124 落地后触发）；返回退订函数。 */
+  /** Subscribe to group alias snapshot changes (triggered by a roster refresh or a landed 2124); returns the unsubscribe fn. */
   subscribeGroupAlias(listener: () => void): () => void {
     this.aliasListeners.add(listener);
     return () => this.aliasListeners.delete(listener);
@@ -500,7 +503,7 @@ export class ChatApi {
   async loadGroupMembers(groupId: string) {
     const resp = await this.conn.request(GET_GROUP_MEMBERS, { groupId });
     if (resp.code !== 0) return [];
-    // 名册为准重建该群昵称快照（群聊发送者名映射的数据源，web 同款）。
+    // Rebuild this group's alias snapshot from the roster (the data source for group chat sender names, same as web).
     const aliases = new Map<string, string>();
     for (const m of resp.members ?? []) if (m.alias) aliases.set(m.userId, m.alias);
     this.aliasByGroup.set(groupId, aliases);
@@ -508,7 +511,7 @@ export class ChatApi {
     return resp.members;
   }
 
-  /** INVITE adds directly server-side (no pending state) — "添加成员". */
+  /** INVITE adds directly server-side (no pending state) — "add member". */
   async inviteToGroup(groupId: string, targetUserId: string): Promise<ErrorCode> {
     const userId = this.auth.get().userId;
     if (!userId) return ErrorCode.SESSION_EXPIRED;
@@ -533,8 +536,8 @@ export class ChatApi {
     return resp.code;
   }
 
-  // ---- 消息搜索(SEARCH_MESSAGE_REQ/RESP 2248/2249) ----
-  // keyword 必填,其余可选。返回 SearchMessageResponse{code, matches[], hasMore}。
+  // ---- Message search (SEARCH_MESSAGE_REQ/RESP 2248/2249) ----
+  // keyword is required, the rest are optional. Returns SearchMessageResponse{code, matches[], hasMore}.
   async searchMessages(
     keyword: string,
     options: {
@@ -559,17 +562,17 @@ export class ChatApi {
     });
   }
 
-  // ---- 设置群昵称(SET_MEMBER_ALIAS_REQ/RESP 2122/2123) ----
-  // operator 设置 target 在 group 内的显示别名。alias 空串 = 清除。
+  // ---- Set group alias (SET_MEMBER_ALIAS_REQ/RESP 2122/2123) ----
+  // operator sets the display alias for target within a group. An empty alias string = clear.
   async setMemberAlias(groupId: string, targetUserId: string, alias: string) {
     const userId = this.auth.get().userId;
     if (!userId) return { code: ErrorCode.SESSION_EXPIRED, groupId, userId: targetUserId, alias };
     return this.conn.request(SET_MEMBER_ALIAS, { groupId, targetUserId, alias });
   }
 
-  // ---- 群禁言(SET_GROUP_MUTE_REQ/RESP 2250/2251) ----
-  // MODERATOR+ 禁言/解禁本群成员。seconds=0 解禁,上限 30 天(30*24*3600);
-  // 服务端回 PERMISSION_DENIED 时本端不做二次判定,由 UI 层按角色收入口。
+  // ---- Group mute (SET_GROUP_MUTE_REQ/RESP 2250/2251) ----
+  // MODERATOR+ can mute/unmute members of their group. seconds=0 unmutes, cap is 30 days (30*24*3600);
+  // when the server returns PERMISSION_DENIED the client does no second check — the UI gates entry by role.
   async setGroupMute(groupId: string, targetUserId: string, seconds: number) {
     const userId = this.auth.get().userId;
     if (!userId) {
@@ -622,7 +625,7 @@ export class ChatApi {
     }
     const aliases = this.aliasByGroup.get(notify.groupId);
     if (aliases) {
-      // 空串 = 清除：移出快照，群聊发送者名回退本名。名册未载入的群不落快照。
+      // Empty string = clear: remove from the snapshot, group chat sender name falls back to the real name. Groups with no loaded roster are not added to the snapshot.
       if (notify.alias) aliases.set(notify.userId, notify.alias);
       else aliases.delete(notify.userId);
       this.bumpAliasListeners();
@@ -785,7 +788,7 @@ export class ChatApi {
     applyDeleteById(this.messages, notify.messageId);
   }
 
-  /** 多端在线（P0）：清单变更事件 → store（畸形包丢弃）。 */
+  /** Multi-device presence (P0): list-change event → store (malformed packets are dropped). */
   private onDevicesPresence(body: Uint8Array): void {
     if (!this.onlineDevices) return;
     let notify: DevicesPresenceNotify;

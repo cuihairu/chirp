@@ -229,7 +229,7 @@ TEST_F(NotificationHandlersTest, UnknownMsgIdReturnsFalse) {
       MakePacket(chirp::gateway::HEARTBEAT_PING, ""), &resp));  // other plane's id
 }
 
-// --- Caller authentication gate (audit 表一 P0 half) --------------------------
+// --- Caller authentication gate (audit table 1, P0 half) ----------------------
 
 TEST(CallerAuthGateTest, OpenPlaneServesEveryPacket) {
   EXPECT_EQ(chirp::app_notification::GateCallerPacket(

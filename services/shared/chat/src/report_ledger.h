@@ -11,25 +11,29 @@
 namespace chirp {
 namespace chat {
 
-// 举报台账（game_chat_features P1「举报」，REPORT_MESSAGE 2253/2254）：按
-// message_id 记一条举报记录——举报人集合（去重键 + 计数）与封顶留存的理由
-// 列表。进程内存态，与 GroupManager 的禁言台账同一生命周期类：不持久化、不
-// 跨实例扇出；理由列表给未来的管理后台审核队列留料。
+// Report ledger (game_chat_features P1 "reports", REPORT_MESSAGE 2253/2254):
+// one report record per message_id — the reporter set (dedup key + count)
+// and a capped list of retained reasons. Process-memory state, the same
+// lifetime class as GroupManager's mute ledger: not persisted, no
+// cross-instance fan-out; the reason list leaves material for a future
+// admin-console review queue.
 struct ReportRecord {
   std::unordered_set<std::string> reporter_ids;
-  std::vector<std::string> reasons;  // 封顶 kMaxReasonsPerMessage 条
+  std::vector<std::string> reasons;  // capped at kMaxReasonsPerMessage entries
 };
 
-// 单次举报的结果。
+// Result of one report operation.
 struct ReportOutcome {
-  bool first_report = false;  // false = 该举报人已举报过（幂等，不再计数）
-  int32_t report_count = 0;   // 本次举报后去重的累计举报数
+  bool first_report = false;  // false = this reporter already reported (idempotent, not counted again)
+  int32_t report_count = 0;   // deduplicated cumulative report count after this report
 };
 
 class ReportLedger {
  public:
-  // 记一次举报：按 (message_id, reporter_id) 幂等——重复举报不重复计数，回显
-  // 当前累计数。理由只在首次举报时留一条（封顶后丢弃多余）。
+  // Record one report: idempotent by (message_id, reporter_id) — a repeated
+  // report is not counted again and the current cumulative count is echoed
+  // back. A reason is retained only on the first report (excess entries are
+  // dropped once the cap is reached).
   ReportOutcome Report(const std::string& message_id,
                        const std::string& reporter_id,
                        const std::string& reason);

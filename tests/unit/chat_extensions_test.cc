@@ -461,7 +461,7 @@ TEST(MessageEditManagerTest, TrackedCountReflectsRegistrations) {
 }
 
 // ---------------------------------------------------------------------------
-// MessageEditManager recall (game_chat_features P0 消息撤回)
+// MessageEditManager recall (game_chat_features P0 message recall)
 // ---------------------------------------------------------------------------
 
 TEST(MessageEditManagerTest, RecallInsideWindowMarksMessageDeleted) {
@@ -501,7 +501,7 @@ TEST(MessageEditManagerTest, RecallOnlyAppliesToConfiguredChannels) {
   MessageEditManager mgr;
   mgr.RegisterMessage("m1", "alice", "world wide");
 
-  // Default allowlist is private + guild (game_chat_features P0 口径).
+  // Default allowlist is private + guild (game_chat_features P0 contract).
   EXPECT_EQ(mgr.RecallMessage("m1", "alice", chirp::chat::WORLD),
             RecallStatus::kNotRecallableChannel);
   EXPECT_FALSE(mgr.CanRecall("m1", "alice", chirp::chat::WORLD));

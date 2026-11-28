@@ -13,9 +13,11 @@
 namespace chirp {
 namespace chat {
 
-// ReadReceiptData 复用 message_store.h 的定义：这里曾经另有一份字段同名但
-// 成员顺序不同的副本，任何同时包含两个头的 TU（比如接入 message_handlers.h
-// 的 enhanced 形态）都会因重定义编译失败。只留一份。
+// ReadReceiptData reuses the definition from message_store.h: there used to
+// be a second copy here with the same field names but a different member
+// order, so any TU including both headers (for example the enhanced form
+// pulling in message_handlers.h) failed to compile due to the redefinition.
+// Only one copy remains.
 
 // Per-user read cursor: channel_key -> last_read_message_id/timestamp
 struct UserReadCursor {

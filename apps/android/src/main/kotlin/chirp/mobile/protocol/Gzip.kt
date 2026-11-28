@@ -8,7 +8,7 @@ import java.util.zip.GZIPInputStream
 
 /**
  * gzip reader for the history-readback compression shape (game_chat_features
- * P2 消息压缩). A session that declared supportsGzip at login gets the history
+ * P2 message compression). A session that declared supportsGzip at login gets the history
  * message list inside GetHistoryResponse.messagesGzip: a gzip (RFC 1952)
  * container holding a same-shape GetHistoryResponse. GZIPInputStream is the
  * JVM decoder — it reads RFC 1952 unconfigured (and validates the CRC/ISIZE

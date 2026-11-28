@@ -4,11 +4,11 @@ import deviceInfo from '@ohos.deviceInfo';
 import type common from '@ohos.app.ability.common';
 
 /**
- * 平台持久化（@ohos.data.preferences）：服务器地址 + 每安装 device id。
- * 对齐 web 端 localStorage 的两个键——baseUrl 对应 HostPage 的服务器地址，
- * device_id 对应 createAuthStore 的 localStorage device id（语义不变：每
- * 安装稳定 id，避免重连互踢）。登录态不持久化（stores 为内存镜像，与
- * web 端刷新语义一致）。
+ * Platform persistence (@ohos.data.preferences): server address + per-install device id.
+ * Mirrors the two keys in web localStorage — baseUrl corresponds to HostPage's server
+ * address, device_id to createAuthStore's localStorage device id (same contract: a
+ * stable id per install so reconnects don't kick each other). Login state is not
+ * persisted (stores are in-memory mirrors, matching web refresh semantics).
  */
 const PREFERENCES_NAME = 'chirp_host';
 const KEY_BASE_URL = 'base_url';
@@ -22,14 +22,14 @@ export interface HostConfigData {
 
 let cached: HostConfigData | null = null;
 
-/** 预载（EntryAbility onCreate 后的 prewarm 调用）；幂等。 */
+/** Preload (called by prewarm after EntryAbility onCreate); idempotent. */
 export async function loadHostConfig(context: common.UIAbilityContext): Promise<HostConfigData> {
   if (cached) return cached;
   const store = await preferences.getPreferences(context, PREFERENCES_NAME);
   const baseUrl = (await store.get(KEY_BASE_URL, '')) as string;
   let deviceId = (await store.get(KEY_DEVICE_ID, '')) as string;
   if (!deviceId) {
-    // 每安装生成一次并立即落盘（重连/顶号判定的稳定身份）。
+    // Generated once per install and persisted immediately (stable identity for reconnect/takeover checks).
     deviceId = util.generateRandomUUID(true);
     await store.put(KEY_DEVICE_ID, deviceId);
     await store.flush();
@@ -38,7 +38,7 @@ export async function loadHostConfig(context: common.UIAbilityContext): Promise<
   return cached;
 }
 
-/** HostPage 保存服务器地址；空串 = 未配置。 */
+/** HostPage saves the server address; empty string = not configured. */
 export async function saveBaseUrl(context: common.UIAbilityContext, baseUrl: string): Promise<void> {
   const store = await preferences.getPreferences(context, PREFERENCES_NAME);
   await store.put(KEY_BASE_URL, baseUrl.trim());
@@ -51,15 +51,15 @@ export function cachedHostConfig(): HostConfigData | null {
 }
 
 /**
- * 设备展示名：web 端从 navigator.userAgent 归纳，鸿蒙用 productModel。
- * 注入 DeviceApi.registerSelf 的 device_name 展示面（非身份面——身份是
- * 落盘的 device_id）。
+ * Device display name: the web side derives it from navigator.userAgent; HarmonyOS
+ * uses productModel. Feeds the device_name display surface of DeviceApi.registerSelf
+ * (not the identity surface — identity is the persisted device_id).
  */
 function resolveDeviceName(): string {
   return `HarmonyOS ${deviceInfo.productModel}`;
 }
 
-/** 服务器地址合法性：必须是 ws:// 或 wss:// 基址（五平面在其上拼 /ws/*）。 */
+/** Server address validation: must be a ws:// or wss:// base (the five planes append /ws/* to it). */
 export function isValidBaseUrl(baseUrl: string): boolean {
   return /^wss?:\/\/.+$/.test(baseUrl.trim());
 }

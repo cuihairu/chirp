@@ -37,8 +37,8 @@ public nonisolated struct Chirp_Auth_LoginRequest: Sendable {
   /// capable sessions; legacy clients keep the send-and-forget behavior.
   public var supportsMessageAck: Bool = false
 
-  /// Client-declared game level (game_chat_features P1 世界频道等级门槛,
-  /// 2026-10-11 拍板形态①). Same trust class as the scaffolding identity
+  /// Client-declared game level (game_chat_features P1 world-channel level gate,
+  /// 2026-10-11 decision, shape 1). Same trust class as the scaffolding identity
   /// itself: the chat plane has no level data source, so the declaring
   /// client is trusted at the same level as the login token it presented.
   /// Consumed only by the world-channel send gate (--world_channel_min_level,
@@ -49,7 +49,7 @@ public nonisolated struct Chirp_Auth_LoginRequest: Sendable {
   /// GetHistoryResponse with messages_gzip set carries the message list in a
   /// gzip (RFC 1952) container instead of the plain repeated field. The
   /// server keeps the plain form for sessions that do not declare this, so
-  /// legacy clients are unaffected (game_chat_features P2 消息压缩, 2026-10-15).
+  /// legacy clients are unaffected (game_chat_features P2 message compression, 2026-10-15).
   public var supportsGzip: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -69,14 +69,14 @@ public nonisolated struct Chirp_Auth_KickNotify: Sendable {
   public init() {}
 }
 
-/// 多端在线（P0）：一台设备的在线快照。登录响应的初始清单里所有条目都是
-/// 在线的；变更事件里 online=false 表示该端已下线（断开/被顶）。
+/// Multi-device presence (P0): one device's presence snapshot. Every entry in the login response's initial list is
+/// online; in change events, online=false means that device went offline (disconnected or taken over).
 public nonisolated struct Chirp_Auth_DevicePresence: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// "ios"/"android"/"web"/"pc"，空 = 归一化为 "default"
+  /// "ios"/"android"/"web"/"pc"; empty = normalized to "default"
   public var platform: String = String()
 
   public var deviceID: String = String()
@@ -91,9 +91,9 @@ public nonisolated struct Chirp_Auth_DevicePresence: Sendable {
   public init() {}
 }
 
-/// 清单变更事件（风格对齐 KickNotify：服务端主动推、客户端只读）。一次绑定
-/// 变化（登录/断开/被顶）至少一条；repeated 保留批量能力。推给该用户的
-/// 其他在线会话（变化的会话自己已经在登录响应里拿到初始清单）。
+/// Device-list change event (styled after KickNotify: server-initiated push, read-only on the client). Each binding
+/// change (login/disconnect/takeover) produces at least one; the repeated field keeps batch capability. Pushed to the user's
+/// other online sessions (the session that changed already received its initial list in the login response).
 public nonisolated struct Chirp_Auth_DevicesPresenceNotify: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -132,7 +132,7 @@ public nonisolated struct Chirp_Auth_LoginResponse: Sendable {
   /// Clears the value of `kick`. Subsequent reads from it will return its default value.
   public mutating func clearKick() {self._kick = nil}
 
-  /// 多端在线（P0）：登录时刻该用户其他在线端的初始清单（不含本会话）。
+  /// Multi-device presence (P0): initial list of the user's other online devices at login time (this session excluded).
   public var onlineDevices: [Chirp_Auth_DevicePresence] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()

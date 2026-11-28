@@ -49,7 +49,7 @@ struct VoiceRoom {
 
   std::unordered_map<std::string, chirp::voice::ParticipantInfo> participants;
 
-  // Speaking queue (VOICE-RT 麦序模式): host_user_id is the room creator and
+  // Speaking queue (VOICE-RT mic-queue mode): host_user_id is the room creator and
   // the only actor allowed to switch mode/approve/grant. mic_queue is the FIFO
   // of applicants; mic_holder_user_id is the member currently holding the
   // floor. All guarded by mu.
@@ -138,7 +138,7 @@ void HandleLogin(const std::shared_ptr<VoiceState>& state,
 void AppendIceServers(const std::shared_ptr<VoiceState>& state,
                       const std::string& user_id,
                       chirp::voice::JoinRoomResponse* resp);
-// Media delivery tier classification (VOICE-RT 大规模旁路分级): rooms at or
+// Media delivery tier classification (VOICE-RT large-scale bypass tiers): rooms at or
 // below kFullMixMaxParticipants run the client-side full mesh mix; anything
 // larger switches to the SFU forwarding bypass with a slower receiver-report
 // cadence (less per-stream feedback pressure at scale). The tier rides on
@@ -174,7 +174,7 @@ void HandleSetMute(const std::shared_ptr<VoiceState>& state,
 void HandleSetDeafen(const std::shared_ptr<VoiceState>& state,
                      const std::shared_ptr<chirp::network::Session>& session,
                      const chirp::gateway::Packet& pkt);
-// Speaking-queue moderation (VOICE-RT 麦序模式). Host-only ops answer
+// Speaking-queue moderation (VOICE-RT mic-queue mode). Host-only ops answer
 // AUTH_FAILED for everyone else; queue state is broadcast on every mutation.
 void BroadcastMicQueueState(const std::shared_ptr<VoiceState>& state,
                             const std::shared_ptr<VoiceRoom>& room,

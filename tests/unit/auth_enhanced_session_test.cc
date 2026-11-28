@@ -100,10 +100,10 @@ std::vector<chirp::gateway::Packet> FramesOf(const MockSession& session,
   return matches;
 }
 
-// --- argv 辅助函数（纯函数面） ----------------------------------------------
+// --- argv helper functions (pure-function surface) -------------------------
 
 TEST(AuthEnhancedMainHelpers, ArgvParsingAndClientIp) {
-  // ParsePort：默认 6000 / --port / -p / 悬空旗标（无值跟随）。
+  // ParsePort: default 6000 / --port / -p / dangling flag (no value follows).
   {
     char arg0[] = "prog";
     char* argv[] = {arg0, nullptr};
@@ -127,10 +127,10 @@ TEST(AuthEnhancedMainHelpers, ArgvParsingAndClientIp) {
     char arg0[] = "prog";
     char flag[] = "--port";
     char* argv[] = {arg0, flag, nullptr};
-    EXPECT_EQ(ParsePort(2, argv), 6000);  // 后面没有值：不吃 argv 越界
+    EXPECT_EQ(ParsePort(2, argv), 6000);  // No value follows: does not read past argv
   }
 
-  // GetArg：命中 / 未命中回落默认 / 悬空键回落默认。
+  // GetArg: hit / miss falls back to the default / dangling key falls back to the default.
   {
     char arg0[] = "prog";
     char key[] = "--mode";
@@ -146,7 +146,7 @@ TEST(AuthEnhancedMainHelpers, ArgvParsingAndClientIp) {
     EXPECT_EQ(GetArg(2, argv, "--mode", "fallback"), "fallback");
   }
 
-  // ParseIntArg：命中 / 未命中回落默认。
+  // ParseIntArg: hit / miss falls back to the default.
   {
     char arg0[] = "prog";
     char key[] = "--n";
@@ -156,11 +156,11 @@ TEST(AuthEnhancedMainHelpers, ArgvParsingAndClientIp) {
     EXPECT_EQ(ParseIntArg(3, argv, "--absent", 42), 42);
   }
 
-  // GetClientIp：尚未接出对端元数据，恒空串。
+  // GetClientIp: peer metadata is not wired yet, always the empty string.
   EXPECT_EQ(GetClientIp(nullptr), "");
 }
 
-// --- 分发面 ------------------------------------------------------------------
+// --- dispatch surface -------------------------------------------------------
 
 class AuthEnhancedMainTest : public ::testing::Test {
  protected:
@@ -248,7 +248,7 @@ class AuthEnhancedMainTest : public ::testing::Test {
   std::string jwt_secret_ = "test_jwt_secret";
 };
 
-// 非 Packet 字节：静默丢弃（Warn 臂），不崩不回。
+// Non-Packet bytes: dropped silently (Warn arm), no crash and no reply.
 TEST_F(AuthEnhancedMainTest, GarbagePacketIsDroppedSilently) {
   auto session = std::make_shared<MockSession>();
   HandleAuthPacket(service_, session, std::string("\xde\xad\xbe\xef", 4), false);
@@ -256,7 +256,7 @@ TEST_F(AuthEnhancedMainTest, GarbagePacketIsDroppedSilently) {
 }
 
 TEST_F(AuthEnhancedMainTest, RegisterMapsResultAndRejectsGarbageAndDuplicates) {
-  // 垃圾 body：INVALID_PARAM + "Invalid request"。
+  // Garbage body: INVALID_PARAM + "Invalid request".
   auto garbage = std::make_shared<MockSession>();
   Dispatch(chirp::gateway::REGISTER_REQ, std::string("\xde\xad\xbe\xef", 4), garbage, 3);
   auto bad = LastResponse<chirp::auth::RegisterResponse>(
@@ -265,7 +265,7 @@ TEST_F(AuthEnhancedMainTest, RegisterMapsResultAndRejectsGarbageAndDuplicates) {
   EXPECT_EQ(bad.error_message(), "Invalid request");
   EXPECT_EQ(FramesOf(*garbage, chirp::gateway::REGISTER_RESP)[0].sequence(), 3);
 
-  // Happy：username/email 都空闲 → OK + user_id。
+  // Happy: both username and email free -> OK + user_id.
   fake_mysql::PushRows({{"0"}});  // username free
   fake_mysql::PushRows({{"0"}});  // email free
   chirp::auth::RegisterRequest req;
@@ -281,7 +281,7 @@ TEST_F(AuthEnhancedMainTest, RegisterMapsResultAndRejectsGarbageAndDuplicates) {
   EXPECT_FALSE(ok.user_id().empty());
   EXPECT_GT(ok.server_time(), 0);
 
-  // 用户名已占用：查询返回计数 1 → INVALID_PARAM + 专文案。
+  // Username taken: query returns count 1 -> INVALID_PARAM + dedicated message.
   fake_mysql::PushRows({{"1"}});
   fake_mysql::PushRows({{"0"}});
   auto dup = std::make_shared<MockSession>();
@@ -291,7 +291,7 @@ TEST_F(AuthEnhancedMainTest, RegisterMapsResultAndRejectsGarbageAndDuplicates) {
   EXPECT_EQ(taken.code(), chirp::common::INVALID_PARAM);
   EXPECT_EQ(taken.error_message(), "Username already exists");
 
-  // 弱口令：进 DB 之前就被拒（INVALID_PARAM）。
+  // Weak password: rejected before reaching the DB (INVALID_PARAM).
   chirp::auth::RegisterRequest weak;
   weak.set_username("bob");
   weak.set_password("short");
@@ -304,7 +304,7 @@ TEST_F(AuthEnhancedMainTest, RegisterMapsResultAndRejectsGarbageAndDuplicates) {
 }
 
 TEST_F(AuthEnhancedMainTest, PasswordLoginMapsAllFieldsAndRejectsBad) {
-  // 垃圾 body：INVALID_PARAM。
+  // Garbage body: INVALID_PARAM.
   auto garbage = std::make_shared<MockSession>();
   Dispatch(chirp::gateway::PASSWORD_LOGIN_REQ, std::string("\xde\xad\xbe\xef", 4), garbage);
   auto bad = LastResponse<chirp::auth::PasswordLoginResponse>(
@@ -312,8 +312,9 @@ TEST_F(AuthEnhancedMainTest, PasswordLoginMapsAllFieldsAndRejectsBad) {
   EXPECT_EQ(bad.code(), chirp::common::INVALID_PARAM);
   EXPECT_EQ(bad.error_message(), "Invalid request");
 
-  // 错口令：VerifyCredentials 失败 → AUTH_FAILED（三段 NormalizeIdentifier
-  // 查询都回同一行，行内哈希对应正确口令——失败源于口令而非行内容）。
+  // Wrong password: VerifyCredentials fails -> AUTH_FAILED (all three
+  // NormalizeIdentifier queries return the same row, whose hash matches the
+  // correct password -- the failure comes from the password, not the row).
   const std::string hash = PasswordHasher::HashPassword("Str0ng!pass");
   const std::vector<std::optional<std::string>> row = {
       "5", "user_1", "alice", "a@b.c", hash, "1", "2", "3", "1"};
@@ -331,7 +332,8 @@ TEST_F(AuthEnhancedMainTest, PasswordLoginMapsAllFieldsAndRejectsBad) {
       *denied_session, chirp::gateway::PASSWORD_LOGIN_RESP);
   EXPECT_EQ(denied.code(), chirp::common::AUTH_FAILED);
 
-  // Happy：全字段映射（user/会话/双 token/到期/kick_previous）。
+  // Happy: every field mapped (user / session / both tokens / expiry /
+  // kick_previous).
   ScriptSuccessfulLogin("alice", "Str0ng!pass");
   chirp::auth::PasswordLoginRequest req;
   req.set_identifier("alice");
@@ -355,7 +357,7 @@ TEST_F(AuthEnhancedMainTest, PasswordLoginMapsAllFieldsAndRejectsBad) {
 }
 
 TEST_F(AuthEnhancedMainTest, RefreshTokenArms) {
-  // 垃圾 body：INVALID_PARAM。
+  // Garbage body: INVALID_PARAM.
   auto garbage = std::make_shared<MockSession>();
   Dispatch(chirp::gateway::REFRESH_TOKEN_REQ, std::string("\xde\xad\xbe\xef", 4), garbage);
   auto bad = LastResponse<chirp::auth::RefreshTokenResponse>(
@@ -363,7 +365,7 @@ TEST_F(AuthEnhancedMainTest, RefreshTokenArms) {
   EXPECT_EQ(bad.code(), chirp::common::INVALID_PARAM);
   EXPECT_EQ(bad.error_message(), "Invalid request");
 
-  // 空 refresh_token：RefreshAccessToken 拒空 → INVALID_PARAM。
+  // Empty refresh_token: RefreshAccessToken rejects empty -> INVALID_PARAM.
   chirp::auth::RefreshTokenRequest empty_req;
   auto empty_session = std::make_shared<MockSession>();
   DispatchReq(chirp::gateway::REFRESH_TOKEN_REQ, empty_req, empty_session);
@@ -371,7 +373,7 @@ TEST_F(AuthEnhancedMainTest, RefreshTokenArms) {
       *empty_session, chirp::gateway::REFRESH_TOKEN_RESP);
   EXPECT_EQ(empty.code(), chirp::common::INVALID_PARAM);
 
-  // 未知 token：查无此哈希 → AUTH_FAILED。
+  // Unknown token: no row with that hash -> AUTH_FAILED.
   chirp::auth::RefreshTokenRequest bogus;
   bogus.set_refresh_token("rt_bogus");
   auto bogus_session = std::make_shared<MockSession>();
@@ -380,8 +382,9 @@ TEST_F(AuthEnhancedMainTest, RefreshTokenArms) {
       *bogus_session, chirp::gateway::REFRESH_TOKEN_RESP);
   EXPECT_EQ(unknown.code(), chirp::common::AUTH_FAILED);
 
-  // Happy：先经 service 真登录拿 refresh_token，再按 VerifyRefreshToken +
-  // GetSession 的行形状脚本化（与 AuthServiceTest::RefreshTokenFlow 同款）。
+  // Happy: first get a refresh_token via a real service login, then script
+  // the row shapes of VerifyRefreshToken + GetSession (same recipe as
+  // AuthServiceTest::RefreshTokenFlow).
   ScriptSuccessfulLogin("alice", "Str0ng!pass");
   const auto login = service_->Login("alice", "Str0ng!pass", "d", "pc", "");
   ASSERT_TRUE(login.success) << login.error_message;
@@ -406,9 +409,11 @@ TEST_F(AuthEnhancedMainTest, RefreshTokenArms) {
   EXPECT_EQ(FramesOf(*happy, chirp::gateway::REFRESH_TOKEN_RESP)[0].sequence(), 4);
 }
 
-// LOGIN_REQ 的旧版登录四臂：JWT / 会话 id / 双拒 / 脚手架回落。
+// The four legacy login arms of LOGIN_REQ: JWT / session id / double deny /
+// scaffold fallback.
 TEST_F(AuthEnhancedMainTest, LegacyLoginTokenFourArms) {
-  // 臂 1：有效 access token（fixture 秘钥签的真 JWT）→ OK + sub + 派生会话。
+  // Arm 1: valid access token (a real JWT signed with the fixture secret)
+  // -> OK + sub + derived session.
   const std::string jwt = TokenGenerator::GenerateAccessToken("user_42", jwt_secret_, 60);
   chirp::auth::LoginRequest req;
   req.set_token(jwt);
@@ -423,7 +428,8 @@ TEST_F(AuthEnhancedMainTest, LegacyLoginTokenFourArms) {
   EXPECT_EQ(ok.kick().reason(), "session validated");
   EXPECT_EQ(FramesOf(*jwt_session, chirp::gateway::LOGIN_RESP)[0].sequence(), 2);
 
-  // 臂 2：有效会话 id（经 service 真登录，Redis 在册）→ OK + 会话属主。
+  // Arm 2: valid session id (via a real service login, registered in Redis)
+  // -> OK + the session's owner.
   ScriptSuccessfulLogin("alice", "Str0ng!pass");
   const auto login = service_->Login("alice", "Str0ng!pass", "d", "pc", "");
   ASSERT_TRUE(login.success);
@@ -436,7 +442,8 @@ TEST_F(AuthEnhancedMainTest, LegacyLoginTokenFourArms) {
   EXPECT_EQ(sess_ok.user_id(), "user_1");
   EXPECT_EQ(sess_ok.session_id(), "user_1_sess");
 
-  // 臂 3：既非 JWT 也非会话、脚手架关 → AUTH_FAILED（不把任意 token 当身份）。
+  // Arm 3: neither JWT nor session, scaffold off -> AUTH_FAILED (an
+  // arbitrary token is never taken as identity).
   req.set_token("not-a-jwt-not-a-session");
   auto denied_session = std::make_shared<MockSession>();
   DispatchReq(chirp::gateway::LOGIN_REQ, req, denied_session);
@@ -445,7 +452,8 @@ TEST_F(AuthEnhancedMainTest, LegacyLoginTokenFourArms) {
   EXPECT_EQ(denied.code(), chirp::common::AUTH_FAILED);
   EXPECT_TRUE(denied.user_id().empty());
 
-  // 臂 4：同 token、脚手架开 → OK，user_id 原样取 token。
+  // Arm 4: same token, scaffold on -> OK, user_id taken verbatim from the
+  // token.
   auto scaffold_session = std::make_shared<MockSession>();
   DispatchReq(chirp::gateway::LOGIN_REQ, req, scaffold_session, 1, /*scaffold=*/true);
   auto scaffold = LastResponse<chirp::auth::LoginResponse>(
@@ -454,7 +462,7 @@ TEST_F(AuthEnhancedMainTest, LegacyLoginTokenFourArms) {
   EXPECT_EQ(scaffold.user_id(), "not-a-jwt-not-a-session");
   EXPECT_EQ(scaffold.session_id(), "not-a-jwt-not-a-session_sess");
 
-  // 垃圾 body：INVALID_PARAM。
+  // Garbage body: INVALID_PARAM.
   auto garbage = std::make_shared<MockSession>();
   Dispatch(chirp::gateway::LOGIN_REQ, std::string("\xde\xad\xbe\xef", 4), garbage);
   auto bad = LastResponse<chirp::auth::LoginResponse>(*garbage,
@@ -463,14 +471,14 @@ TEST_F(AuthEnhancedMainTest, LegacyLoginTokenFourArms) {
 }
 
 TEST_F(AuthEnhancedMainTest, LogoutArms) {
-  // 垃圾 body：INVALID_PARAM。
+  // Garbage body: INVALID_PARAM.
   auto garbage = std::make_shared<MockSession>();
   Dispatch(chirp::gateway::LOGOUT_REQ, std::string("\xde\xad\xbe\xef", 4), garbage);
   auto bad = LastResponse<chirp::auth::LogoutResponse>(*garbage,
                                                        chirp::gateway::LOGOUT_RESP);
   EXPECT_EQ(bad.code(), chirp::common::INVALID_PARAM);
 
-  // Happy：db（或 redis）成功 → OK。
+  // Happy: db (or redis) success -> OK.
   chirp::auth::LogoutRequest req;
   req.set_user_id("user_1");
   req.set_session_id("sess_1");
@@ -482,8 +490,9 @@ TEST_F(AuthEnhancedMainTest, LogoutArms) {
   EXPECT_GT(ok.server_time(), 0);
   EXPECT_EQ(FramesOf(*happy, chirp::gateway::LOGOUT_RESP)[0].sequence(), 6);
 
-  // INTERNAL_ERROR：db 撤销失败且 redis 已断开（db_result || redis_result
-  // 双假）——Shutdown 放最后，它断掉服务自己的 redis 连接。
+  // INTERNAL_ERROR: the db revoke fails and redis is already disconnected
+  // (both db_result and redis_result false) -- Shutdown goes last because it
+  // severs the service's own redis connection.
   fake_mysql::PushQueryError("revoke failed");
   service_->Shutdown();
   auto failed = std::make_shared<MockSession>();
@@ -494,14 +503,15 @@ TEST_F(AuthEnhancedMainTest, LogoutArms) {
 }
 
 TEST_F(AuthEnhancedMainTest, GetSessionsMapsRowsAndRejectsGarbage) {
-  // 垃圾 body：INVALID_PARAM。
+  // Garbage body: INVALID_PARAM.
   auto garbage = std::make_shared<MockSession>();
   Dispatch(chirp::gateway::GET_SESSIONS_REQ, std::string("\xde\xad\xbe\xef", 4), garbage);
   auto bad = LastResponse<chirp::auth::GetSessionsResponse>(
       *garbage, chirp::gateway::GET_SESSIONS_RESP);
   EXPECT_EQ(bad.code(), chirp::common::INVALID_PARAM);
 
-  // Happy：行 → SessionInfo 映射（恒回 OK code，空列表也 OK）。
+  // Happy: rows -> SessionInfo mapping (always OK code; an empty list is
+  // OK too).
   fake_mysql::PushRows(
       {{"7", "sess_1", "user_1", "dev1", "web", "100", "200", "300", "1"}});
   chirp::auth::GetSessionsRequest req;
@@ -522,14 +532,14 @@ TEST_F(AuthEnhancedMainTest, GetSessionsMapsRowsAndRejectsGarbage) {
 }
 
 TEST_F(AuthEnhancedMainTest, RevokeSessionArms) {
-  // 垃圾 body：INVALID_PARAM。
+  // Garbage body: INVALID_PARAM.
   auto garbage = std::make_shared<MockSession>();
   Dispatch(chirp::gateway::REVOKE_SESSION_REQ, std::string("\xde\xad\xbe\xef", 4), garbage);
   auto bad = LastResponse<chirp::auth::RevokeSessionResponse>(
       *garbage, chirp::gateway::REVOKE_SESSION_RESP);
   EXPECT_EQ(bad.code(), chirp::common::INVALID_PARAM);
 
-  // Happy：撤销成功 → OK。
+  // Happy: revoke succeeds -> OK.
   chirp::auth::RevokeSessionRequest req;
   req.set_user_id("user_1");
   req.set_session_id("sess_2");
@@ -542,7 +552,7 @@ TEST_F(AuthEnhancedMainTest, RevokeSessionArms) {
 }
 
 TEST_F(AuthEnhancedMainTest, ChangePasswordArms) {
-  // 垃圾 body：INVALID_PARAM + "Invalid request"。
+  // Garbage body: INVALID_PARAM + "Invalid request".
   auto garbage = std::make_shared<MockSession>();
   Dispatch(chirp::gateway::CHANGE_PASSWORD_REQ, std::string("\xde\xad\xbe\xef", 4), garbage);
   auto bad = LastResponse<chirp::auth::ChangePasswordResponse>(
@@ -554,7 +564,7 @@ TEST_F(AuthEnhancedMainTest, ChangePasswordArms) {
   const std::vector<std::optional<std::string>> row = {
       "5", "user_1", "alice", "a@b.c", hash, "1", "2", "3", "1"};
 
-  // 旧口令错：AUTH_FAILED + 固定文案。
+  // Wrong old password: AUTH_FAILED + fixed message.
   fake_mysql::PushRows({row});
   chirp::auth::ChangePasswordRequest wrong;
   wrong.set_user_id("user_1");
@@ -567,7 +577,7 @@ TEST_F(AuthEnhancedMainTest, ChangePasswordArms) {
   EXPECT_EQ(denied.code(), chirp::common::AUTH_FAILED);
   EXPECT_EQ(denied.error_message(), "Failed to change password. Check your old password.");
 
-  // Happy：改密成功 → OK、无错误文案。
+  // Happy: password change succeeds -> OK, no error message.
   fake_mysql::PushRows({row});
   chirp::auth::ChangePasswordRequest req;
   req.set_user_id("user_1");
@@ -583,7 +593,8 @@ TEST_F(AuthEnhancedMainTest, ChangePasswordArms) {
 }
 
 TEST_F(AuthEnhancedMainTest, HeartbeatStampsServerTimeAndUnknownIsSilent) {
-  // PONG 双字段都盖服务器时间（不回显客户端 timestamp），sequence 回带。
+  // PONG stamps both fields with server time (the client timestamp is not
+  // echoed), and the sequence is carried back.
   chirp::gateway::HeartbeatPing ping;
   ping.set_timestamp(123456);
   auto session = std::make_shared<MockSession>();
@@ -592,11 +603,11 @@ TEST_F(AuthEnhancedMainTest, HeartbeatStampsServerTimeAndUnknownIsSilent) {
   ASSERT_EQ(pongs.size(), 1u);
   chirp::gateway::HeartbeatPong pong;
   ASSERT_TRUE(pong.ParseFromString(pongs[0].body()));
-  EXPECT_GT(pong.timestamp(), 123456);  // 服务器时间戳（1970 纪元），非回显
+  EXPECT_GT(pong.timestamp(), 123456);  // Server timestamp (unix epoch), not an echo
   EXPECT_GT(pong.server_time(), 0);
   EXPECT_EQ(pongs[0].sequence(), 7);
 
-  // 未知 msg_id：default 分支静默，不回帧。
+  // Unknown msg_id: the default branch stays silent, no frame back.
   auto stranger = std::make_shared<MockSession>();
   Dispatch(static_cast<chirp::gateway::MsgID>(9999), "", stranger);
   EXPECT_TRUE(stranger->sent.empty());

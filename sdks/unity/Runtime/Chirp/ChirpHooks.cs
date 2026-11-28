@@ -59,7 +59,7 @@ namespace Chirp.Sdk
         void OnAuthResult(Chirp.Common.ErrorCode code, string userId) { }
     }
 
-    /// <summary>Local message archive (对齐 C++ MessageStore). The client
+    /// <summary>Local message archive (aligned with the C++ MessageStore). The client
     /// saves every message that passes the interceptor, on both the send
     /// and receive paths, and forwards queries to the registered store.
     /// Concurrency safety is the implementation's job (Save arrives from
@@ -88,7 +88,7 @@ namespace Chirp.Sdk
         void Cleanup(long olderThanTimestamp) { }
     }
 
-    /// <summary>Game-side listener for client lifecycle events (对齐 C++
+    /// <summary>Game-side listener for client lifecycle events (aligned with the C++
     /// ChatEventListener). Every method is optional. Sources wired in this
     /// SDK: connection state, login result, kicked, reconnecting,
     /// reconnected, message received. The remaining callbacks have no
@@ -111,14 +111,14 @@ namespace Chirp.Sdk
 
         void OnMessageReceived(Chirp.Chat.ChatMessage message) { }
 
-        /// <summary>群昵称别名变更通知(GROUP_MEMBER_ALIAS_UPDATED_NOTIFY 2124)：
-        /// groupId, userId, alias(空串=已清除)。渲染两处消费：成员列表行 + 群聊消息发送者名。
+        /// <summary>Group nickname alias change notification (GROUP_MEMBER_ALIAS_UPDATED_NOTIFY 2124):
+        /// groupId, userId, alias (empty string = cleared). Two rendering consumers: member-list rows + group chat message sender names.
         /// </summary>
         void OnGroupMemberAliasUpdated(string groupId, string userId, string alias) { }
 
-        /// <summary>群禁言态变更通知(GROUP_MEMBER_MUTED_NOTIFY 2252)：groupId,
-        /// userId, mutedUntilTs(epoch 毫秒,0=已解禁), operatorId。消费：成员
-        /// 列表徽章 + 群聊发送被拒(MUTED)时的提示态。</summary>
+        /// <summary>Group mute-state change notification (GROUP_MEMBER_MUTED_NOTIFY 2252): groupId,
+        /// userId, mutedUntilTs (epoch milliseconds, 0 = unmuted), operatorId. Consumers: member
+        /// list badge + the prompt state when a group chat send is rejected (MUTED).</summary>
         void OnGroupMemberMutedUpdated(string groupId, string userId, long mutedUntilTs,
             string operatorId) { }
 
@@ -133,7 +133,7 @@ namespace Chirp.Sdk
         void OnSystemAnnouncement(string content) { }
     }
 
-    /// <summary>Local '/'-command handler (对齐 C++ CommandHandler). Once at
+    /// <summary>Local '/'-command handler (aligned with the C++ CommandHandler). Once at
     /// least one handler is registered, "/name args" texts are routed
     /// locally and never sent; a miss is dropped locally too. With zero
     /// handlers registered, '/' texts pass through as ordinary messages.</summary>
@@ -152,7 +152,7 @@ namespace Chirp.Sdk
         bool Execute(string args, string senderId);
     }
 
-    /// <summary>Who/where/what of a chat send (对齐 C++ ChatClient::SendOptions).
+    /// <summary>Who/where/what of a chat send (aligned with C++ ChatClient::SendOptions).
     /// Private sends normalize channel_id to the sorted "a|b" pair
     /// internally; other channel types need an explicit ChannelId.</summary>
     public sealed class SendOptions
@@ -164,12 +164,12 @@ namespace Chirp.Sdk
 
         public string ReceiverId { get; set; } = "";
 
-        /// <summary>被引用回复的消息 id;空 = 非引用。</summary>
+        /// <summary>Message id being replied to; empty = not a reply.</summary>
         public string ReplyToMessageId { get; set; } = "";
 
         public Chirp.Chat.MsgType MsgType { get; set; } = Chirp.Chat.MsgType.Text;
 
-        /// <summary>链接元数据字节(如 COORD_LINK 的 CoordMetadata)。</summary>
+        /// <summary>Link metadata bytes (e.g., CoordMetadata for COORD_LINK).</summary>
         public Google.Protobuf.ByteString Metadata { get; set; } =
             Google.Protobuf.ByteString.Empty;
     }

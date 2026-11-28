@@ -1,12 +1,12 @@
 /**
  * gzip reader for the history-readback compression shape (game_chat_features
- * P2 消息压缩). A session that declared supports_gzip at login gets the history
- * message list inside GetHistoryResponse.messagesGzip: a gzip (RFC 1952)
- * container holding a same-shape GetHistoryResponse. DecompressionStream is
- * the default cross-runtime decoder (browsers, Node >= 18, jsdom), so no
- * dependency is added; the container format is the reason every runtime reads
- * it unconfigured. Runtimes without that web API (ArkTS) install their own
- * platform decoder through setGzipDecompressor.
+ * P2 message compression). A session that declared supports_gzip at login gets
+ * the history message list inside GetHistoryResponse.messagesGzip: a gzip
+ * (RFC 1952) container holding a same-shape GetHistoryResponse.
+ * DecompressionStream is the default cross-runtime decoder (browsers, Node >= 18,
+ * jsdom), so no dependency is added; the container format is the reason every
+ * runtime reads it unconfigured. Runtimes without that web API (ArkTS) install
+ * their own platform decoder through setGzipDecompressor.
  */
 
 /** Decompression-bomb cap; the C++ core primitive uses the same bound. */

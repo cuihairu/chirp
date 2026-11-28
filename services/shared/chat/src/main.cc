@@ -67,7 +67,8 @@ using chirp::chat::basic::TrackAckIfCapable;
 }  // namespace
 
 int main(int argc, char** argv) {
-  // 崩溃采集:main 首条语句,早于一切 flag/日志初始化(见 CRASH_COLLECTION.md)。
+  // Crash collection: first statement in main, before any flag/log
+  // initialization (see CRASH_COLLECTION.md).
   chirp::common::crash::Initialize(argc, argv);
   using chirp::common::Logger;
 
@@ -91,13 +92,13 @@ int main(int argc, char** argv) {
       chirp::chat::runtime::ParseIntArg(argc, argv, "--send_rate_limit_per_min", 120);
   // Empty keeps the scaffold "token is user_id" login; set to an HS256 secret
   // shared with the token issuer to require verifiable, unexpired JWTs.
-  // Lexicon content filter (game_chat_features P0 敏感词过滤). Empty path
-  // keeps it off entirely.
+  // Lexicon content filter (game_chat_features P0 sensitive-word
+  // filtering). An empty path keeps it off entirely.
   const std::string word_filter_file =
       chirp::chat::runtime::GetArg(argc, argv, "--word_filter_file", "");
   const std::string word_filter_policy =
       chirp::chat::runtime::GetArg(argc, argv, "--word_filter_policy", "replace");
-  // Message recall (game_chat_features P0 消息撤回): how long a sender may
+  // Message recall (game_chat_features P0 message recall): how long a sender may
   // withdraw their own message (seconds, 0 = unlimited) and on which channels
   // (game_chat_features default: private + guild). Moderator removal via
   // DELETE_MESSAGE ignores both.
@@ -105,7 +106,7 @@ int main(int argc, char** argv) {
       chirp::chat::runtime::ParseIntArg(argc, argv, "--recall_window_sec", 120);
   const std::string recall_channels =
       chirp::chat::runtime::GetArg(argc, argv, "--recall_channels", "private,guild");
-  // World-channel level gate (game_chat_features P1, 拍板形态①): the gate
+  // World-channel level gate (game_chat_features P1, ruling form 1): the gate
   // is off by default so app/companion deployments (no level data) are
   // unaffected; game deployments opt in (documented recommendation: 10).
   const int world_channel_min_level =
@@ -159,9 +160,10 @@ int main(int argc, char** argv) {
     redis = std::make_shared<chirp::network::RedisClient>(redis_host, redis_port);
   }
 
-  // 防骚扰好友判定（game_chat_features P2，2255-2258）：读 social 平面落在
-  // 同一 Redis 的好友快照；无 Redis 时好友半边按「非好友」收紧，同群半边
-  // 照常生效。
+  // Anti-harassment friend check (game_chat_features P2, 2255-2258): reads
+  // the friend snapshot that the social plane lands in the same Redis;
+  // without Redis the friend half tightens to "not a friend", while the
+  // same-group half still applies as usual.
   chirp::chat::FriendGraph friend_graph(redis);
 
   auto store = std::make_shared<MessageStore>(redis, offline_ttl_seconds);
@@ -206,12 +208,12 @@ int main(int argc, char** argv) {
   // Delivers group notifications to every live session of a member; false
   // means the member has no session right now. Chat-message notifications
   // additionally respect the recipient's channel mutes (game_chat_features
-  // P0 频道屏蔽): a muted member reports "delivered" so the broadcast does
-  // not queue an offline copy either — the mute is a push filter, history
-  // stays browsable. The same notice also respects the recipient's block
-  // list（黑名单）: a member who blocked the sender is skipped per member,
-  // other members still receive the message. Membership notices (group
-  // joined/left/...) ignore mutes and blocks on purpose.
+  // P0 channel shielding): a muted member reports "delivered" so the
+  // broadcast does not queue an offline copy either — the mute is a push
+  // filter, history stays browsable. The same notice also respects the
+  // recipient's block list (blacklist): a member who blocked the sender is
+  // skipped per member, other members still receive the message. Membership
+  // notices (group joined/left/...) intentionally ignore mutes and blocks.
   chirp::chat::GroupMemberNotifier notify_member =
       [state, &delivery_prefs](const std::string& user_id, chirp::gateway::MsgID msg_id,
                                const google::protobuf::Message& body) -> bool {
@@ -293,12 +295,14 @@ int main(int argc, char** argv) {
   chirp::chat::ReadReceiptHandlers receipt_handlers(receipts, resolve_members, notify_member);
   chirp::chat::TypingHandlers typing_handlers(typing, resolve_members, notify_member);
   chirp::chat::ReactionHandlers reaction_handlers(reactions, resolve_members, notify_member);
-  // 撤回/删除成功后回收离线副本,否则离线接收方下次登录仍会收到原文。
+  // Reclaim offline copies after a successful recall/deletion, otherwise
+  // an offline receiver will still get the original text on next login.
   chirp::chat::OfflineMessagePurger purge_offline =
       [store](const std::string& message_id, const std::string& receiver_id) {
         store->PurgeOfflineByMessageId(receiver_id, message_id);
       };
-  // 撤回墓碑：历史存档（内存 + Redis 镜像）随撤回/软删置 is_recalled。
+  // Recall tombstone: the history archive (memory + Redis mirror) sets
+  // is_recalled on recall/soft delete.
   chirp::chat::RecallTombstoneMarker mark_recalled =
       [store](chirp::chat::ChannelType channel_type, const std::string& channel_id,
               const std::string& message_id) {
@@ -308,8 +312,10 @@ int main(int argc, char** argv) {
                                                  notify_member, purge_offline,
                                                  mark_recalled);
   chirp::chat::MentionHandlers mention_handlers(mentions, is_moderator);
-  // 举报台账（game_chat_features P1「举报」）：存在性校验借编辑台账（只可举报
-  // 本实例投递过的消息），记录进进程内存举报台账（按举报人去重）。
+  // Report ledger (game_chat_features P1 "reports"): existence checks borrow
+  // the edit ledger (only messages this instance delivered can be reported),
+  // and records go into the process-memory report ledger (deduplicated by
+  // reporter).
   chirp::chat::ReportLedger report_ledger;
   chirp::chat::ReportHandlers report_handlers(report_ledger, edits);
 
@@ -319,8 +325,10 @@ int main(int argc, char** argv) {
   chirp::chat::WordFilter word_filter(word_filter_options);
   chirp::chat::ChannelPacer channel_pacer;
   chirp::chat::RepeatGuard repeat_guard;
-  // 词库下发推送半边：mtime 热更新重载后向全部已认证在线会话广播新词库
-  // （回调在 io 线程同步触发，BroadcastWordFilterUpdate 只 post 发送）。
+  // Push half of lexicon delivery: after an mtime-detected hot reload,
+  // broadcast the new lexicon to every authenticated online session (the
+  // callback fires synchronously on the io thread;
+  // BroadcastWordFilterUpdate only posts the send).
   word_filter.set_on_reload([&state, &word_filter](int64_t) {
     chirp::chat::BroadcastWordFilterUpdate(state, word_filter);
   });
@@ -383,9 +391,11 @@ int main(int argc, char** argv) {
       return std::make_unique<chirp::network::RedisClient>(host, port);
     };
   }
-  // 游戏在线状态（好友消息进游戏）：开关走写透镜像，在线名单与上下线事件发
-  // 到这个 Redis（social 平面消费）；不配则纯内存——开关仍生效，只是不对外
-  // 发布。
+  // Game presence (friend messages flowing into the game): the switch uses a
+  // write-through mirror; the online roster and online/offline events go to
+  // this Redis (consumed by the social plane). Without configuration it is
+  // pure memory — the switch still works, it just does not publish
+  // externally.
   if (!presence_redis_host.empty()) {
     directory_options.presence_redis = [host = presence_redis_host,
                                         port = presence_redis_port] {
@@ -406,8 +416,10 @@ int main(int argc, char** argv) {
         copy.set_receiver_id(player_id);
         copy.set_channel_type(chirp::chat::PRIVATE);
         copy.set_channel_id(store->PrivateChannelId(copy.sender_id(), player_id));
-        // 副本保留源消息的发送者类型：NPC/系统公告的逐订阅者私有副本不降级
-        // 成玩家（proto 扇入承诺即 SENDER_SERVICE 副本）；玩家上行走默认 USER。
+        // The copy keeps the source message's sender kind: a per-subscriber
+        // private copy of an NPC/system announcement is not downgraded to a
+        // player (the proto fan-in promise is a SENDER_SERVICE copy); the
+        // player uplink path defaults to USER.
         copy.set_sender_kind(notify.message().sender_kind());
         store->AddMessage(copy);
         auto receivers = HealthyUserSessions(state, player_id);
@@ -598,7 +610,8 @@ int main(int argc, char** argv) {
     };
     hooks.queue_offline =
         [&store, &features](const std::string& user_id, const chirp::chat::ChatMessage& msg) {
-          // 入队臂:注入面不知道接收方设备,副本落 default 共享桶。
+          // Enqueue arm: the injection plane does not know the receiver's
+          // device, so the copy lands in the default shared bucket.
           store->AddOffline(user_id, chirp::chat::kDefaultOfflineSlot, msg);
           features.push.NotifyOffline(msg, user_id);
         };
@@ -618,8 +631,10 @@ int main(int argc, char** argv) {
         argc, argv, "--server_gateway_reconnect", 3);
 
     const std::string hub_service = hub_options.service_id;
-    // inject_id 幂等窗（表一 P1-4）：hub 在收到 ack 前重投同一个
-    // INJECT_MESSAGE_NOTIFY 时，回吐首次落库的 message_id，不重复落库/投递。
+    // inject_id idempotency window (table 1 P1-4): when the hub re-delivers
+    // the same INJECT_MESSAGE_NOTIFY before receiving the ack, the message_id
+    // persisted on the first attempt is returned; no duplicate persist or
+    // delivery.
     const int64_t inject_idempotency_ttl_ms =
         chirp::chat::runtime::ParseIntArg(argc, argv, "--inject_idempotency_ttl_ms",
                                           chirp::chat::TtlInjectIdempotency::kDefaultTtlMs);

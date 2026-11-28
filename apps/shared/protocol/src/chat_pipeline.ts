@@ -220,7 +220,7 @@ export class ChatPipeline {
    */
   async send(options: SendOptions, content: string): Promise<SendMessageResponse> {
     if (this.conn.status !== 'connected') {
-      // 状态检查先于参数校验(C++ 参考实现顺序)。
+      // State checks come before parameter validation (same order as the C++ reference implementation).
       throw new RequestError('closed');
     }
     if (content.length === 0) {
@@ -297,8 +297,8 @@ export class ChatPipeline {
     this.store?.cleanup?.(olderThanMs);
   }
 
-  // ---- 消息搜索(SEARCH_MESSAGE_REQ/RESP 2248/2249) ----
-  // keyword 必填,其余可选。返回 SearchMessageResponse{code, matches[], has_more}。
+  // ---- Message search (SEARCH_MESSAGE_REQ/RESP 2248/2249) ----
+  // keyword is required; the rest are optional. Returns SearchMessageResponse{code, matches[], has_more}.
   async searchMessages(
     keyword: string,
     options: {
@@ -326,8 +326,8 @@ export class ChatPipeline {
     return this.conn.request(SEARCH_MESSAGE, request);
   }
 
-  // ---- 设置群昵称(SET_MEMBER_ALIAS_REQ/RESP 2122/2123) ----
-  // operator 设置 target 在 group 内的显示别名。alias 空串 = 清除。
+  // ---- Set group nickname (SET_MEMBER_ALIAS_REQ/RESP 2122/2123) ----
+  // operator sets target's display alias within group. An empty alias clears it.
   async setMemberAlias(
     groupId: string,
     targetUserId: string,
@@ -344,8 +344,8 @@ export class ChatPipeline {
     return this.conn.request(SET_MEMBER_ALIAS, request);
   }
 
-  // ---- 群管理员禁言(SET_GROUP_MUTE_REQ/RESP 2250/2251) ----
-  // MODERATOR+ 禁言/解禁 target。durationSec=0 解禁,上限 30 天。
+  // ---- Group moderator mute (SET_GROUP_MUTE_REQ/RESP 2250/2251) ----
+  // MODERATOR+ mutes/unmutes target. durationSec=0 unmutes; cap is 30 days.
   async setGroupMute(
     groupId: string,
     targetUserId: string,
@@ -362,9 +362,9 @@ export class ChatPipeline {
     return this.conn.request(SET_GROUP_MUTE, request);
   }
 
-  // ---- 举报(REPORT_MESSAGE_REQ/RESP 2253/2254) ----
-  // 按 (message_id, reporter_id) 去重幂等;reason 可选,上限 500 码点。
-  // 响应回显该消息去重后的累计举报数 reportCount。
+  // ---- Report message (REPORT_MESSAGE_REQ/RESP 2253/2254) ----
+  // Idempotent dedup by (message_id, reporter_id); reason is optional, capped at 500 code points.
+  // The response echoes the message's deduplicated cumulative report count, reportCount.
   async reportMessage(
     messageId: string,
     reason = '',
@@ -382,9 +382,9 @@ export class ChatPipeline {
     return this.conn.request(REPORT_MESSAGE, request);
   }
 
-  // ---- 防骚扰私聊限制(SET/GET_DM_RESTRICTION 2255-2258) ----
-  // 接收方开关,缺省关。开启后陌生人的私聊被拒 DM_RESTRICTED(消息不落
-  // 任何存储)。开关是服务端 io 线程内存态,进程重启即复位。
+  // ---- Anti-harassment DM restriction (SET/GET_DM_RESTRICTION 2255-2258) ----
+  // Receiver-side switch, off by default. When on, DMs from strangers are rejected with DM_RESTRICTED
+  // (the message is not persisted anywhere). The switch lives in server IO-thread memory and resets on restart.
   async setDmRestriction(enabled: boolean): Promise<SetDmRestrictionResponse> {
     if (this.conn.status !== 'connected') {
       throw new RequestError('closed');
@@ -403,7 +403,7 @@ export class ChatPipeline {
     return this.conn.request(GET_DM_RESTRICTION, request);
   }
 
-  // ---- 内部 -----------------------------------------------------------
+  // ---- Internal -----------------------------------------------------------
 
   /** null = pass through (no handlers); a string = the blocked reason. */
   private routeCommand(content: string, senderId: string): string | null {
@@ -432,7 +432,7 @@ export class ChatPipeline {
     const senderId = this.selfId();
     let channelId = options.channelId;
     if (options.channelType === ChannelType.PRIVATE) {
-      // 双方 id 字典序小者在前,与服务端/c++/c# 同款。
+      // The lexicographically smaller of the two ids goes first, same as the server/C++/C# versions.
       channelId = [senderId, options.receiverId].sort().join('|');
     }
     return SendMessageRequest.fromPartial({
@@ -595,12 +595,12 @@ export class ChatPipeline {
       deviceId: this.deviceId(),
       platform: 'web',
       level: this.level?.() ?? 0,
-      // 消息压缩消费面：本包 GET_HISTORY 解码侧会拆封 messages_gzip。
+      // Message-compression consumption surface: this package's GET_HISTORY decode side unwraps messages_gzip.
       supportsGzip: true,
     });
     if (resp.code === 0) {
       this.conn.resetBackoff();
-      // 多端在线（P0）：登录响应携带的其他在线端初始清单。
+      // Multi-device presence (P0): the initial list of the user's other online devices carried in the login response.
       const devices: DevicePresence[] = resp.onlineDevices;
       if (devices.length > 0) {
         for (const { listener } of this.snapshotListeners()) {

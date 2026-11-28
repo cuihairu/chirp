@@ -13,23 +13,31 @@ class RedisClient;
 
 namespace chat {
 
-// 撤回墓碑（game_chat_features P0 剩余缺口收口）：撤回/版主软删后，历史存档里
-// 这条消息要同时「置位 is_recalled」并「抹除正文」——只置位的话 GET_HISTORY 仍
-// 把原文端出去，撤回等于没做；墓碑的语义就是正文不复存在，读路径（历史、迁移、
-// 归档）无需各自记得过滤。
+// Recall tombstone (closing out the remaining game_chat_features P0 gaps):
+// after a recall or a moderator soft delete, that message in the history
+// archive must both have is_recalled set and have its body erased — with
+// only the flag set, GET_HISTORY would still hand out the original text and
+// the recall would be pointless; the tombstone's meaning is precisely that
+// the body no longer exists, so read paths (history, migration, archive)
+// never have to remember to filter it themselves.
 //
-// 两个形态的存档镜像同用 ChatMessage 的 proto 字节（基础形态 main.cc 的历史
-// 向量/Redis 镜像、HybridMessageStore 的 Redis 热层），所以抹除逻辑收敛在这里
-// 一份，三处 store 实现共用。
+// Both forms' archive mirrors use the same proto bytes of ChatMessage (the
+// basic form's main.cc history vector/Redis mirror and HybridMessageStore's
+// Redis hot tier), so the erasure logic is consolidated here once and shared
+// by the three store implementations.
 
-// 内存历史向量：原位改写命中条目（置位 + 清空正文），未命中不做任何事。
+// In-memory history vector: rewrite a matched entry in place (set the flag
+// and clear the body); a miss does nothing.
 void MarkRecalledInMemory(std::vector<ChatMessage>& history,
                           const std::string& message_id);
 
-// Redis 列表镜像（RPUSH 的 ChatMessage 字节）：LRange 扫过、命中条目置位并清空
-// 正文后 LSet 原位回写——列表顺序不动，其余条目的读回不受影响。不可解析的条目
-// 跳过（不是本工具写入的就不动它）。已标记的条目不重复回写（幂等，也免得白跑
-// 一次 LSet）。返回所有实际发生的写是否成功。
+// Redis list mirror (RPUSH'd ChatMessage bytes): scan with LRange, set the
+// flag and clear the body on a matched entry, then write it back in place
+// with LSet — list order is untouched and other entries' readbacks are
+// unaffected. Unparsable entries are skipped (if this tool did not write
+// it, leave it alone). Already-marked entries are not written back again
+// (idempotent, and it saves a pointless LSet). Returns whether every write
+// that did happen succeeded.
 bool MarkRecalledInRedisList(network::RedisClient& redis, const std::string& key,
                              const std::string& message_id);
 

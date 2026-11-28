@@ -3,10 +3,10 @@ using System.Collections.Generic;
 
 namespace Chirp.Sdk
 {
-    /// <summary>内存版本地存档(对齐 C++ 参考实现的 MemoryMessageStore):
-    /// 按 (channelType, channelId) 分桶尾插,超限淘汰最旧;Load 从尾部
-    /// 回收,天然 newest-first。不跟踪已读——MarkRead 是 no-op,
-    /// GetUnreadCount 恒 0(继承接口默认)。全部方法加锁,任意线程可调。</summary>
+    /// <summary>In-memory local archive (aligned with the C++ reference implementation's MemoryMessageStore):
+    /// bucketed by (channelType, channelId) with tail insertion, evicting oldest beyond the cap; Load collects from the tail,
+    /// so it is naturally newest-first. No read tracking—MarkRead is a no-op,
+    /// GetUnreadCount is always 0 (inherited interface default). All methods are locked and callable from any thread.</summary>
     public sealed class MemoryMessageStore : IMessageStore
     {
         private readonly object _gate = new object();
@@ -14,7 +14,7 @@ namespace Chirp.Sdk
         private readonly Dictionary<string, List<Chirp.Chat.ChatMessage>> _channels =
             new Dictionary<string, List<Chirp.Chat.ChatMessage>>();
 
-        /// <param name="maxPerChannel">每频道上限,超出淘汰最旧;0 = 不设限。</param>
+        /// <param name="maxPerChannel">Per-channel cap; the oldest is evicted beyond it. 0 = no limit.</param>
         public MemoryMessageStore(int maxPerChannel = 200)
         {
             _maxPerChannel = maxPerChannel;
@@ -31,8 +31,8 @@ namespace Chirp.Sdk
                     bucket = new List<Chirp.Chat.ChatMessage>();
                     _channels[key] = bucket;
                 }
-                // 快照:调用方 Save 之后可能复用/改写对象(C++ 按值拷贝),
-                // 桶里必须存副本,否则内存历史会被后续修改污染。
+                // Snapshot: the caller may reuse/mutate the object after Save (C++ copies by value),
+                // so the bucket must store a copy; otherwise later mutations would pollute the in-memory history.
                 bucket.Add(message.Clone());
                 if (_maxPerChannel > 0 && bucket.Count > _maxPerChannel)
                 {

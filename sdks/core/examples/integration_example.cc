@@ -1,18 +1,20 @@
-// Chirp 接入示例:完整接入模式一条龙(非冒烟最小路径,那是 sdk_example.cc)。
+// Chirp integration example: the full integration path end to end (not the
+// minimal smoke path, which is sdk_example.cc).
 //
-// 本例演示接入方真正要处理的六件事:
-//   1. 状态机监听(AddListener):连接/登录/重连/KICK 全生命周期
-//   2. AuthProvider:token 由游戏登录系统供给 + AUTH_FAILED 续期一次
-//   3. 类型化发送 + 业务码全处理(ec == OK 不代表业务成功)
-//   4. 服务端防线体验:世界节奏(RATE_LIMITED)/超长(CONTENT_TOO_LONG)
-//   5. 历史与已读:FetchHistory(服务端权威) + MarkChannelRead
-//   6. 本地存档:MemoryMessageStore + LoadHistory(离线可读)
+// This example covers the six things an integrator really has to handle:
+//   1. State-machine listening (AddListener): full connect/login/reconnect/KICK lifecycle
+//   2. AuthProvider: token supplied by the game login system + one renewal on AUTH_FAILED
+//   3. Typed sends + full business-code handling (ec == OK does not mean business success)
+//   4. Server-side defense in action: world pacing (RATE_LIMITED) / oversized content (CONTENT_TOO_LONG)
+//   5. History and read state: FetchHistory (server-authoritative) + MarkChannelRead
+//   6. Local persistence: MemoryMessageStore + LoadHistory (readable offline)
 //
-// 对着一个默认配置的 game_chat(basic 形态)运行:
+// Run against a default-configured game_chat (basic profile):
 //   ./integration_example --host 127.0.0.1 --port 7000 --user user_1
 //
-// 回调线程注意:所有回调在 SDK 内部 io 线程触发。本例用原子变量 +
-// 主线程轮询桥接(引擎适配层换成 AsyncTask/Dispatcher 即是同一模式)。
+// Callback-thread note: all callbacks fire on the SDK's internal io thread.
+// This example bridges with atomics + main-thread polling (in an engine
+// adapter, swapping in AsyncTask/Dispatcher is the same pattern).
 
 #include "chirp/auth_provider.h"
 #include "chirp/chat_event_listener.h"
@@ -34,7 +36,7 @@ using chirp::sdk::ConnectionState;
 
 namespace {
 
-// ---- 主线程等待谓词:引擎适配层里换成主线程 dispatch,语义相同 ----
+// ---- Main-thread wait predicate: in an engine adapter, swap in a main-thread dispatch; semantics are the same ----
 bool WaitUntil(const std::function<bool()>& done, int timeout_ms) {
   const auto deadline = std::chrono::steady_clock::now() +
                         std::chrono::milliseconds(timeout_ms);
@@ -75,7 +77,7 @@ const char* CodeName(int code) {
   return "UNKNOWN";
 }
 
-// ---- 场景 1/5:生命周期监听。覆写需要的回调,其余走默认空实现 ----
+// ---- Scenario 1/5: lifecycle listening. Override the callbacks you need; the rest fall through to the default empty implementations ----
 class GameListener : public chirp::sdk::ChatEventListener {
  public:
   std::atomic<ConnectionState> last_state{ConnectionState::Disconnected};
@@ -83,7 +85,7 @@ class GameListener : public chirp::sdk::ChatEventListener {
   std::atomic<bool> kicked{false};
 
   void OnConnectionStateChanged(int state) override {
-    // io 线程:这里只写原子/投递事件,不碰 UI。
+    // io thread: only write atomics / post events here; never touch UI.
     last_state.store(static_cast<ConnectionState>(state));
     std::cout << "[状态] " << StateName(static_cast<ConnectionState>(state))
               << std::endl;
@@ -100,7 +102,7 @@ class GameListener : public chirp::sdk::ChatEventListener {
   }
 };
 
-// ---- 场景 2:认证提供方。token 来自游戏自己的登录系统 ----
+// ---- Scenario 2: auth provider. The token comes from the game's own login system ----
 class GameAuthProvider : public chirp::sdk::AuthProvider {
  public:
   explicit GameAuthProvider(std::string initial_token)
@@ -108,12 +110,13 @@ class GameAuthProvider : public chirp::sdk::AuthProvider {
 
   std::string GetToken() override { return token_; }
 
-  // AUTH_FAILED 时 SDK 给一次续期机会:调用 renew(new_token) 自动重登,
-  // 不调用则停在 Disconnected(游戏应回登录页)。
+  // On AUTH_FAILED the SDK offers one renewal chance: calling
+  // renew(new_token) re-logs in automatically; not calling it leaves the
+  // client in Disconnected (the game should return to its login screen).
   void OnTokenExpired(std::function<void(const std::string&)> renew) override {
     std::cout << "[认证] token 被拒,续期一次(真实游戏里这里刷新登录态)"
               << std::endl;
-    // 演示:原 token 重试。真实场景:renew(RefreshFromLoginServer());
+    // Demo: retry with the original token. Real case: renew(RefreshFromLoginServer());
     renew(token_);
   }
 
@@ -166,21 +169,24 @@ int main(int argc, char** argv) {
   ChatConfig config;
   config.gateway_host = args.host;
   config.gateway_port = static_cast<uint16_t>(args.port);
-  // 心跳/重连/超时全部吃默认值(25s 心跳、2 次未答判死、500ms→15s 退避、
-  // 10s 请求超时)——接入方通常不需要改它们,改之前先读避坑指南。
+  // Heartbeat/reconnect/timeout all take the defaults (25s heartbeat, 2
+  // unanswered beats declare death, 500ms→15s backoff, 10s request timeout) -
+  // integrators usually never need to change them; read the pitfalls guide
+  // before touching any of them.
 
   ChatClient client(config);
 
   auto listener = std::make_shared<GameListener>();
   client.AddListener(listener);
 
-  // 本地存档:收到的消息会 Save;断网期间 LoadHistory 仍可读(离线 UI)。
+  // Local persistence: received messages are saved; during a network outage
+  // LoadHistory remains readable (offline UI).
   client.SetMessageStore(std::make_unique<chirp::sdk::MemoryMessageStore>(500));
 
   auto auth = std::make_shared<GameAuthProvider>(args.user);
   client.SetAuthProvider(auth);
 
-  // ---- 场景 1:连接 + 登录(Login("") 经 AuthProvider 取 token) ----
+  // ---- Scenario 1: connect + login (Login("") obtains the token via AuthProvider) ----
   std::cout << "== 场景 1:连接与登录 ==" << std::endl;
   client.Connect();
   check(WaitUntil([&] { return client.GetState() == ConnectionState::Connected; },
@@ -206,16 +212,16 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  // ---- 场景 3:类型化发送 + 业务码全处理 ----
+  // ---- Scenario 3: typed send + full business-code handling ----
   std::cout << "== 场景 3:私聊发送 + 业务码处理 ==" << std::endl;
   {
-    ChatClient::SendOptions opts;  // 默认 PRIVATE
+    ChatClient::SendOptions opts;  // defaults to PRIVATE
     opts.receiver_id = args.peer;
     std::atomic<bool> sent{false};
     client.SendMessage(opts, "hello from integration_example",
                        [&](const std::error_code& ec,
                            const chirp::chat::SendMessageResponse& resp) {
-                         // ec 只覆盖传输层;业务结果一律读 resp.code()。
+                         // ec only covers the transport layer; the business outcome is always read from resp.code().
                          if (ec) {
                            std::cout << "  [传输错误] " << ec.message()
                                      << "(重连后由业务层补发)" << std::endl;
@@ -233,7 +239,7 @@ int main(int argc, char** argv) {
           "发送往返完成");
   }
 
-  // ---- 场景 4:服务端防线(世界节奏 / 内容长度) ----
+  // ---- Scenario 4: server-side defenses (world pacing / content length) ----
   std::cout << "== 场景 4:防线体验(RATE_LIMITED / CONTENT_TOO_LONG) =="
             << std::endl;
   {
@@ -257,7 +263,8 @@ int main(int argc, char** argv) {
                            on_reply(resp);
                          });
     };
-    // 世界频道最小间隔 5s:两条背靠背,第二条应回 RATE_LIMITED。
+    // World channel minimum interval is 5s: two back-to-back sends, and the
+    // second should return RATE_LIMITED.
     send_world("first world message");
     send_world("second world message (too fast)");
     check(WaitUntil([&] { return replies.load() >= 2; }, args.timeout_ms),
@@ -267,14 +274,15 @@ int main(int argc, char** argv) {
               << "(basic 默认世界节奏 5s;非 RATE_LIMITED 说明部署改过阈值)"
               << std::endl;
 
-    // 私聊上限 200 码点:210 个汉字必然超长,应回 CONTENT_TOO_LONG。
+    // Private-chat limit is 200 code points: 210 CJK characters must be
+    // overlong and should return CONTENT_TOO_LONG.
     ChatClient::SendOptions priv;
     priv.receiver_id = args.peer;
     std::atomic<int> long_code{-1};
     std::atomic<bool> long_done{false};
     std::string overlong;
     for (int i = 0; i < 210; ++i) {
-      overlong += "超";  // 逐字拼接:单引号 '超' 是多字节字面量,不可移植
+      overlong += "超";  // append char by char: the single-quoted CJK character is a multibyte literal and not portable
     }
     client.SendMessage(priv, overlong,
                        [&](const std::error_code& ec,
@@ -289,7 +297,7 @@ int main(int argc, char** argv) {
               << "(私聊上限 200 码点,按字符数不是字节数)" << std::endl;
   }
 
-  // ---- 场景 5:历史与已读 ----
+  // ---- Scenario 5: history and read state ----
   std::cout << "== 场景 5:服务端历史 + 标已读 ==" << std::endl;
   {
     std::atomic<bool> hist_done{false};
@@ -322,7 +330,7 @@ int main(int argc, char** argv) {
           "MarkChannelRead 完成");
   }
 
-  // ---- 场景 6:本地存档(离线可读) ----
+  // ---- Scenario 6: local persistence (readable offline) ----
   std::cout << "== 场景 6:本地存档 LoadHistory ==" << std::endl;
   {
     auto local = client.LoadHistory(chirp::chat::PRIVATE, args.peer, 10);

@@ -11,7 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** device_api.dart registerSelf 的对拍组（含空 token 降级路径）。 */
+/** Cross-check group for device_api.dart registerSelf (including the empty-token degradation path). */
 class DeviceRegistrarTest {
     private val scheduler = ManualScheduler(startMs = 1_000)
     private val transports = ArrayList<FakeWsTransport>()
@@ -91,8 +91,9 @@ class DeviceRegistrarTest {
 
     @Test
     fun nullTokenSourceStillRegistersWithEmptyToken() {
-        // dart 降级对齐：registerSelf 在无 FCM token 时照样注册（空
-        // fcm_token），设备仍清单化，推送退化为服务端日志投递。
+        // Aligned with the dart degradation: registerSelf still registers with
+        // no FCM token (empty fcm_token), the device still gets rostered, and
+        // push degrades to server-side log delivery.
         val (registrar, transport) = connectedRegistrar()
         val future = registrar.register("user-1", pushToken = null)
         val request = sentRequest(transport)
@@ -113,8 +114,9 @@ class DeviceRegistrarTest {
 
     @Test
     fun throwingSourceIsContainedAndRegistersWithEmptyToken() {
-        // 源实现约定"只报告一次、不抛"，但防御性兜底：抛了的源不能让
-        // registration future 永不完成，也不能发出两帧。
+        // The source contract says "report once, never throw", but this is a
+        // defensive backstop: a throwing source must neither leave the
+        // registration future forever incomplete nor emit two frames.
         val (registrar, transport) = connectedRegistrar()
         val future = registrar.register(
             "user-1",

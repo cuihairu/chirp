@@ -283,10 +283,10 @@ describe('SocialApi friend-online notify', () => {
       seen.push([userId, status, statusMessage]));
 
     h.conn.emit(MsgID.FRIEND_ONLINE_NOTIFY, frame({ userId: 'user_b', status: PresenceStatus.ONLINE }));
-    // 自己不弹；名册外用户不弹（初次拉名单前/已删除好友不会误报）。
+    // No toast for self; no toast for users outside the roster (no false positives before the first fetch / for deleted friends).
     h.conn.emit(MsgID.FRIEND_ONLINE_NOTIFY, frame({ userId: 'user_a', status: PresenceStatus.ONLINE }));
     h.conn.emit(MsgID.FRIEND_ONLINE_NOTIFY, frame({ userId: 'user_ghost', status: PresenceStatus.ONLINE }));
-    // 畸形体静默丢弃。
+    // Malformed payloads are dropped silently.
     h.conn.emit(MsgID.FRIEND_ONLINE_NOTIFY, new Uint8Array([0xff]));
     expect(seen).toEqual([['user_b', PresenceStatus.ONLINE, '']]);
 

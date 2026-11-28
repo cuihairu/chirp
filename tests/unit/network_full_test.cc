@@ -692,8 +692,9 @@ protected:
         {"LRANGE", "*3\r\n$3\r\nabc\r\n$3\r\ndef\r\n:9\r\n"},
         {"KEYS", "*2\r\n$2\r\nk1\r\n+ok2\r\n"},
     });
-    // 连接池化后 RedisClient 不可拷贝；client 在 SetUp 里按 mock 端口构造，
-    // 用例内改挂其他 mock 时 reset(new ...) 换新实例。
+    // After connection pooling, RedisClient is not copyable; client is built in SetUp
+    // against the mock port, and reset(new ...) installs a fresh instance when a case
+    // attaches to a different mock.
     client_.reset(new RedisClient("127.0.0.1", server_.port()));
   }
 
@@ -859,8 +860,9 @@ TEST_F(RedisClientTest, ListAndKeysAcceptStringAndSkipNonStringElements) {
 }
 
 TEST_F(RedisClientTest, PooledSocketReusedAcrossWrappers) {
-  // 连接池核心性质：不同包装器都走同一 Command 池，连续命令只建一根
-  // 连接——短连接时代这里是每命令一根。
+  // The core property of pooling: every wrapper goes through the same Command
+  // pool, so consecutive commands build only one connection — in the short-lived
+  // era this was one connection per command.
   EXPECT_TRUE(client_->Set("k", "v"));
   EXPECT_EQ(client_->Get("k"), std::optional<std::string>("hello"));
   EXPECT_TRUE(client_->RPush("list", "item"));
@@ -876,9 +878,12 @@ TEST_F(RedisClientTest, PooledSocketReusedAcrossWrappers) {
 TEST_F(RedisClientTest, ProbeDetectsResetPooledSocketAndReconnects) {
   EXPECT_TRUE(client_->Set("k", "v"));
   EXPECT_EQ(server_.ConnectionCount(), 1u);
-  // 服务端 RST 掉池中连接（redis 进程重启的近真形态）。RST 送达本端内核
-  // 是异步的（毫秒级窗口）：探活吃到它则本命令直接走新连；没吃到则本
-  // 命令失败、连接弃用、重试走新连——两条路都收敛到「成功 + 恰两根」。
+  // The server RSTs the pooled connection (a near-real form of a redis process
+  // restart). The RST reaching this side's kernel is asynchronous (a
+  // millisecond-scale window): if the probe catches it, this command goes
+  // straight over a fresh connection; if not, this command fails, the
+  // connection is discarded, and the retry goes over a fresh connection — both
+  // paths converge to "success + exactly two connections".
   server_.ResetConnections();
   bool ok = false;
   for (int i = 0; i < 100; ++i) {
@@ -896,8 +901,9 @@ TEST_F(RedisClientTest, ProbeDetectsResetPooledSocketAndReconnects) {
 TEST_F(RedisClientTest, ProbeDetectsClosedPooledSocketAndReconnects) {
   EXPECT_TRUE(client_->Set("k", "v"));
   EXPECT_EQ(server_.ConnectionCount(), 1u);
-  // 服务端优雅关连接（redis timeout / restart 形态）：EOF 同样被探活吃掉，
-  // 收敛语义与 RST 臂一致。
+  // The server closes the connection gracefully (the redis timeout / restart
+  // form): EOF is likewise swallowed by the probe, and the convergence
+  // semantics match the RST arm.
   server_.CloseConnections();
   bool ok = false;
   for (int i = 0; i < 100; ++i) {
@@ -914,20 +920,24 @@ TEST_F(RedisClientTest, ProbeDetectsClosedPooledSocketAndReconnects) {
 
 TEST_F(RedisClientTest, FailedCommandReturnsFalseOnceWithoutRetry) {
   EXPECT_TRUE(client_->Set("k", "v"));
-  // redis 进程消失形态：池中连接被 RST、新连接被拒。下一条命令必须恰好
-  // 失败一次——Command 内部不重试（写类命令盲重试可能二次生效，至多
-  // 一次语义不因池化改变），服务端也只见过成功的那一条命令。
+  // The redis-process-gone form: the pooled connection is RST and new
+  // connections are refused. The next command must fail exactly once — Command
+  // does not retry internally (a blind retry of a write command could take
+  // effect twice; the at-most-once semantics are not changed by pooling), and
+  // the server only ever saw the one successful command.
   server_.ResetConnections();
   server_.StopAccepting();
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));  // RST 落地
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));  // wait for the RST to land
   EXPECT_FALSE(client_->Set("k2", "v"));
   EXPECT_EQ(server_.Commands().size(), 1u);
   EXPECT_EQ(server_.ConnectionCount(), 1u);
 }
 
 TEST_F(RedisClientTest, ConcurrentCheckoutsStayExclusiveAndRecovered) {
-  // 两线程从空池并发取用：unique_ptr 交接保证一根 socket 永不同时借给两
-  // 个线程（RESP 应答不会串线）；并发窗口各建一根，后续互相回池复用。
+  // Two threads check out from an empty pool concurrently: the unique_ptr
+  // handoff ensures one socket is never lent to both threads at once (RESP
+  // replies cannot cross wires); each builds one during the concurrent window,
+  // then they reuse each other's returned connections.
   std::atomic<int> arrived{0};
   auto worker = [&] {
     arrived.fetch_add(1);
@@ -946,8 +956,10 @@ TEST_F(RedisClientTest, ConcurrentCheckoutsStayExclusiveAndRecovered) {
 }
 
 TEST_F(RedisClientTest, ZeroMaxIdleDisablesPooling) {
-  // max_idle=0：归还永不回池，等同短连接时代的每命令一根——池化开关的
-  // 回归面，同时覆盖归还侧超额弃用臂（此形态下恒超额）。
+  // max_idle=0: returns never go back into the pool, equivalent to one
+  // connection per command in the short-lived era — the regression surface for
+  // the pooling switch, also covering the over-cap discard arm on return
+  // (always over cap in this form).
   client_.reset(new RedisClient("127.0.0.1", server_.port(), 0));
   EXPECT_TRUE(client_->Set("a", "v"));
   EXPECT_TRUE(client_->Set("b", "v"));

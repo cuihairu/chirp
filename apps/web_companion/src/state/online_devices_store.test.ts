@@ -20,7 +20,7 @@ describe('online devices store', () => {
     applyPresenceList(store, [entry('ios', 'p1', true), entry('android', 'p2', true)], 1);
     expect(onlineDevicesOf(store.get()).map((d) => d.platform)).toEqual(['android', 'ios']);
 
-    // 同 platform 的新事件覆盖旧条目（同型互顶后只剩一条）。
+    // A newer event with the same platform overwrites the old entry (same-type takeover leaves only one).
     applyDevicePresence(store, entry('ios', 'p9', true), 2);
     const ios = store.get().byPlatform['ios'];
     expect(ios.deviceId).toBe('p9');

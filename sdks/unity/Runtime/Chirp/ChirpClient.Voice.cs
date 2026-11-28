@@ -47,7 +47,7 @@ namespace Chirp.Sdk
     }
 
     /// <summary>
-    /// Voice surface on the shared client (VOICE-RT SDK 语音面): the voice
+    /// Voice surface on the shared client (VOICE-RT SDK voice plane): the voice
     /// service speaks the same Packet protocol and LOGIN handshake as the
     /// chat gateway, so one connection carries both — point the client's
     /// websocket at the voice ws_port (or an aggregator edge) and use these
@@ -57,7 +57,7 @@ namespace Chirp.Sdk
     public sealed partial class ChirpClient
     {
         /// <summary>JoinRoomResponse carries the server's delivery tier
-        /// (VOICE-RT 旁路分级): FullMix/ForwardBypass plus the tier's RTCP
+        /// (VOICE-RT bypass tiering): FullMix/ForwardBypass plus the tier's RTCP
         /// receiver-report pacing in ms. The engine configures mixing or the
         /// SFU bypass from it.</summary>
         public Task<Chirp.Voice.JoinRoomResponse> JoinVoiceRoomAsync(string userId, string roomId,
@@ -111,7 +111,7 @@ namespace Chirp.Sdk
             return RequestAsync(ChirpVoiceSpecs.SetDeafen, req, timeoutMs);
         }
 
-        // ----- speaking queue (麦序模式): host-only ops answer AuthFailed
+        // ----- speaking queue (mic queue mode): host-only ops answer AuthFailed
         // for members; every mutation fans a MicQueueStateNotify -----
 
         public Task<Chirp.Voice.MicQueueResponse> SetVoiceMicModeAsync(string userId, string roomId,
@@ -149,7 +149,7 @@ namespace Chirp.Sdk
         }
 
         /// <summary>Host hands the mic straight to a member, bypassing the
-        /// queue (切麦).</summary>
+        /// queue (mic handoff).</summary>
         public Task<Chirp.Voice.MicQueueResponse> GrantVoiceMicAsync(string userId, string roomId,
             string targetUserId, int? timeoutMs = null)
         {

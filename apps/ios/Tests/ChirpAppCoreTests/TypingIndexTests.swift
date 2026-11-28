@@ -2,8 +2,8 @@ import ChirpProtos
 import XCTest
 @testable import ChirpAppCore
 
-/// 输入状态数据面(P4a):排自己、stop 即清、TTL 6s 惰性过期(web
-/// typing_store 同语义)。
+/// Typing-state data plane (P4a): self excluded, cleared on stop, 6s TTL with lazy expiry (same semantics
+/// as web typing_store).
 final class TypingIndexTests: XCTestCase {
     private var index: TypingIndex!
 
@@ -43,13 +43,13 @@ final class TypingIndexTests: XCTestCase {
 
     func testExpiresAtTtlAndOnlyWithinChannel() {
         index.record(indicator(user: "bob", typing: true, at: 1_000), selfId: "alice")
-        // TTL 内(1000+5999)在场。
+        // Present within the TTL (1000+5999).
         XCTAssertEqual(
             index.typists(channelType: .private, channelId: "alice|bob", nowMs: 6_999), ["bob"])
-        // 6s 到点过期清掉。
+        // Expires and is cleared at the 6s mark.
         XCTAssertTrue(
             index.typists(channelType: .private, channelId: "alice|bob", nowMs: 7_000).isEmpty)
-        // 同 key 的另一频道互不影响(carol 近时刻上报,7000 时仍在 TTL 内)。
+        // A different channel under the same key is unaffected (carol reports near the deadline and is still within TTL at 7000).
         var other = Chirp_Chat_TypingIndicator()
         other.channelID = "alice|carol"
         other.channelType = .private

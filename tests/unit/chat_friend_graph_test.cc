@@ -1,7 +1,8 @@
-// 防骚扰好友判定（game_chat_features P2，2255-2258）：FriendGraph 只读消费
-// social 平面落在 Redis 的好友快照（chirp:social:friends:<receiver>，值 =
-// StoredFriendList）。RedisClient 是虚接口——用一个只实现 Get 的桩直接钉
-// 判定矩阵，不起真 Redis。
+// Anti-harassment friend check (game_chat_features P2, 2255-2258): FriendGraph
+// read-only consumes the friend snapshot the social plane stores in Redis
+// (chirp:social:friends:<receiver>, value = StoredFriendList). RedisClient is
+// a virtual interface -- pin the decision matrix directly with a stub that
+// only implements Get, without starting a real Redis.
 
 #include "gtest/gtest.h"
 
@@ -20,8 +21,8 @@ namespace chirp {
 namespace chat {
 namespace {
 
-// 站桩 RedisClient：只回答 Get（按 key 查表）；其余命令不重现（FriendGraph
-// 只调 Get）。
+// Stub RedisClient: answers Get only (table lookup by key); the other
+// commands are not reproduced (FriendGraph only calls Get).
 class StubRedisClient : public chirp::network::RedisClient {
  public:
   StubRedisClient() : RedisClient("stub", 1) {}
@@ -51,9 +52,10 @@ TEST(FriendGraphTest, SnapshotHitAndMiss) {
   auto redis = std::make_shared<StubRedisClient>();
   redis->kv["chirp:social:friends:alice"] = StoredFriends({"bob", "carol"});
   FriendGraph graph(redis);
-  // sender 出现在 receiver 的快照里 = 好友。
+  // Sender present in the receiver's snapshot = friends.
   EXPECT_TRUE(graph.AreFriends("alice", "bob"));
-  // 快照里没有的 sender、以及没有快照的 receiver 都按非好友处理。
+  // Senders absent from the snapshot, and receivers with no snapshot at
+  // all, are both treated as non-friends.
   EXPECT_FALSE(graph.AreFriends("alice", "dave"));
   EXPECT_FALSE(graph.AreFriends("nobody", "bob"));
 }
@@ -62,13 +64,15 @@ TEST(FriendGraphTest, CorruptSnapshotMeansNotFriends) {
   auto redis = std::make_shared<StubRedisClient>();
   redis->kv["chirp:social:friends:alice"] = "not-a-protobuf-payload";
   FriendGraph graph(redis);
-  // 载荷损坏按非好友收紧（判定只剩同群半边），不抛不崩。
+  // Corrupt payload tightens to non-friends (only the same-group half of
+  // the verdict remains), no throw and no crash.
   EXPECT_FALSE(graph.AreFriends("alice", "bob"));
 }
 
 TEST(FriendGraphTest, EmptySnapshotMeansNotFriends) {
   auto redis = std::make_shared<StubRedisClient>();
-  // social 面会把空好友清单也落盘（清空最后一位好友后）：空清单 = 非好友。
+  // The social plane also persists an empty friend list (after clearing
+  // the last friend): an empty list means non-friends.
   redis->kv["chirp:social:friends:alice"] = StoredFriends({});
   FriendGraph graph(redis);
   EXPECT_FALSE(graph.AreFriends("alice", "bob"));

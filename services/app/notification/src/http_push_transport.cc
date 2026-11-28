@@ -107,9 +107,10 @@ std::string ToLower(std::string text) {
   return text;
 }
 
-// 单 fd 可读等待:POSIX poll,Windows WSAPoll(Winsock 的等价物,同一套
-// POLLIN/POLLHUP/POLLERR 位语义);native_handle 两端分别是 int/SOCKET,
-// 直接赋给 PollFd.fd 类型天然吻合。
+// Wait for a single fd to become readable: POSIX poll, Windows WSAPoll (the
+// Winsock equivalent, with the same POLLIN/POLLHUP/POLLERR bit semantics);
+// native_handle is int/SOCKET on the two ends, which fits PollFd.fd naturally
+// by direct assignment.
 #ifdef _WIN32
 using PollFd = WSAPOLLFD;
 int PollReadable(PollFd* pfd, int timeout_ms) {

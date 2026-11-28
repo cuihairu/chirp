@@ -2,17 +2,19 @@ import ChirpProtos
 import ChirpProtocol
 import Foundation
 
-/// 语音房间服务(P4d,web VoiceApi 的 Swift 对位):第五条 WS(voice 面
-/// 9001),房间生命周期与 roster 同步。边界同 web:只有信令/名册面——
-/// SDP/ICE 中继(4007-4009)与 SPEAKING_NOTIFY(4021)属 WebRTC 媒体面,
-/// 伴侣 App 不带媒体;join 发空 sdp_offer,房间 UI 渲染 roster 状态。
+/// Voice room service (P4d, Swift counterpart of the web's VoiceApi): a
+/// fifth WS (voice surface 9001) for room lifecycle and roster sync. The
+/// boundary matches the web: signaling/roster only — SDP/ICE relay
+/// (4007-4009) and SPEAKING_NOTIFY (4021) belong to the WebRTC media
+/// plane, and the companion app carries no media; join sends an empty
+/// sdp_offer and the room UI renders roster state.
 public final class VoicePlaneService {
     public enum Event {
-        /// 登录+房间恢复完成(面可用)。
+        /// Login + room restore complete (plane usable).
         case loggedIn
         case rejected(Chirp_Common_ErrorCode)
         case failed(String)
-        /// 房间镜像变化(数据在 service.room)。
+        /// Room mirror changed (data in service.room).
         case changed
     }
 
@@ -52,7 +54,8 @@ public final class VoicePlaneService {
         }
     }
 
-    /// connect → 面登录 → notify 先上 → 重新认领在房状态(GET_USER_ROOM)。
+    /// connect → plane login → notifies wire first → re-claim the current
+    /// room state (GET_USER_ROOM).
     public func login() -> Promise<Chirp_Common_ErrorCode> {
         conn.connect().flatMap { [weak self] in
             guard let self = self else {
@@ -83,7 +86,7 @@ public final class VoicePlaneService {
         }
     }
 
-    /// 断开并退订;幂等。
+    /// Disconnect and unsubscribe; idempotent.
     public func shutdown() {
         let tokens: [() -> Void] = {
             lock.lock()
@@ -97,9 +100,10 @@ public final class VoicePlaneService {
         roomIndex.clear()
     }
 
-    // ---- 请求面(web voice_api.ts 同款字段) -----------------------------------
+    // ---- Request surface (same fields as web voice_api.ts) --------------------
 
-    /// 重新认领当前房间(重连/登录竞态恢复);不在房即清空镜像。
+    /// Re-claim the current room (reconnect / login race recovery); clear
+    /// the mirror when not in a room.
     @discardableResult
     public func restoreRoom() -> Promise<Chirp_Common_ErrorCode> {
         let request = Chirp_Voice_GetUserRoomRequest.with { $0.userID = userId }
@@ -135,7 +139,8 @@ public final class VoicePlaneService {
             }
     }
 
-    /// 空 sdp_offer 会原样回显;媒体协商不在本面范围。
+    /// An empty sdp_offer is echoed back as-is; media negotiation is out of
+    /// scope for this plane.
     @discardableResult
     public func joinRoom(roomId: String) -> Promise<Chirp_Common_ErrorCode> {
         guard !roomId.isEmpty else {
@@ -151,7 +156,8 @@ public final class VoicePlaneService {
                 guard let self = self, resp.code == .ok else {
                     return Promise<Chirp_Common_ErrorCode>.completed(resp.code)
                 }
-                // JOIN_ROOM_RESP 只有 id;roster 细节靠整表拉取。
+                // JOIN_ROOM_RESP only carries the id; roster details come
+                // from the full-table pull.
                 return self.refreshRoom(roomId: roomId)
             }
     }
@@ -174,8 +180,8 @@ public final class VoicePlaneService {
             }
     }
 
-    /// 应答 ok 后本地回显——state 广播排除操作者(web 同款),标志细节
-    /// 只能自己补。
+    /// Local echo after an ok response — the state broadcast excludes the
+    /// operator (same as the web), so flag details can only be self-applied.
     @discardableResult
     public func setMute(_ muted: Bool) -> Promise<Chirp_Common_ErrorCode> {
         guard let roomId = roomIndex.roomId(), !roomId.isEmpty else {
@@ -222,7 +228,7 @@ public final class VoicePlaneService {
             }
     }
 
-    /// 整 roster 拉取;muted/deafened 细节的唯一来源。
+    /// Full roster pull; the only source of muted/deafened details.
     @discardableResult
     public func refreshRoom(roomId: String) -> Promise<Chirp_Common_ErrorCode> {
         guard !roomId.isEmpty else {
@@ -251,7 +257,7 @@ public final class VoicePlaneService {
             }
     }
 
-    // ---- 内部 -----------------------------------------------------------------
+    // ---- Internals ----------------------------------------------------------------
 
     private func wireNotifies() {
         let tokens = [
@@ -289,8 +295,9 @@ public final class VoicePlaneService {
                     state: notify.state)
                 self.emit(.changed)
             },
-            // SPEAKING_NOTIFY / ICE_CANDIDATE / SDP_OFFER / SDP_ANSWER 是
-            // 媒体面(类注释):到达的帧一律不订阅。
+            // SPEAKING_NOTIFY / ICE_CANDIDATE / SDP_OFFER / SDP_ANSWER
+            // belong to the media plane (see the class comment): none of
+            // these arriving frames are subscribed to.
         ]
         lock.lock()
         unsubs = tokens

@@ -15,11 +15,13 @@
 
 namespace chirp::chat {
 
-/// @brief 离线队列的 default 桶：无设备可知时的共享桶（发送时接收方无任何
-/// 在线端 → 目标端未知，副本落这里，任何端的登录先到先得）。键形与拆分前的
-/// user 级队列一致（零迁移）；命名设备桶 = 同键再拼 ":<slot>"。
-/// slot 本身 = NormalizePlatformId(platform)，与 SessionRegistry 的
-/// (user, platform) 槽位同单位。
+/// @brief The offline queue's default bucket: the shared bucket when no
+/// device is known (the receiver has no online endpoint at send time ->
+/// target unknown, the copy lands here, first login from any endpoint
+/// claims it). The key shape matches the pre-split user-level queue (zero
+/// migration); a named device bucket = the same key plus ":<slot>".
+/// The slot itself = NormalizePlatformId(platform), in the same units as
+/// SessionRegistry's (user, platform) slots.
 inline constexpr char kDefaultOfflineSlot[] = "default";
 
 /// @brief Tracks live private-message deliveries until the receiving client
@@ -28,10 +30,12 @@ inline constexpr char kDefaultOfflineSlot[] = "default";
 /// offline queue and is refilled on the next login - the recovery path for
 /// messages pushed into a zombie connection.
 ///
-/// 每笔在途投递带一个离线桶 slot：在线扇出的首投记 kDefaultOfflineSlot
-/// （回队回共享桶，任何端下次登录可领）；登录补投记认领端自己的 slot
-/// （回队只回该端，重投不再被其他端的登录截走）。迟到 ack 清理按同一
-/// (receiver, slot) 精确落桶。
+/// Each in-flight delivery carries an offline bucket slot: the first live
+/// fanout delivery records kDefaultOfflineSlot (a requeue returns to the
+/// shared bucket, claimable by any endpoint's next login); a login refill
+/// records the claiming endpoint's own slot (a requeue returns only there,
+/// and redelivery is no longer intercepted by another endpoint's login).
+/// Late-ack cleanup targets the exact same (receiver, slot) bucket.
 ///
 /// Only sessions that declared the capability at login (supports_message_ack)
 /// are tracked; legacy clients keep the send-and-forget behavior because they
@@ -54,7 +58,8 @@ public:
 
   // (receiver_id, offline slot, payload bytes): payload is exactly the byte
   // string that was tracked, so offline-queue removal can match it byte for
-  // byte; slot 是回队/清理要落的那只离线桶（Track 时记录，见类注释）。
+  // byte; slot is the offline bucket a requeue/cleanup lands in (recorded
+  // at Track time, see the class comment).
   using PayloadCallback = std::function<void(const std::string& receiver_id,
                                              const std::string& slot,
                                              const std::string& payload)>;
@@ -77,11 +82,13 @@ public:
   void ForgetSession(const network::Session* session);
 
   // Pending bookkeeping ----------------------------------------------------
-  // 投递主语 = delivery_id 非空时用之（补投/重投各成一笔，精确匹配）；
-  // 空 = 首次在线投递，主语即 message_id。Idempotent: 同一主语再 Track
-  // 只是刷新（重投同 id 的场景天然收敛）。slot 是这笔记账对应的离线桶
-  // （在线首投 = kDefaultOfflineSlot；补投 = 认领端 slot），超时回队与
-  // 迟到 ack 清理都落这只桶。
+  // Delivery subject: use delivery_id when non-empty (each refill/redelivery
+  // is a separate entry, matched exactly); empty = first live delivery, in
+  // which case the subject is message_id. Idempotent: tracking the same
+  // subject again only refreshes it (the same-id redelivery case converges
+  // naturally). slot is the offline bucket for this ledger entry (first
+  // live delivery = kDefaultOfflineSlot; refill = the claiming endpoint's
+  // slot); both timeout requeues and late-ack cleanup land in that bucket.
   void Track(const std::string& message_id,
              const std::string& delivery_id,
              const std::string& receiver_id,
@@ -89,7 +96,8 @@ public:
              const std::string& payload);
   // Returns true when the ack meant something: it cleared a pending entry, or
   // it arrived late and on_late_ack was invoked to clean the offline copy.
-  // delivery_id 空 = 旧客户端，退化按 message_id 匹配首投。
+  // An empty delivery_id means a legacy client; fall back to matching the
+  // first delivery by message_id.
   bool Acknowledge(const std::string& message_id,
                    const std::string& delivery_id);
 
@@ -104,7 +112,7 @@ private:
 
   struct Pending {
     std::string receiver_id;
-    std::string slot;  // 回队要落的离线桶（Track 传入，见类注释）
+    std::string slot;  // offline bucket a requeue lands in (passed to Track, see class comment)
     std::string payload;
     int64_t deadline_ms;
   };
@@ -114,7 +122,8 @@ private:
     std::string payload;
     int64_t requeued_at_ms;
   };
-  // key = 投递主语：delivery_id（非空）或首投的 message_id（空 id 场景）。
+  // key = delivery subject: delivery_id (when non-empty) or the first
+  // delivery's message_id (when the id is empty).
   std::unordered_map<std::string, Pending> pending_;
   // Messages already handed back to the offline queue, remembered so a late
   // ack can still remove the offline copy; swept on requeued_retention_ms.

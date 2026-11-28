@@ -29,13 +29,15 @@ import type { Store } from '../state/store';
  * plus the optional social / party / device planes (second/third/fourth
  * websockets) that are degradeable — when any is absent or down, chat works
  * and its features hide. Ported from apps/web_companion src/api/services.ts;
- * 两个必须的平台注入:
- *  - wsFactory: 浏览器端用全局 WebSocket 默认工厂，鸿蒙没有该全局，
- *    必须传入 common/HarmonyWebSocket 的工厂（漏传会在 connect 时炸出）;
- *  - deviceId: web 端 createAuthStore 读 localStorage，鸿蒙由 HostConfig
- *    预载后传入（语义不变：每安装稳定 id，避免重连互踢）。
- * 同理没有同源默认地址（无 window.location）：五个平面 URL 全部显式传入，
- * 由 HostConfig 的服务器地址拼出。
+ * two mandatory platform injections:
+ *  - wsFactory: the browser side uses the default global-WebSocket factory;
+ *    Harmony has no such global, so the common/HarmonyWebSocket factory must
+ *    be passed in (omitting it blows up at connect time);
+ *  - deviceId: on web createAuthStore reads localStorage; on Harmony HostConfig
+ *    preloads it and passes it in (semantics unchanged: stable per-install id,
+ *    avoiding reconnect kicks between each other).
+ * Likewise there is no same-origin default address (no window.location): all five
+ * plane URLs are passed explicitly, assembled from HostConfig's server address.
  */
 export interface Services {
   client: ChatConnection;
@@ -67,25 +69,25 @@ export interface Services {
   partyState: Store<PartyState>;
   voiceState: Store<VoiceState>;
   devices: Store<DeviceState>;
-  /** 多端在线（P0）：本账号其他在线端清单。 */
+  /** Multi-device presence (P0): list of other online devices for this account. */
   onlineDevices: Store<OnlineDevicesState>;
-  /** 游戏在线状态（P0）：开关与当前生效的游戏清单。 */
+  /** Game presence (P0): the switch and the currently effective game list. */
   gamePresence: Store<GamePresenceState>;
 }
 
 export interface CreateServicesOptions {
-  /** WebSocket 工厂（必传）：鸿蒙用 common/HarmonyWebSocket 提供。 */
+  /** WebSocket factory (required): Harmony supplies it via common/HarmonyWebSocket. */
   wsFactory: (url: string) => import('@chirp/app-protocol/chirp_client').WebSocketLike;
-  /** 持久化的每安装 device id（必传）：由 HostConfig 预载。 */
+  /** Persisted per-install device id (required): preloaded by HostConfig. */
   deviceId: string;
-  /** 设备展示名（必传）：平台层从 @ohos.deviceInfo 归纳。 */
+  /** Device display name (required): derived by the platform layer from @ohos.deviceInfo. */
   deviceName: string;
   chatUrl: string;
   socialUrl?: string;
   partyUrl?: string;
   voiceUrl?: string;
   deviceUrl?: string;
-  /** 发送侧词库预检开关（ProfilePage 设置行，AppServices 供偏好镜像读取）。 */
+  /** Send-side word-list pre-check switch (ProfilePage setting row, AppServices supplies the preference mirror read). */
   wordFilterEnabled?: () => boolean;
 }
 
@@ -115,8 +117,9 @@ export function createServices(options: CreateServicesOptions): Services {
     wordFilterEnabled: options.wordFilterEnabled,
   });
 
-  // 与 web 端同口径：四个附属平面只有拿到显式 URL 才建（设备上没有 vite
-  // 代理兜底，HostConfig 只给服务器地址时附属平面随主地址一起拼出或一起缺）。
+  // Same contract as web: each of the four auxiliary planes is only created when given an
+  // explicit URL (there is no vite proxy backstop on device; when HostConfig only supplies a
+  // server address, the auxiliary planes are either all assembled from it or all absent).
   const socialConn: ChatConnection | null = options.socialUrl
     ? new ChirpClient({ url: options.socialUrl, wsFactory: options.wsFactory })
     : null;
@@ -173,7 +176,7 @@ export function createServices(options: CreateServicesOptions): Services {
   };
 }
 
-/** 由服务器基址（如 ws://192.168.1.5:8080）拼五平面地址的唯一入口。 */
+/** The single entry that assembles the five plane URLs from a server base address (e.g. ws://192.168.1.5:8080). */
 export function planeUrls(base: string): {
   chatUrl: string;
   socialUrl: string;

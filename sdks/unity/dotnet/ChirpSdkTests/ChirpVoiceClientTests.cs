@@ -6,7 +6,7 @@ using Google.Protobuf;
 using Xunit;
 
 /// <summary>
-/// Voice surface tests (VOICE-RT SDK 语音面): the typed voice specs, the
+/// Voice surface tests (VOICE-RT SDK voice plane): the typed voice specs, the
 /// mic-queue request bodies on the wire, the join tier fields, and the
 /// voice notify subscriptions — all against the scripted FakeTransport,
 /// mirroring the voice service's wire behavior pinned by voice_tests.
@@ -51,7 +51,7 @@ public class ChirpVoiceClientTests
         var joined = await pending;
         Assert.Equal(Chirp.Common.ErrorCode.Ok, joined.Code);
         // The tier lands on the typed response: the engine reads it to pick
-        // full mixing vs the SFU bypass (VOICE-RT 旁路分级).
+        // full mixing vs the SFU bypass (VOICE-RT bypass tiering).
         Assert.Equal(Chirp.Voice.MediaTier.ForwardBypass, joined.MediaTier);
         Assert.Equal(2000, joined.RtcpFeedbackMs);
     }
@@ -122,7 +122,7 @@ public class ChirpVoiceClientTests
         var approveResp = await approvePending;
         Assert.Equal("alice", approveResp.HolderUserId);
 
-        // 切麦: grant bypasses the queue.
+        // Mic handoff: grant bypasses the queue.
         var grantPending = client.GrantVoiceMicAsync("host", "room_v1", "bob");
         await Settle();
         var grantSent = transport.LastSentPacket();

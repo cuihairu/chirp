@@ -1,6 +1,8 @@
-// SearchServer 协议面单测（message_search 批）：SERVER_AUTH 信任门、LOGIN
-// 身份（脚手架 + JWT 两种形态）、SEARCH_MESSAGE 的鉴权/参数/核对/自愈路径。
-// 传输侧用记录式 FakeSession（解码回 Packet），MySQL 侧用 fake 脚本行。
+// SearchServer protocol-surface unit tests (message_search batch): SERVER_AUTH
+// trust gate, LOGIN identity (scaffold + JWT forms), and SEARCH_MESSAGE's
+// auth/param/cross-check/self-healing paths. The transport side uses a
+// recording FakeSession (decodes frames back into Packets), and the MySQL side
+// uses fake scripted rows.
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -38,7 +40,7 @@ using chirp::search::SearchServer;
 using chirp::chat::MySQLConnectionPool;
 namespace fake_mysql = chirp_test::fake_mysql;
 
-// 记录式会话：解码收到的帧回 Packet（与 4 字节长度前缀约定一致）。
+// Recording session: decodes received frames back into Packets (per the 4-byte length prefix contract).
 class FakeSession : public chirp::network::Session {
  public:
   void Send(std::string bytes) override {
@@ -98,7 +100,7 @@ class SearchServerTest : public ::testing::Test {
     std::remove((path_ + "-shm").c_str());
   }
 
-  // 建一个带 secret 的服务端（大多数用例的默认形态）。
+  // Builds a server with a secret (the default form for most cases).
   void MakeServer(const std::string& token_secret = "") {
     SearchServer::Options options;
     options.service_secret = "svc_secret";
@@ -113,8 +115,9 @@ class SearchServerTest : public ::testing::Test {
     pkt.set_sequence(seq);
     pkt.set_body(body);
     const auto framed = chirp::network::ProtobufFraming::Encode(pkt);
-    // Encode 输出自带 4 字节长度前缀；TcpSession 在回调前剥掉它，这里同样
-    // 只把包体交给 HandleFrame。
+    // Encode's output carries a 4-byte length prefix; TcpSession strips it
+    // before the callback, so here we likewise pass only the packet body to
+    // HandleFrame.
     const std::string wire(reinterpret_cast<const char*>(framed.data()), framed.size());
     server_->HandleFrame(session_, wire.substr(4));
   }
@@ -153,8 +156,8 @@ class SearchServerTest : public ::testing::Test {
     return nullptr;
   }
 
-  // 一行 FetchMessageFacts 的脚本数据（message_id, sender_id, sender_kind,
-  // receiver_id, is_recalled, content）。
+  // One scripted FetchMessageFacts row (message_id, sender_id, sender_kind,
+  // receiver_id, is_recalled, content).
   static std::vector<std::optional<std::string>> FactRow(const char* message_id,
                                                          const char* sender,
                                                          const char* recalled,
@@ -176,8 +179,9 @@ class SearchServerTest : public ::testing::Test {
     ASSERT_TRUE(index_.IndexMessage(in, &err_)) << err_;
   }
 
-  // 对索引库文件做一次原始 SQL（第二连接）：模拟外部改动——检索仍读 FTS
-  // 虚表，而自愈删除引用的映射表已不在。
+  // Runs raw SQL against the index DB file (via a second connection) to
+  // simulate external tampering — retrieval still reads the FTS virtual
+  // table, but the map table the self-healing delete references is gone.
   void RawExec(const std::string& sql) {
     sqlite3* raw = nullptr;
     ASSERT_EQ(sqlite3_open(path_.c_str(), &raw), SQLITE_OK);
@@ -234,7 +238,7 @@ TEST_F(SearchServerTest, ServerAuthOkMarksTrusted) {
 }
 
 TEST_F(SearchServerTest, ServerAuthIgnoredWithoutSecret) {
-  // 无 secret 形态：帧被忽略（直连调试入口），不回包不信任。
+  // No-secret form: the frame is ignored (direct-connect debug entry), with no reply and no trust granted.
   SearchServer::Options options;
   session_ = std::make_shared<FakeSession>();
   server_ = std::make_unique<SearchServer>(index_, sync_.get(), std::move(options));
@@ -254,7 +258,7 @@ TEST_F(SearchServerTest, LoginScaffoldAndIdentity) {
   EXPECT_EQ(body.user_id(), "u1");
   EXPECT_EQ(server_->authenticated_count(), 1u);
 
-  // 登录后检索可用（无 MySQL 脚本行 → 空事实 → 空结果但 OK）。
+  // Search available after login (no scripted MySQL rows → empty facts → empty result but OK).
   DoSearch("hello");
   const auto* search_resp = LastResp(chirp::gateway::SEARCH_MESSAGE_RESP);
   ASSERT_NE(search_resp, nullptr);
@@ -281,7 +285,7 @@ TEST_F(SearchServerTest, CloseClearsIdentity) {
 TEST_F(SearchServerTest, SearchRejectsEmptyKeywordAndGarbageBody) {
   MakeServer();
   DoLogin("u1");
-  // 纯标点：无 token 字符 → INVALID_PARAM
+  // Pure punctuation: no token characters → INVALID_PARAM
   DoSearch("。。。");
   const auto* resp = LastResp(chirp::gateway::SEARCH_MESSAGE_RESP);
   ASSERT_NE(resp, nullptr);
@@ -289,7 +293,7 @@ TEST_F(SearchServerTest, SearchRejectsEmptyKeywordAndGarbageBody) {
   ASSERT_TRUE(body.ParseFromString(resp->body()));
   EXPECT_EQ(body.code(), chirp::common::INVALID_PARAM);
 
-  // 无法解析的 body 同样 INVALID_PARAM。
+  // An unparseable body likewise yields INVALID_PARAM.
   Frame(chirp::gateway::SEARCH_MESSAGE_REQ, 4, "\x01\x02garbage");
   const auto* bad = LastResp(chirp::gateway::SEARCH_MESSAGE_RESP);
   ASSERT_NE(bad, nullptr);
@@ -300,7 +304,7 @@ TEST_F(SearchServerTest, SearchRejectsEmptyKeywordAndGarbageBody) {
 
 TEST_F(SearchServerTest, SearchMergesAuthoritativeFacts) {
   MakeServer();
-  // 两条命中：world 频道 + u1/u2 私聊；检索者 u1 两条都可见。
+  // Two hits: a world channel plus a u1/u2 private chat; searcher u1 can see both.
   Index("m1", "world", 1, 100, "hello world");
   Index("m2", "u1|u2", 0, 101, "hello again");
   fake_mysql::PushRows({FactRow("m1", "u1", "0", "hello world"),
@@ -310,12 +314,12 @@ TEST_F(SearchServerTest, SearchMergesAuthoritativeFacts) {
 
   const auto* resp = LastResp(chirp::gateway::SEARCH_MESSAGE_RESP);
   ASSERT_NE(resp, nullptr);
-  EXPECT_EQ(resp->sequence(), 3);  // 应答回显请求序号
+  EXPECT_EQ(resp->sequence(), 3);  // the response echoes the request sequence
   chirp::chat::SearchMessageResponse body;
   ASSERT_TRUE(body.ParseFromString(resp->body()));
   EXPECT_EQ(body.code(), chirp::common::OK);
   ASSERT_EQ(body.matches_size(), 2);
-  // 时间降序：m2（101）在前。
+  // Descending time: m2 (101) comes first.
   EXPECT_EQ(body.matches(0).message_id(), "m2");
   EXPECT_EQ(body.matches(0).channel_id(), "u1|u2");
   EXPECT_EQ(body.matches(0).channel_type(), chirp::chat::ChannelType::PRIVATE);
@@ -345,16 +349,18 @@ TEST_F(SearchServerTest, PrivateChannelHiddenFromOutsider) {
 }
 
 TEST_F(SearchServerTest, InternalPaginationSkipsFullyFilteredPages) {
-  // 首页原始命中全是别人私聊（对 u1 全不可见）：游标按「返回的命中」推进，
-  // 若服务端不内部翻页，客户端拿不到任何游标会原地打转。这里 limit=2、
-  // 原始页大小 limit+1=3——第一页 3 条命中里只有 1 条可见，服务端必须继续
-  // 扫第二页攒满 2 条可见命中。
+  // The first page's raw hits are all other people's private chats (none
+  // visible to u1): the cursor advances by "returned hits", so if the server
+  // did not page internally the client would get no cursor and spin in place.
+  // Here limit=2 and the raw page size is limit+1=3 — only 1 of the first
+  // page's 3 hits is visible, so the server must keep scanning the second page
+  // to accumulate 2 visible hits.
   MakeServer();
   Index("f1", "u4|u5", 0, 103, "hello secret");
   Index("f2", "u4|u5", 0, 102, "hello secret");
   Index("w1", "world", 1, 101, "hello world");
   Index("w2", "world", 1, 100, "hello world");
-  // 第一页原始命中（f1,f2,w1）的事实；第二页（w2）的事实。
+  // Facts for the first page's raw hits (f1,f2,w1); facts for the second page (w2).
   fake_mysql::PushRows({FactRow("f1", "u4", "0", "hello secret"),
                         FactRow("f2", "u4", "0", "hello secret"),
                         FactRow("w1", "u1", "0", "hello world")});
@@ -376,7 +382,7 @@ TEST_F(SearchServerTest, InternalPaginationSkipsFullyFilteredPages) {
   ASSERT_EQ(body.matches_size(), 2);
   EXPECT_EQ(body.matches(0).message_id(), "w1");
   EXPECT_EQ(body.matches(1).message_id(), "w2");
-  // 原始命中扫尽：尽管曾经过滤，has_more 仍为 false。
+  // Raw hits fully scanned: even though filtering happened, has_more stays false.
   EXPECT_FALSE(body.has_more());
 }
 
@@ -393,14 +399,14 @@ TEST_F(SearchServerTest, RecalledHitsExcludedAndSelfHealed) {
   ASSERT_TRUE(body.ParseFromString(resp->body()));
   EXPECT_EQ(body.code(), chirp::common::OK);
   EXPECT_EQ(body.matches_size(), 0);
-  // 自愈：撤回的命中已从索引删除（后续查询不再扫到它）。
+  // Self-healing: the recalled hit has been deleted from the index (later queries no longer see it).
   EXPECT_EQ(index_.DocumentCount(), 0);
 }
 
 TEST_F(SearchServerTest, StaleHitWithoutFactRowSelfHeals) {
   MakeServer();
   Index("m1", "world", 1, 100, "hello world");
-  // 脚本行空：库中已无该消息（被物理删除/清库）→ 剔除 + 自愈删索引。
+  // Empty scripted row: the message is gone from the DB (physically deleted/DB wiped) → drop it + self-heal-delete the index entry.
   fake_mysql::PushRows({});
   DoLogin("u1");
   DoSearch("hello");
@@ -415,12 +421,14 @@ TEST_F(SearchServerTest, StaleHitWithoutFactRowSelfHeals) {
 }
 
 TEST_F(SearchServerTest, SelfHealWarnsWithoutBreakingResponse) {
-  // 库被外部改动（映射表没了）：自愈删除失败只记 WARN，应答照常给
-  // （剔命中、code=OK），文档留在索引里等下一轮核对。
+  // The DB was externally changed (map table gone): a self-heal delete
+  // failure only logs WARN, and the response is returned as usual (hit
+  // dropped, code=OK); the document stays in the index awaiting the next
+  // reconciliation round.
   MakeServer();
   Index("m1", "world", 1, 100, "hello world");
   RawExec("DROP TABLE message_map");
-  fake_mysql::PushRows({});  // 陈旧命中：库中无事实行
+  fake_mysql::PushRows({});  // stale hit: no fact row in the DB
   DoLogin("u1");
   DoSearch("hello");
 
@@ -428,15 +436,16 @@ TEST_F(SearchServerTest, SelfHealWarnsWithoutBreakingResponse) {
   ASSERT_NE(resp, nullptr);
   chirp::chat::SearchMessageResponse body;
   ASSERT_TRUE(body.ParseFromString(resp->body()));
-  // code=OK + 0 命中 = FTS 扫到过命中（库篡改不影响 fts 读取）、事实核对
-  // 走到了剔除臂；索引侧删除失败只降级为 WARN（映射表已被删，DocumentCount
-  // 此处只会走 fail-soft 臂返回 0，不做文档存留断言）。
+  // code=OK + 0 hits = FTS did scan up hits (DB tampering does not affect fts
+  // reads) and the fact cross-check reached the drop arm; a failed index-side
+  // delete only degrades to WARN (the map table is gone, so DocumentCount here
+  // only takes the fail-soft arm returning 0 — no document-retention assertion).
   EXPECT_EQ(body.code(), chirp::common::OK);
   EXPECT_EQ(body.matches_size(), 0);
 }
 
 TEST_F(SearchServerTest, RecalledSelfHealWarnsWithoutBreakingResponse) {
-  // 同上，走撤回臂：事实行 is_recalled=1 → 自愈删除失败 → WARN + 照常应答。
+  // Same as above but through the recall arm: the fact row has is_recalled=1 → self-heal delete fails → WARN + response as usual.
   MakeServer();
   Index("m1", "world", 1, 100, "hello world");
   RawExec("DROP TABLE message_map");
@@ -455,7 +464,7 @@ TEST_F(SearchServerTest, RecalledSelfHealWarnsWithoutBreakingResponse) {
 TEST_F(SearchServerTest, SearchHonorsContentTypeFilter) {
   MakeServer();
   Index("m1", "world", 1, 100, "alpha");
-  // m2 同词但 msg_type=2：类型过滤的判别样本。
+  // m2 has the same word but msg_type=2: the discriminating sample for type filtering.
   MessageSearchIndex::Input typed = {"m2", "world", 1, /*msg_type=*/2, 101, "alpha"};
   ASSERT_TRUE(index_.IndexMessage(typed, &err_)) << err_;
   fake_mysql::PushRows({FactRow("m2", "alice", "0", "alpha")});
@@ -480,7 +489,8 @@ TEST_F(SearchServerTest, SearchHonorsContentTypeFilter) {
 TEST_F(SearchServerTest, MysqlDownFailsClosed) {
   MakeServer();
   Index("m1", "world", 1, 100, "hello world");
-  // 排空池里构造期预建的连接，让下一次取连接吃 SetConnectShouldFail。
+  // Drain the connection the pool pre-created at construction, so the next
+  // GetConnection hits SetConnectShouldFail.
   pool_->GetConnection();
   fake_mysql::SetConnectShouldFail(true);
   DoLogin("u1");
@@ -490,13 +500,13 @@ TEST_F(SearchServerTest, MysqlDownFailsClosed) {
   ASSERT_NE(resp, nullptr);
   chirp::chat::SearchMessageResponse body;
   ASSERT_TRUE(body.ParseFromString(resp->body()));
-  // 索引可能滞后：MySQL 不可用宁给错误不给错结果。
+  // The index may lag: when MySQL is down, prefer an error over a wrong result.
   EXPECT_EQ(body.code(), chirp::common::INTERNAL_ERROR);
   EXPECT_EQ(body.matches_size(), 0);
 }
 
 TEST_F(SearchServerTest, NoSyncFailsClosed) {
-  // 无 MySQL 形态（sync=nullptr）：检索一律失败关闭。
+  // No-MySQL shape (sync=nullptr): search always fails closed.
   SearchServer::Options options;
   options.service_secret = "svc_secret";
   session_ = std::make_shared<FakeSession>();
@@ -512,14 +522,14 @@ TEST_F(SearchServerTest, NoSyncFailsClosed) {
 
 TEST_F(SearchServerTest, JwtModeRejectsScaffoldTokenAndAcceptsJwt) {
   MakeServer("jwt_shared_secret");
-  DoLogin("u1");  // 非 JWT：拒绝
+  DoLogin("u1");  // not a JWT: rejected
   const auto* deny = LastResp(chirp::gateway::LOGIN_RESP);
   ASSERT_NE(deny, nullptr);
   chirp::auth::LoginResponse deny_body;
   ASSERT_TRUE(deny_body.ParseFromString(deny->body()));
   EXPECT_EQ(deny_body.code(), chirp::common::AUTH_FAILED);
 
-  // 有效 HS256 JWT（同一 secret 签发、未过期）：接受。
+  // A valid HS256 JWT (signed with the same secret, unexpired): accepted.
   const int64_t now = static_cast<int64_t>(::time(nullptr));
   DoLogin(chirp::common::JwtSignHS256("u1", now, "jwt_shared_secret", now + 3600));
   const auto* ok = LastResp(chirp::gateway::LOGIN_RESP);
@@ -532,7 +542,7 @@ TEST_F(SearchServerTest, JwtModeRejectsScaffoldTokenAndAcceptsJwt) {
 
 TEST(SearchServerGarbageFrame, UnparseableFrameIgnored) {
   SearchServer::Options options;
-  MessageSearchIndex index;  // 未 Open：不应被触碰
+  MessageSearchIndex index;  // not Opened: must not be touched
   auto session = std::make_shared<FakeSession>();
   SearchServer server(index, nullptr, std::move(options));
   server.HandleFrame(session, "this is not protobuf");
@@ -562,7 +572,7 @@ TEST_F(SearchServerTest, LoginGarbageBodyInvalidParam) {
 
 TEST_F(SearchServerTest, LoginEmptyTokenInvalidParam) {
   MakeServer();
-  DoLogin("");  // 脚手架形态：空 token = 空 user_id
+  DoLogin("");  // scaffold shape: empty token = empty user_id
   const auto* resp = LastResp(chirp::gateway::LOGIN_RESP);
   ASSERT_NE(resp, nullptr);
   chirp::auth::LoginResponse body;
@@ -573,21 +583,23 @@ TEST_F(SearchServerTest, LoginEmptyTokenInvalidParam) {
 
 TEST_F(SearchServerTest, UnknownMsgIdIgnored) {
   MakeServer();
-  // 次级管道只服务检索面：不相关的 2xxx 一律忽略不回包。
+  // The secondary pipeline serves only the search face: unrelated 2xxx frames
+  // are ignored with no reply.
   Frame(chirp::gateway::GET_HISTORY_REQ, 5, "");
   EXPECT_EQ(session_->sent.size(), 0u);
 }
 
 TEST_F(SearchServerTest, LimitClampedToCap) {
   MakeServer();
-  // 51 条可见命中：limit=1000 被钳到 50，第 51 条留在下一页。
+  // 51 visible hits: limit=1000 is clamped to 50, the 51st stays on the next page.
   std::vector<std::vector<std::optional<std::string>>> fact_rows;
   for (int i = 0; i < 51; ++i) {
     const std::string id = "m" + std::to_string(i);
     Index(id, "world", 1, 100 + i, "clamp me");
     fact_rows.push_back(FactRow(id.c_str(), "u1", "0", "clamp me"));
   }
-  // 一页（limit+1=51 条原始命中）的事实一次取齐；攒满 50 即停。
+  // The facts for one page (limit+1 = 51 raw hits) are fetched in one pass;
+  // stop as soon as 50 are accumulated.
   fake_mysql::PushRows(std::move(fact_rows));
   DoLogin("u1");
   chirp::chat::SearchMessageRequest req;
@@ -606,8 +618,8 @@ TEST_F(SearchServerTest, LimitClampedToCap) {
 }
 
 TEST_F(SearchServerTest, SearchErrorPathFailsClosed) {
-  // 索引未打开：Search 报错 → INTERNAL_ERROR（不是空结果）。
-  MessageSearchIndex closed_index;  // 未 Open
+  // Index not opened: Search errors → INTERNAL_ERROR (not an empty result).
+  MessageSearchIndex closed_index;  // not Opened
   SearchServer::Options options;
   options.service_secret = "svc_secret";
   session_ = std::make_shared<FakeSession>();

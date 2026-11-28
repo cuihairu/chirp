@@ -79,8 +79,8 @@ export class ChirpClient {
 
   private _status: ConnStatus = 'idle';
   private seqCounter = 0;
-  // request_id 发送侧生成器(协议 4.3「缺省=连接内生成」;服务端转发链
-  // 原样透传,用于跨服务日志关联)。
+  // request_id generator on the send side (protocol 4.3: "default = generated per connection"; the server's
+  // forwarding chain passes it through unchanged for cross-service log correlation).
   private requestIdCounter = 0;
   private attempt = 0;
   private missedPongs = 0;
@@ -267,7 +267,7 @@ export class ChirpClient {
       }
     }).then((body) => {
         const resp = spec.decodeResponse(body);
-        // 消息压缩消费面：GET_HISTORY 在此异步拆封 messages_gzip。
+        // Message-compression consumption surface: GET_HISTORY unwraps messages_gzip here, asynchronously.
         return spec.inflateResponse ? spec.inflateResponse(resp) : resp;
       });
   }

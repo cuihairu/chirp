@@ -10,7 +10,7 @@
 namespace chirp::network {
 namespace {
 
-// ProtobufFraming 测试
+// ProtobufFraming tests
 TEST(ProtobufFramingTest, EncodeDecode) {
   chirp::gateway::Packet original;
   original.set_msg_id(chirp::gateway::HEARTBEAT_PING);
@@ -19,9 +19,9 @@ TEST(ProtobufFramingTest, EncodeDecode) {
 
   std::vector<uint8_t> encoded = ProtobufFraming::Encode(original);
   EXPECT_FALSE(encoded.empty());
-  EXPECT_GE(encoded.size(), 4u); // 至少有 4 字节的长度前缀
+  EXPECT_GE(encoded.size(), 4u); // at least a 4-byte length prefix
 
-  // 解码：先用 LengthPrefixedFramer 拆出 payload，再解析 protobuf。
+  // Decode: first split out the payload with LengthPrefixedFramer, then parse the protobuf.
   LengthPrefixedFramer framer;
   framer.Append(encoded.data(), encoded.size());
   auto payload = framer.PopFrame();
@@ -48,12 +48,12 @@ TEST(ProtobufFramingTest, DecodeNullptr) {
   EXPECT_FALSE(success);
 }
 
-// LengthPrefixedFramer 测试
+// LengthPrefixedFramer tests
 TEST(LengthPrefixedFramerTest, SingleFrame) {
   LengthPrefixedFramer framer;
 
-  // 创建一个带有长度前缀的数据包
-  uint32_t length = 12; // payload 大小
+  // Build a packet with a length prefix
+  uint32_t length = 12; // payload size
   std::vector<uint8_t> data;
   data.reserve(4 + length);
   data.push_back((length >> 24) & 0xFF);
@@ -72,7 +72,7 @@ TEST(LengthPrefixedFramerTest, SingleFrame) {
   EXPECT_EQ(12u, frame->size());
   EXPECT_EQ("ABCDEFGHIJKL", *frame);
 
-  // 应该没有更多数据了
+  // There should be no more data
   frame = framer.PopFrame();
   EXPECT_FALSE(frame.has_value());
 }
@@ -80,28 +80,28 @@ TEST(LengthPrefixedFramerTest, SingleFrame) {
 TEST(LengthPrefixedFramerTest, PartialFrame) {
   LengthPrefixedFramer framer;
 
-  // 只发送长度字段的一部分
+  // Send only part of the length field
   uint8_t partial_length[2] = {0x00, 0x00};
   framer.Append(partial_length, 2);
 
   auto frame = framer.PopFrame();
   EXPECT_FALSE(frame.has_value());
 
-  // 发送剩余的长度
-  uint8_t rest_length[2] = {0x00, 0x05}; // 长度 = 5
+  // Send the rest of the length
+  uint8_t rest_length[2] = {0x00, 0x05}; // length = 5
   framer.Append(rest_length, 2);
 
   frame = framer.PopFrame();
-  EXPECT_FALSE(frame.has_value()); // 仍然没有 payload
+  EXPECT_FALSE(frame.has_value()); // still no payload
 
-  // 发送部分 payload
+  // Send part of the payload
   uint8_t partial_payload[3] = {'A', 'B', 'C'};
   framer.Append(partial_payload, 3);
 
   frame = framer.PopFrame();
   EXPECT_FALSE(frame.has_value());
 
-  // 发送剩余 payload
+  // Send the rest of the payload
   uint8_t rest_payload[2] = {'D', 'E'};
   framer.Append(rest_payload, 2);
 
@@ -132,12 +132,12 @@ TEST(LengthPrefixedFramerTest, MultipleFrames) {
   std::vector<uint8_t> frame2 = create_frame("Second");
   std::vector<uint8_t> frame3 = create_frame("Third");
 
-  // 连续追加多个帧
+  // Append several frames back to back
   framer.Append(frame1.data(), frame1.size());
   framer.Append(frame2.data(), frame2.size());
   framer.Append(frame3.data(), frame3.size());
 
-  // 应该能按顺序读取所有帧
+  // All frames should be readable in order
   auto f1 = framer.PopFrame();
   EXPECT_TRUE(f1.has_value());
   EXPECT_EQ("First", *f1);

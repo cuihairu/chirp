@@ -444,7 +444,7 @@ public class ChirpHookTests
         var client = await LoginAsync(transport);
         client.SetMessageStore(new MemoryMessageStore());
 
-        // 坐标链接（P1）：msg_type + metadata 一起上链并存档。
+        // Coordinate link (P1): msg_type + metadata go on the wire together and are archived.
         var coord = new Chirp.Chat.CoordMetadata
         {
             MapId = "field-7",

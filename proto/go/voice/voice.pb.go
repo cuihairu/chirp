@@ -128,7 +128,7 @@ func (ParticipantState) EnumDescriptor() ([]byte, []int) {
 	return file_proto_voice_proto_rawDescGZIP(), []int{1}
 }
 
-// Host-controlled speaking queue (麦序模式, VOICE-RT): rooms run MIC_FREE
+// Host-controlled speaking queue (mic-queue mode, VOICE-RT): rooms run MIC_FREE
 // (the default, everyone may speak) or MIC_MANAGED (only the mic holder
 // speaks; the host approves applications off a FIFO queue).
 type MicMode int32
@@ -177,7 +177,7 @@ func (MicMode) EnumDescriptor() ([]byte, []int) {
 	return file_proto_voice_proto_rawDescGZIP(), []int{2}
 }
 
-// Media delivery tier (大规模旁路分级, VOICE-RT): the server classifies each
+// Media delivery tier (large-scale forwarding bypass tiers, VOICE-RT): the server classifies each
 // room and the clients configure their engine accordingly - small rooms mix
 // every stream, large rooms forward through the SFU bypass.
 type MediaTier int32
@@ -494,7 +494,7 @@ type JoinRoomResponse struct {
 	ParticipantIds []string               `protobuf:"bytes,4,rep,name=participant_ids,json=participantIds,proto3" json:"participant_ids,omitempty"`
 	ServerTime     int64                  `protobuf:"varint,5,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
 	IceServers     []*IceServer           `protobuf:"bytes,6,rep,name=ice_servers,json=iceServers,proto3" json:"ice_servers,omitempty"`
-	// Delivery tier the server picked for this room (VOICE-RT 旁路分级);
+	// Delivery tier the server picked for this room (VOICE-RT forwarding bypass tiers);
 	// rtcp_feedback_ms is the tier's receiver-report pacing the engine should
 	// use (smaller tier = more frequent feedback for tight mixing).
 	MediaTier      MediaTier `protobuf:"varint,7,opt,name=media_tier,json=mediaTier,proto3,enum=chirp.voice.MediaTier" json:"media_tier,omitempty"`
@@ -1108,7 +1108,7 @@ type GetRoomInfoResponse struct {
 	RoomType        RoomType               `protobuf:"varint,4,opt,name=room_type,json=roomType,proto3,enum=chirp.voice.RoomType" json:"room_type,omitempty"`
 	Participants    []*ParticipantInfo     `protobuf:"bytes,5,rep,name=participants,proto3" json:"participants,omitempty"`
 	MaxParticipants int32                  `protobuf:"varint,6,opt,name=max_participants,json=maxParticipants,proto3" json:"max_participants,omitempty"`
-	// Speaking queue snapshot for late joiners (VOICE-RT 麦序模式).
+	// Speaking queue snapshot for late joiners (VOICE-RT mic-queue mode).
 	MicMode         MicMode  `protobuf:"varint,7,opt,name=mic_mode,json=micMode,proto3,enum=chirp.voice.MicMode" json:"mic_mode,omitempty"`
 	MicHolderUserId string   `protobuf:"bytes,8,opt,name=mic_holder_user_id,json=micHolderUserId,proto3" json:"mic_holder_user_id,omitempty"`
 	MicQueueUserIds []string `protobuf:"bytes,9,rep,name=mic_queue_user_ids,json=micQueueUserIds,proto3" json:"mic_queue_user_ids,omitempty"`
@@ -1982,7 +1982,7 @@ func (x *MicQueueApproveRequest) GetTargetUserId() string {
 	return ""
 }
 
-// The holder (or the host) releases the mic (下麦).
+// The holder (or the host) releases the mic (steps off the mic).
 type MicQueueReleaseRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
@@ -2035,7 +2035,7 @@ func (x *MicQueueReleaseRequest) GetRoomId() string {
 	return ""
 }
 
-// Host hands the mic straight to a member (切麦), bypassing the queue.
+// Host hands the mic straight to a member (mic switch), bypassing the queue.
 type MicQueueGrantRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // the host

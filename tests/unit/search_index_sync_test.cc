@@ -1,5 +1,5 @@
-// MessageIndexSync 单测（message_search 批）：fake MySQL 上的全量回填、
-// tail 增量泵与查询核对（FetchMessageFacts）。
+// MessageIndexSync unit tests (message_search batch): full backfill, tail
+// incremental pump, and query cross-checks on a fake MySQL (FetchMessageFacts).
 #include <gtest/gtest.h>
 
 #include <map>
@@ -46,9 +46,10 @@ class SearchIndexSyncTest : public ::testing::Test {
     std::remove((path_ + "-shm").c_str());
   }
 
-  // 一行 messages 表数据（列序：id, message_id, channel_id, channel_type,
-  // msg_type, timestamp, content——与 IngestBatch 的 SELECT 对齐）。fake 不
-  // 解析 WHERE，脚本行即「WHERE 过滤后」的结果。
+  // One row of the messages table (column order: id, message_id, channel_id,
+  // channel_type, msg_type, timestamp, content — aligned with IngestBatch's
+  // SELECT). The fake does not parse WHERE, so scripted rows are the result
+  // "after WHERE filtering".
   std::vector<std::optional<std::string>> Row(const char* id, const char* message_id,
                                               const char* content, const char* ts) {
     return {std::optional<std::string>(id), std::optional<std::string>(message_id),
@@ -65,8 +66,8 @@ class SearchIndexSyncTest : public ::testing::Test {
 };
 
 TEST_F(SearchIndexSyncTest, BackfillIngestsBatchesUntilDrained) {
-  // 两行一批：第一批吃满触发下一拍，第二批不足 batch 即停（恰是 Backfill
-  // 的「吃完」判据路径）。
+  // Two rows per batch: the first batch is full and triggers another tick,
+  // the second is short and stops (exactly Backfill's "drained" criterion path).
   fake_mysql::PushRows({Row("1", "m1", "你好世界", "100"), Row("2", "m2", "second", "101")});
   fake_mysql::PushRows({Row("3", "m3", "third", "102")});
   int64_t indexed = 0;
@@ -75,7 +76,7 @@ TEST_F(SearchIndexSyncTest, BackfillIngestsBatchesUntilDrained) {
   EXPECT_EQ(sync_->last_id(), 3u);
   EXPECT_EQ(index_.DocumentCount(), 3);
 
-  // 中文按「每字一 token」入库：子串关键词可命中。
+  // Chinese is ingested "one token per character": substring keywords can hit.
   MessageSearchIndex::Query q;
   q.keyword = "好世";
   q.limit = 10;
@@ -85,10 +86,13 @@ TEST_F(SearchIndexSyncTest, BackfillIngestsBatchesUntilDrained) {
 }
 
 TEST_F(SearchIndexSyncTest, BackfillSkipsMalformedRows) {
-  // 病态行不卡 tail（IngestBatch 的三道防线全走一遍）。注意 fake 的列数 =
-  // 同批脚本行的最大宽度：窄行会被 NULL 补齐（FetchResults 把 NULL 翻成
-  // "NULL" 串），所以「短行」防线必须短行独批才能触发。
-  // 批 1：只有 2 列短行 → row.size()<7 防线，全部跳过、游标不动。
+  // Malformed rows do not stall the tail (all three of IngestBatch's defense
+  // lines get exercised). Note the fake's column count = the maximum width of
+  // the scripted rows in a batch: a narrow row is padded with NULL (FetchResults
+  // turns NULL into the "NULL" string), so the "short row" defense can only be
+  // triggered when short rows batch alone.
+  // Batch 1: only 2-column short rows → row.size()<7 defense, all skipped and
+  // the cursor does not move.
   fake_mysql::PushRows({
       {std::optional<std::string>("1"), std::optional<std::string>("only-two-cols")},
       {std::optional<std::string>("2"), std::optional<std::string>("m-short-but-plausible")},
@@ -98,7 +102,8 @@ TEST_F(SearchIndexSyncTest, BackfillSkipsMalformedRows) {
   EXPECT_EQ(indexed, 0);
   EXPECT_EQ(sync_->last_id(), 0u);
 
-  // 批 2：7 列行里空 message_id 与 id=0 各跳一行，好行照常入索引。
+  // Batch 2: among 7-column rows, an empty message_id and id=0 each skip one
+  // row; the good row is indexed as usual.
   fake_mysql::PushRows({
       Row("2", "", "no message id", "100"),
       Row("0", "zero-id", "zero rowid", "101"),
@@ -106,12 +111,13 @@ TEST_F(SearchIndexSyncTest, BackfillSkipsMalformedRows) {
   });
   ASSERT_TRUE(sync_->Backfill(&indexed, &err_, /*batch=*/10)) << err_;
   EXPECT_EQ(indexed, 1);
-  EXPECT_EQ(sync_->last_id(), 3u);  // 游标只被好行推进
+  EXPECT_EQ(sync_->last_id(), 3u);  // the cursor is advanced only by good rows
   EXPECT_EQ(index_.DocumentCount(), 1);
 }
 
 TEST_F(SearchIndexSyncTest, IngestFailsWhenIndexClosed) {
-  // 索引未打开：IndexMessage 失败 → 摄取失败带出错误（不静默吞行）。
+  // Index not open: IndexMessage fails → ingestion fails with the error carried
+  // out (no rows silently swallowed).
   MessageSearchIndex closed_index;
   MessageIndexSync closed_sync(closed_index, *pool_);
   fake_mysql::PushRows({Row("1", "m1", "x", "100")});
@@ -123,8 +129,9 @@ TEST_F(SearchIndexSyncTest, IngestFailsWhenIndexClosed) {
 }
 
 TEST_F(SearchIndexSyncTest, BackfillIngestSqlCarriesRecallFilter) {
-  // fake 不解析 WHERE，撤回过滤只能验在 SQL 文本上：每条摄取语句都带
-  // is_recalled=0（撤回消息不进索引的保证点）。
+  // The fake does not parse WHERE, so the recall filter can only be verified in
+  // the SQL text: every ingest statement carries is_recalled=0 (the guarantee
+  // point that recalled messages do not enter the index).
   fake_mysql::PushRows({Row("1", "m1", "live", "100")});
   int64_t indexed = 0;
   ASSERT_TRUE(sync_->Backfill(&indexed, &err_, /*batch=*/10)) << err_;
@@ -142,7 +149,7 @@ TEST_F(SearchIndexSyncTest, PumpTailAdvancesCursorIncrementally) {
   ASSERT_TRUE(sync_->PumpTail(&err_, /*batch=*/10)) << err_;
   EXPECT_EQ(sync_->last_id(), 1u);
 
-  // 新消息入库后再泵一拍：只吃游标之上的增量。
+  // After new messages are stored, pump once more: only consume the increment above the cursor.
   fake_mysql::PushRows({Row("2", "m2", "second", "101"), Row("3", "m3", "third", "102")});
   ASSERT_TRUE(sync_->PumpTail(&err_, /*batch=*/10)) << err_;
   EXPECT_EQ(sync_->last_id(), 3u);
@@ -156,13 +163,14 @@ TEST_F(SearchIndexSyncTest, MysqlFailureFailsAndKeepsCursor) {
   std::string pump_err;
   EXPECT_FALSE(sync_->PumpTail(&pump_err, /*batch=*/10));
   EXPECT_FALSE(pump_err.empty());
-  // 游标不动：下一拍重试同一批。
+  // The cursor does not move: the next tick retries the same batch.
   EXPECT_EQ(sync_->last_id(), 0u);
 }
 
 TEST_F(SearchIndexSyncTest, IngestFailsWhenMysqlConnectUnavailable) {
-  // 先排空池里构造期预建的那条连接（连接成功发生在置失败位之前），摄取拍
-  // 拿不到新连接即失败关闭（连接臂，非查询臂）。
+  // First drain the connection pre-created by the pool at construction (its
+  // connect succeeded before the failure flag was set), so the ingest tick gets
+  // no new connection and fails closed (the connection arm, not the query arm).
   pool_->GetConnection();
   fake_mysql::SetConnectShouldFail(true);
   std::string pump_err;
@@ -181,7 +189,8 @@ TEST_F(SearchIndexSyncTest, FactsQueryErrorFails) {
 }
 
 TEST_F(SearchIndexSyncTest, FactsShortRowSkipped) {
-  // 2 列脚本行（列数 = 批内最大宽度，这里就是 2）：短行防线跳过，不进结果。
+  // A 2-column scripted row (column count = maximum width within a batch, here
+  // 2): the short-row defense skips it and it does not enter the result.
   fake_mysql::PushRows({{std::optional<std::string>("m1"),
                          std::optional<std::string>("alice")}});
   std::map<std::string, MessageIndexSync::MessageFact> facts;
@@ -212,7 +221,7 @@ TEST_F(SearchIndexSyncTest, FetchMessageFactsReturnsRowSlice) {
   EXPECT_EQ(facts["m1"].content, "edited content");
   EXPECT_TRUE(facts["m2"].recalled);
   EXPECT_EQ(facts["m2"].sender_kind, 2);
-  // NULL receiver_id 落成空串（FetchResults 的 NULL 翻译），不炸。
+  // NULL receiver_id becomes an empty string (FetchResults' NULL translation), no crash.
   EXPECT_EQ(facts["m2"].receiver_id, "NULL");
 }
 
@@ -220,13 +229,14 @@ TEST_F(SearchIndexSyncTest, FetchMessageFactsEmptyInputShortCircuits) {
   std::map<std::string, MessageIndexSync::MessageFact> facts;
   ASSERT_TRUE(sync_->FetchMessageFacts({}, &facts, &err_));
   EXPECT_TRUE(facts.empty());
-  // 空入参不该碰 MySQL：查询日志为空。
+  // Empty input should not touch MySQL: the query log is empty.
   EXPECT_TRUE(fake_mysql::TakeQueries().empty());
 }
 
 TEST_F(SearchIndexSyncTest, FetchMessageFactsMysqlDownFails) {
-  // 先排空池里构造期预建的那条连接（连接成功发生在置失败位之前），下一次
-  // GetConnection 走新建路径才吃 SetConnectShouldFail。
+  // First drain the connection pre-created by the pool at construction (its
+  // connect succeeded before the failure flag was set), so the next
+  // GetConnection takes the create-new path and hits SetConnectShouldFail.
   pool_->GetConnection();
   fake_mysql::SetConnectShouldFail(true);
   std::map<std::string, MessageIndexSync::MessageFact> facts;

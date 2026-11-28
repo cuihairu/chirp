@@ -623,7 +623,7 @@ void HandleJoinRoom(const std::shared_ptr<VoiceState>& state,
   for (const auto& pid : existing_participants) {
     resp.add_participant_ids(pid);
   }
-  // Room-size tier (VOICE-RT 旁路分级): the count includes the joiner.
+  // Room-size tier (VOICE-RT bypass tiers): the count includes the joiner.
   const chirp::voice::MediaTier tier =
       MediaTierForRoom(static_cast<int32_t>(existing_participants.size()));
   resp.set_media_tier(tier);
@@ -725,7 +725,7 @@ void HandleLeaveRoom(const std::shared_ptr<VoiceState>& state,
   }
 
   // Pull the leaver off the speaking queue / clear the floor if they held it
-  // (VOICE-RT 麦序模式); the room state change fans out separately.
+  // (VOICE-RT mic-queue mode); the room state change fans out separately.
   if (DetachFromMicQueue(room.get(), actor)) {
     BroadcastMicQueueState(state, room, actor);
   }
@@ -896,7 +896,7 @@ void HandleSetDeafen(const std::shared_ptr<VoiceState>& state,
 }
 
 // ---------------------------------------------------------------------------
-// Speaking queue (VOICE-RT 麦序模式). Rooms run MIC_FREE by default; the host
+// Speaking queue (VOICE-RT mic-queue mode). Rooms run MIC_FREE by default; the host
 // can switch to MIC_MANAGED where only the mic holder speaks and applicants
 // wait in a FIFO. Every mutation fans a MicQueueStateNotify to the room (the
 // acting user reads the outcome from their RESP, which carries the same
@@ -1144,7 +1144,8 @@ void HandleMicQueueApprove(const std::shared_ptr<VoiceState>& state,
   BroadcastMicQueueState(state, room, req.user_id());
 }
 
-// 下麦: the holder steps down, or the host pulls them off. Nobody else.
+// Stepping off the mic: the holder steps down, or the host pulls them off.
+// Nobody else.
 void HandleMicQueueRelease(const std::shared_ptr<VoiceState>& state,
                            const std::shared_ptr<chirp::network::Session>& session,
                            const chirp::gateway::Packet& pkt) {
@@ -1200,7 +1201,8 @@ void HandleMicQueueRelease(const std::shared_ptr<VoiceState>& state,
   }
 }
 
-// 切麦: the host hands the floor straight to a member, bypassing the queue.
+// Handing over the mic: the host hands the floor straight to a member,
+// bypassing the queue.
 void HandleMicQueueGrant(const std::shared_ptr<VoiceState>& state,
                          const std::shared_ptr<chirp::network::Session>& session,
                          const chirp::gateway::Packet& pkt) {
@@ -1286,7 +1288,7 @@ void HandleGetRoomInfo(const std::shared_ptr<VoiceState>& state,
     for (const auto& kv : room->participants) {
       *resp.add_participants() = kv.second;
     }
-    // Speaking-queue snapshot (VOICE-RT 麦序模式) for late joiners.
+    // Speaking-queue snapshot (VOICE-RT mic-queue mode) for late joiners.
     resp.set_mic_mode(room->mic_mode);
     resp.set_mic_holder_user_id(room->mic_holder_user_id);
     for (const auto& uid : room->mic_queue) {

@@ -103,8 +103,8 @@ final class DeviceRegistrarTests: XCTestCase {
     }
 
     func testNullTokenSourceStillRegistersWithEmptyToken() throws {
-        // dart 降级对齐：registerSelf 在无推送 token 时照样注册（空
-        // fcm_token），设备仍清单化，推送退化为服务端日志投递。
+        // Matching dart's degradation: registerSelf registers even without a push token (empty
+        // fcm_token); the device is still listed, and push degrades to server-side log delivery.
         let (registrar, transport) = try connectedRegistrar()
         let future = registrar.register(userId: "user-1", pushToken: nil)
         let request = try sentRequest(transport)
@@ -125,8 +125,8 @@ final class DeviceRegistrarTests: XCTestCase {
     }
 
     func testThrowingSourceIsContainedAndRegistersWithEmptyToken() throws {
-        // 源实现约定"只报告一次、不抛"，但防御性兜底：抛了的源不能让
-        // registration future 永不完成，也不能发出两帧。
+        // A source is contracted to "report exactly once, never throw", but as a defensive backstop: a source that throws must not leave
+        // the registration future forever incomplete, nor may it emit two frames.
         let (registrar, transport) = try connectedRegistrar()
         let future = registrar.register(
             userId: "user-1",

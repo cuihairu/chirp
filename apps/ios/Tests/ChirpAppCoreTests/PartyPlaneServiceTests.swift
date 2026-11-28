@@ -3,8 +3,8 @@ import ChirpProtocol
 import XCTest
 @testable import ChirpAppCore
 
-/// 组队面服务(P4d):登录拉快照、STATE_CHANGED 快照换入、被踢清空、
-/// 邀请入向队列、退队应答语义。
+/// Party-plane service (P4d): pull snapshot at login, swap in on STATE_CHANGED, clear on kick,
+/// inbound invite queue, and leave-party response semantics.
 final class PartyPlaneServiceTests: XCTestCase {
     private var events: [PartyPlaneService.Event] = []
     private var scheduler: ManualScheduler!
@@ -54,7 +54,7 @@ final class PartyPlaneServiceTests: XCTestCase {
         var ok = Chirp_Auth_LoginResponse()
         ok.code = .ok
         t.deliver(try wsResponse(.loginResp, loginSeq, ok))
-        // GET_MY_PARTY → 在队快照
+        // GET_MY_PARTY → in-party snapshot
         let seq = try expectRequest(t, .getMyPartyReq)
         let request = try Chirp_Party_GetMyPartyRequest(serializedBytes: lastRequestBody(t))
         XCTAssertEqual(request.userID, "alice")
@@ -102,7 +102,7 @@ final class PartyPlaneServiceTests: XCTestCase {
         XCTAssertEqual(service.party.party()?.partyId, "p9")
         XCTAssertFalse(service.party.isLeader(userId: "alice"))
 
-        // 被踢:清空(被踢者收不到快照,只收得到 kicked)。
+        // Kicked: clear (the kicked user receives no snapshot, only kicked).
         var kicked = Chirp_Party_PartyKickedNotify()
         kicked.partyID = "p9"
         t.deliver(try wsNotify(.partyKickedNotify, kicked))
@@ -150,7 +150,7 @@ final class PartyPlaneServiceTests: XCTestCase {
         service.shutdown()
     }
 
-    // ---- 共用驱动 ------------------------------------------------------------
+    // ---- Shared driver --------------------------------------------------------
 
     private func answerLoginOk(_ t: FakeWsTransport) throws {
         let seq = try expectRequest(t, .loginReq)

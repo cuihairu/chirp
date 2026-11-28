@@ -19,11 +19,13 @@ import { privateKey, type Conversation } from '../state/models';
 import { upsertConversation, type ConversationState } from '../state/conversation_store';
 import { useStoreValue, type Store } from '../state/store';
 
-/** 消息搜索(SEARCH_MESSAGE_REQ/RESP 2248/2249)：服务端 FTS 检索，关键词必填，
- *  分页游标（本页最后一条的 timestamp+message_id）由「加载更多」携带。私聊
- *  结果直接补会话并跳转；群结果仅当本地已有该群会话时可跳；桌面无会话面的
- *  频道（世界/系统等）只读展示。与 web_companion SearchDialog 同一交互契约
- *  （高亮客户端做，首版从简）。 */
+/** Message search (SEARCH_MESSAGE_REQ/RESP 2248/2249): server-side FTS lookup,
+ *  keyword required; the pagination cursor (last item's timestamp+message_id on
+ *  the page) is carried by "load more". Private results upsert the conversation
+ *  and navigate; group results navigate only if the group conversation exists
+ *  locally; channels with no conversation surface on desktop (world/system etc.)
+ *  are read-only. Same interaction contract as web_companion SearchDialog
+ *  (highlighting is client-side, kept simple in the first version). */
 export default function SearchDialog({
   api,
   conversations,
@@ -65,7 +67,7 @@ export default function SearchDialog({
     setHasMore(resp.hasMore);
   };
 
-  /** 私聊命中 → 本地补会话并跳转；群命中 → 本地有会话才跳；其余不跳。 */
+  /** Private hit → upsert the conversation locally and navigate; group hit → navigate only if a local conversation exists; others don't navigate. */
   const openMatch = (match: SearchMessageMatch): void => {
     if (match.channelType === ChannelType.PRIVATE && selfId !== '') {
       const peer = match.channelId.split('|').find((id) => id !== selfId);

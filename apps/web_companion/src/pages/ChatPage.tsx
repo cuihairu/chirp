@@ -23,8 +23,8 @@ export default function ChatPage() {
     typeof Notification !== 'undefined' ? Notification.permission : 'denied',
   );
 
-  // 好友上线 toast(3029):api 层已做自己/名册外去重,这里是单槽展示——
-  // 新事件替换当前 toast,不叠加。
+  // Friend-online toast (3029): the api layer already de-dupes self/outside-roster
+  // cases; single-slot display here — a new event replaces the current toast, no stacking.
   const [friendOnlineToast, setFriendOnlineToast] = useState<{
     userId: string;
     status: PresenceStatus;
@@ -37,8 +37,9 @@ export default function ChatPage() {
     );
   }, [socialApi]);
 
-  // P0 消息展示：走马灯（URGENT+ttl）与系统弹窗（HIGH），单槽展示——
-  // 新事件替换当前槽位，不叠加；不依赖通知权限、与当前打开频道无关。
+  // P0 message display: marquee (URGENT+ttl) and system announce dialog (HIGH),
+  // single-slot display — a new event replaces the current slot, no stacking;
+  // independent of notification permission and of the currently open channel.
   const [marquee, setMarquee] = useState<SystemSurface | null>(null);
   const [announce, setAnnounce] = useState<SystemSurface | null>(null);
   useEffect(() => {

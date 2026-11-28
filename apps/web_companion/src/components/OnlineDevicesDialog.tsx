@@ -6,12 +6,14 @@ import { onlineDevicesOf } from '../state/online_devices_store';
 import { zh } from '../i18n/zh';
 
 /**
- * 多端在线（P0）：本账号当前其他在线端的最小只读视图。数据来自登录响应的
- * online_devices 初始清单与 DEVICES_PRESENCE_NOTIFY 变更事件（chat 平面，
- * 随主连接到达，无需独立服务面）。
+ * Multi-device online (P0): minimal read-only view of the account's other
+ * currently-online devices. Data comes from the online_devices initial list in
+ * the login response and DEVICES_PRESENCE_NOTIFY change events (chat plane,
+ * arriving over the main connection — no separate service plane needed).
  *
- * 附带「游戏在线状态」开关（游戏在线状态任务）：走 app_gateway 同一 socket,
- * 关闭后好友既看不到「正在玩 X」,好友私聊也不再投递进游戏。
+ * Includes a "game presence" toggle (game presence task): it goes over the same
+ * app_gateway socket; when off, friends no longer see "playing X" and friend
+ * DMs are no longer delivered into the game.
  */
 export default function OnlineDevicesDialog({
   open,
@@ -25,15 +27,17 @@ export default function OnlineDevicesDialog({
   const presence = useStoreValue(gamePresence);
   const [failed, setFailed] = useState(false);
 
-  // 重新打开时清上次的失败横幅:「按 open 变更调 render 期重置」是 react.dev
-  // 认可的调整状态形态(effect 体内同步 setState 会被 react-hooks 规则拦下)。
+  // Clear the previous failure banner on reopen: "reset during render keyed by
+  // the open change" is the state-adjustment pattern react.dev endorses
+  // (synchronous setState inside the effect body is blocked by react-hooks rules).
   const [prevOpen, setPrevOpen] = useState(open);
   if (prevOpen !== open) {
     setPrevOpen(open);
     setFailed(false);
   }
 
-  // 打开即取权威快照:开关默认值(未设置过 → true)与生效游戏清单只有服务端知道。
+  // Fetch the authoritative snapshot on open: only the server knows the switch's
+  // default (never set → true) and the list of active games.
   useEffect(() => {
     if (open && gamePresenceApi) {
       void gamePresenceApi.refresh();

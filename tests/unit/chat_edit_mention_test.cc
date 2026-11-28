@@ -16,7 +16,8 @@
 
 namespace {
 
-// 历史存档里的一条消息(带 message_id,内存向量原位改写要按它匹配)。
+// A message from the history archive (carries message_id, which the
+// in-memory vector rewrite matches on).
 chirp::chat::ChatMessage MakeTracked(const std::string& message_id,
                                      const std::string& content) {
   chirp::chat::ChatMessage msg;
@@ -327,7 +328,7 @@ TEST_F(EditMentionHandlersTest, HardDeleteRequiresModerator) {
 }
 
 // ---------------------------------------------------------------------------
-// Recall (game_chat_features P0 消息撤回)
+// Recall (game_chat_features P0 message recall)
 // ---------------------------------------------------------------------------
 
 TEST_F(EditMentionHandlersTest, SenderRecallBroadcastsTombstone) {
@@ -537,8 +538,10 @@ TEST_F(EditMentionHandlersTest, HardDeleteSkipsTombstoneMark) {
 // ---------------------------------------------------------------------------
 
 TEST_F(EditMentionHandlersTest, BulkDeleteMarksTombstoneAndPurgesPerMessage) {
-  // 批量软删走的是和单体软删同一条语义:成功的每条都立墓碑、每个成员都回收
-  // 离线副本;失败的那条什么都不做(否则历史里照样躺着原文)。
+  // Bulk soft-delete follows the same semantics as single-message soft
+  // delete: every success sets its tombstone and every member has offline
+  // copies purged; the failing entry does nothing (otherwise the original
+  // text would still sit in history).
   group_members_ = {"alice", "bob"};
   moderators_ = {{"g1:carl", true}};
   RegisterSentMessage("m1", "alice", chirp::chat::GUILD, "g1", "a");
@@ -546,7 +549,7 @@ TEST_F(EditMentionHandlersTest, BulkDeleteMarksTombstoneAndPurgesPerMessage) {
 
   chirp::chat::BulkDeleteRequest req;
   req.add_message_ids("m1");
-  req.add_message_ids("m9");  // 不存在的条目:不得触发墓碑与回收
+  req.add_message_ids("m9");  // Nonexistent entry: must not trigger tombstone or purge
   req.set_channel_id("g1");
   req.set_requester_id("carl");
   ASSERT_EQ(edit_handlers_->HandleBulkDelete(req, "carl").code(), chirp::common::OK);
@@ -557,12 +560,13 @@ TEST_F(EditMentionHandlersTest, BulkDeleteMarksTombstoneAndPurgesPerMessage) {
   EXPECT_EQ(marked_[0].message_id, "m1");
 
   const auto purged = PurgedFor("m1");
-  EXPECT_EQ(purged.size(), 2u);  // 除请求者外的每个成员都可能有排队副本
+  EXPECT_EQ(purged.size(), 2u);  // Every member besides the requester may hold queued copies
   EXPECT_TRUE(PurgedFor("m9").empty());
 }
 
 TEST_F(EditMentionHandlersTest, BulkDeleteToleratesNullMarkerAndPurger) {
-  // 部署形态可以不接墓碑/离线队列(4 参构造),批量软删仍须成功。
+  // A deployment may skip tombstones/offline queues (4-arg constructor);
+  // bulk soft-delete must still succeed.
   group_members_ = {"alice", "bob"};
   moderators_ = {{"g1:carl", true}};
   chirp::chat::MessageEditHandlers handlers(edits_, resolver_, moderator_, notifier_);
@@ -579,9 +583,12 @@ TEST_F(EditMentionHandlersTest, BulkDeleteToleratesNullMarkerAndPurger) {
 }
 
 TEST_F(EditMentionHandlersTest, RecallWritesTombstoneIntoRealHistoryArchive) {
-  // 端到端语义闭环:撤回 → 墓碑原语落到真实历史向量 → 历史读回只剩墓碑。
-  // 这里接的是生产同一份 recall_tombstone 实现(main.cc 的历史向量用的就是它),
-  // 而不是只断言 marker 被调用——「不再返回原文」必须是读出来的结果。
+  // End-to-end semantic loop: recall -> tombstone primitive lands in the
+  // real history vector -> reading history back yields only the tombstone.
+  // This wires in the very recall_tombstone implementation production uses
+  // (main.cc's history vector uses it) instead of only asserting that the
+  // marker was called -- "no longer returns the original text" must be an
+  // observable read-back result.
   std::vector<chirp::chat::ChatMessage> archive = {MakeTracked("m1", "the secret text")};
   chirp::chat::MessageEditHandlers handlers(
       edits_, resolver_, moderator_, notifier_,
@@ -601,7 +608,7 @@ TEST_F(EditMentionHandlersTest, RecallWritesTombstoneIntoRealHistoryArchive) {
   ASSERT_EQ(archive.size(), 1u);
   EXPECT_TRUE(archive[0].is_recalled());
   EXPECT_TRUE(archive[0].content().empty());
-  EXPECT_EQ(archive[0].message_id(), "m1");  // 墓碑仍在原位:分页与序不受影响
+  EXPECT_EQ(archive[0].message_id(), "m1");  // Tombstone stays in place: paging and order unaffected
 }
 
 TEST_F(EditMentionHandlersTest, BulkDeleteValidatesInput) {

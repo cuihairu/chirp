@@ -5,26 +5,26 @@ using Chirp.Gateway;
 
 namespace Chirp.Sdk
 {
-    /// <summary>词库下发同步——Unity C# 面的词库下发协议(MsgID 2245-2247),
-    /// 与 TS/Android/iOS/C++ core 四端同一契约:包一个可热换的
-    /// WordFilterInterceptor,FETCH_RESP / UPDATE_NOTIFY 载荷原地重建它,
-    /// 发送侧预检跟随服务端词库走,而不是手工部署的词库文件。
+    /// <summary>Lexicon distribution sync—the Unity C# plane's lexicon distribution protocol (MsgID 2245-2247),
+    /// the same contract across TS/Android/iOS/C++ core: it wraps a hot-swappable
+    /// WordFilterInterceptor; FETCH_RESP / UPDATE_NOTIFY payloads rebuild it in place,
+    /// so the send-side precheck follows the server lexicon instead of a hand-deployed lexicon file.
     ///
-    ///   * 版本门:Version 小于等于已应用版本的词库是重复投递或乱序到达,
-    ///     忽略;
-    ///   * Enabled=false(服务端不过滤)或策略 Record(只做服务端审计)时
-    ///     清空本地词库、放行透传——客户端面永不比服务端更严;
-    ///   * FetchAsync 失败静默返回 false(超时/断线/非 OK 都算),按提案
-    ///     失败同步不得冒泡到 UI,兜底词库继续生效,下次连接再拉;
-    ///   * LoadLocal 保留旧 WordFilterLoader 的本地兜底面,version 不动(0),
-    ///     第一份服务端词库(版本 ≥ 1)到达即取代它。
+    ///   * Version gate: a lexicon whose Version is <= the applied version is a duplicate or out-of-order delivery;
+    ///     ignore it;
+    ///   * When Enabled=false (server does not filter) or policy Record (server-side audit only),
+    ///     clear the local lexicon and pass through—the client plane is never stricter than the server;
+    ///   * FetchAsync failures silently return false (timeouts/disconnects/non-OK all count); per the proposal,
+    ///     a failed sync must not bubble up to the UI; the backstop lexicon stays active and is re-fetched on the next connection;
+    ///   * LoadLocal keeps the old WordFilterLoader's local backstop surface, with version untouched (0);
+    ///     the first server lexicon (version >= 1) supersedes it on arrival.
     ///
-    /// 线程模型:notify 分发与 RequestAsync 续体来自客户端接收泵(线程池),
-    /// LoadLocal 通常在 Unity 主线程——inner/version 用 _gate 保护。注册
-    /// 拦截器须在 ConnectAsync 之前,与 IMessageInterceptor 契约一致:
+    /// Threading model: notify dispatch and RequestAsync continuations come from the client receive pump (thread pool),
+    /// while LoadLocal usually runs on the Unity main thread—inner/version are guarded by _gate. Register the
+    /// interceptor before ConnectAsync, consistent with the IMessageInterceptor contract:
     ///   var sync = new WordFilterSync(client);
     ///   client.SetMessageInterceptor(sync);
-    ///   // 登录成功后: sync.Start(); await sync.FetchAsync();</summary>
+    ///   // after successful login: sync.Start(); await sync.FetchAsync();</summary>
     public sealed class WordFilterSync : IMessageInterceptor
     {
         private readonly ChirpClient _client;
@@ -38,20 +38,20 @@ namespace Chirp.Sdk
             _client = client;
         }
 
-        /// <summary>当前生效词库版本;0 = 尚未收到服务端词库。</summary>
+        /// <summary>Currently active lexicon version; 0 = no server lexicon received yet.</summary>
         public long Version
         {
             get { lock (_gate) return _version; }
         }
 
-        /// <summary>预检当前装载的词数(服务端词库或本地兜底)。</summary>
+        /// <summary>Number of terms currently loaded for the precheck (server lexicon or local backstop).</summary>
         public int WordCount
         {
             get { lock (_gate) return _inner?.WordCount ?? 0; }
         }
 
-        /// <summary>订阅 UPDATE_NOTIFY。登录后调用一次——notify 与 fetch
-        /// 都骑在已认证的会话上。重复 Start 幂等。</summary>
+        /// <summary>Subscribes to UPDATE_NOTIFY. Call once after login—notify and fetch
+        /// both ride on the authenticated session. Repeated Start is idempotent.</summary>
         public void Start()
         {
             lock (_gate)
@@ -61,8 +61,8 @@ namespace Chirp.Sdk
                     return;
                 }
             }
-            // 订阅注册在锁外做;拿退订句柄后再抢锁落位——期间若 Stop 先行,
-            // 句柄立即作废,不留悬空订阅。
+            // Subscription registration happens outside the lock; the unsubscribe handle is then stored under the lock—if Stop ran first,
+            // the handle is discarded immediately, leaving no dangling subscription.
             var unsub = _client.OnNotify(MsgID.WordFilterUpdateNotify, OnUpdateNotify);
             lock (_gate)
             {
@@ -75,8 +75,8 @@ namespace Chirp.Sdk
             }
         }
 
-        /// <summary>先摘回调再返回(在锁外执行退订),防与在途分发互等;
-        /// 之后再 Start 会重新订阅。</summary>
+        /// <summary>Removes the callback before returning (unsubscribe runs outside the lock), preventing mutual waiting with in-flight dispatch;
+        /// a later Start re-subscribes.</summary>
         public void Stop()
         {
             Action? unsub;
@@ -88,10 +88,10 @@ namespace Chirp.Sdk
             unsub?.Invoke();
         }
 
-        /// <summary>条件 GET:带本地已知版本拉全量词库(KnownVersion 命中
-        /// 时回帧词库文本为空,走版本门自然忽略)。永不抛错——断线/超时/
-        /// 非 OK 一律 false;阻塞由调用方选择 await,超时走
-        /// Options.RequestTimeoutMs(可覆盖)。</summary>
+        /// <summary>Conditional GET: pulls the full lexicon carrying the locally known version (when KnownVersion hits,
+        /// the response frame's lexicon text is empty and the version gate naturally ignores it). Never throws—disconnect/timeout/
+        /// non-OK all return false; blocking is the caller's choice via await, with the timeout governed by
+        /// Options.RequestTimeoutMs (overridable).</summary>
         public async Task<bool> FetchAsync(int? timeoutMs = null)
         {
             try
@@ -112,20 +112,20 @@ namespace Chirp.Sdk
             }
             catch (Exception)
             {
-                // RequestError(Closed/Timeout)、响应解析失败、服务端回包
-                // 异常:失败同步不上抛,兜底词库继续生效。
+                // RequestError(Closed/Timeout), response parse failure, or a malformed server reply:
+                // a failed sync is not thrown upward; the backstop lexicon stays active.
                 return false;
             }
         }
 
-        /// <summary>本地兜底词库:按服务端文件格式给词行(旧 WordFilterLoader
-        /// 面)。version 不动,首个服务端词库到达即取代。</summary>
+        /// <summary>Local backstop lexicon: supply word lines in the server file format (the old WordFilterLoader
+        /// surface). Version is untouched; the first server lexicon supersedes it on arrival.</summary>
         public void LoadLocal(IEnumerable<string> lines,
             WordFilterPolicy policy = WordFilterPolicy.Replace, string? replacement = null)
         {
             var inner = new WordFilterInterceptor(new WordFilterOptions
             {
-                Terms = System.Linq.Enumerable.ToArray(lines),  // 快照:调用方后续改动不回灌
+                Terms = System.Linq.Enumerable.ToArray(lines),  // snapshot: later caller mutations do not flow back
                 Policy = policy,
                 Replacement = replacement ?? "**",
             });
@@ -135,7 +135,7 @@ namespace Chirp.Sdk
             }
         }
 
-        /// <summary>无词库生效(服务端未启用/仅审计)时透传。</summary>
+        /// <summary>Passes through when no lexicon is active (server disabled / audit only).</summary>
         public bool OnBeforeSend(Chirp.Chat.SendMessageRequest request)
         {
             WordFilterInterceptor? inner;
@@ -155,13 +155,13 @@ namespace Chirp.Sdk
             }
             catch (Exception)
             {
-                return;  // 畸形 notify:忽略,下次 fetch 重同步。
+                return;  // malformed notify: ignore, resync on the next fetch.
             }
             Apply(notify.Lexicon);
         }
 
-        /// <summary>版本门重建:小于等于已应用版本的词库是重复/乱序投递,
-        /// 忽略。</summary>
+        /// <summary>Version-gate rebuild: a lexicon whose version is <= the applied version is a duplicate/out-of-order delivery;
+        /// ignore it.</summary>
         private void Apply(Chirp.Chat.WordFilterLexicon lexicon)
         {
             if (lexicon.Version <= Version)
@@ -172,7 +172,7 @@ namespace Chirp.Sdk
             if (!lexicon.Enabled ||
                 lexicon.Policy == Chirp.Chat.WordFilterDeliveryPolicy.WordFilterPolicyRecord)
             {
-                inner = null;  // 服务端前置审计形态:客户端不设词库,永不比服务端更严
+                inner = null;  // server-side pre-audit form: the client sets no lexicon, never stricter than the server
             }
             else
             {
@@ -183,21 +183,21 @@ namespace Chirp.Sdk
                 {
                     Terms = SplitLines(lexicon.Lexicon),
                     Policy = policy,
-                    // 服务端缺省 replacement 视为 "**"(四端同款)。
+                    // The server's default replacement is treated as "**" (same on all four sides).
                     Replacement = string.IsNullOrEmpty(lexicon.Replacement) ? "**" : lexicon.Replacement,
                 });
             }
             lock (_gate)
             {
                 _version = lexicon.Version;
-                _inner = inner;  // enabled=false / Record → 置空透传
+                _inner = inner;  // enabled=false / Record → clear and pass through
             }
         }
 
         private static string[] SplitLines(string text)
         {
-            // 词库文本按 '\n' 切(与 C++ core SplitLines 同款);空行/注释/
-            // 大小写归一交给 ParseLexicon。
+            // Lexicon text is split on '\n' (same as C++ core SplitLines); blank lines/comments/
+            // case normalization are left to ParseLexicon.
             var lines = new List<string>();
             var start = 0;
             while (true)

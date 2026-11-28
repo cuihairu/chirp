@@ -11,8 +11,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 词库下发同步（WordFilterSync）的协议面测试：真实 ChatConnection +
- * FakeWsTransport，按线格式应答 FETCH_RESP / 投递 UPDATE_NOTIFY。
+ * Protocol-surface tests for word-filter delivery sync (WordFilterSync): a
+ * real ChatConnection + FakeWsTransport, replying with FETCH_RESP in wire
+ * format and delivering UPDATE_NOTIFY.
  */
 class WordFilterSyncTest {
     private val scheduler = ManualScheduler(startMs = 1_000)
@@ -61,7 +62,7 @@ class WordFilterSyncTest {
             .setContent(ByteString.copyFromUtf8(content))
             .build()
         val effective = sync.onBeforeSend(request)
-            ?: return false to content // null = 拦截（内容不上线）
+            ?: return false to content // null = blocked (content does not go on the wire)
         return true to effective.content.toStringUtf8()
     }
 
@@ -115,7 +116,8 @@ class WordFilterSyncTest {
             )
             assertTrue(it.settled())
         }
-        // 第二轮：同版本应答不带文本（条件 GET 命中），预检不动。
+        // Second round: a same-version reply carries no body (conditional GET
+        // hit), so the precheck is left untouched.
         val future = sync.fetch()
         val sent = Gateway.Packet.parseFrom(transport.lastSentPayload())
         assertEquals(3L, Chat.WordFilterFetchRequest.parseFrom(sent.body).knownVersion)

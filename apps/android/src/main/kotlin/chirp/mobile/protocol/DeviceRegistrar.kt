@@ -46,8 +46,9 @@ class DeviceRegistrar(
                     .setUserId(userId)
                     .setDeviceId(deviceId())
                     .setPlatform(platform)
-                    // dart 降级对齐：无 token 也注册（fcm_token 留空，服务端
-                    // 推送降级为日志投递），设备清单仍登记。
+                    // Aligned with the dart degradation: register even without a
+                    // token (fcm_token left empty, server push degrades to log
+                    // delivery); the device is still put on the roster.
                     .setFcmToken(fetched ?: "")
                     .setAppVersion(appVersion)
                     .setOsVersion(osVersion())

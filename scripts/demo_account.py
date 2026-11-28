@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""演示账号自助脚本(部署腿用):对 auth 服务(默认 6000/TCP)注册演示账号,
-再用 PASSWORD_LOGIN 复验,以密码登录成功为终判(幂等:已存在导致的注册失败
-可容忍)。
+"""Self-service demo account script (for the deployment leg): register a demo account against the auth
+service (default 6000/TCP), then re-verify with PASSWORD_LOGIN, taking a successful password login as the
+final verdict (idempotent: a register failure caused by the account already existing is tolerated).
 
-零第三方依赖:手写 protobuf 编解码(只为这几个全字符串消息)+ u32be 帧
-(对齐 libs/network/protobuf_framing.h:大端 4 字节长度前缀)。
+Zero third-party dependencies: hand-written protobuf codec (only for these few all-string messages)
+plus u32be framing (aligned with libs/network/protobuf_framing.h: big-endian 4-byte length prefix).
 
-用法:
+Usage:
   python3 demo_account.py --host app_auth --port 6000 \
       --username demo --password <pw> [--email <addr>]
 """
@@ -40,7 +40,7 @@ def _key(field: int, wire: int) -> bytes:
 
 
 def _encode(fields: dict) -> bytes:
-    """{field_no: [value, ...]} -> protobuf bytes;int 走 varint,bytes/str 走 LEN。"""
+    """{field_no: [value, ...]} -> protobuf bytes; ints use varint, bytes/str use LEN."""
     out = bytearray()
     for field, values in fields.items():
         for value in values:
@@ -53,7 +53,7 @@ def _encode(fields: dict) -> bytes:
 
 
 def _decode(buf: bytes) -> dict:
-    """protobuf bytes -> {field_no: [value, ...]};varint 转 int,LEN 保留 bytes。"""
+    """protobuf bytes -> {field_no: [value, ...]}; varint becomes int, LEN stays bytes."""
     out: dict = {}
     i = 0
 
@@ -106,7 +106,7 @@ def _send(sock: socket.socket, msg_id: int, sequence: int, body: bytes) -> None:
 
 
 def _recv(sock: socket.socket) -> dict:
-    """读一帧 -> Packet 解码结果(body 已按 protobuf 解出)。"""
+    """Read one frame -> decoded Packet (body already decoded as protobuf)."""
     header = b""
     while len(header) < 4:
         chunk = sock.recv(4 - len(header))
@@ -143,8 +143,8 @@ def main() -> int:
     sock = socket.create_connection((args.host, args.port), timeout=15)
     sock.settimeout(15)
     try:
-        # 1) 注册:已存在会回 INVALID_PARAM(error_message="Username already
-        #    exists"),不判死,终判看第 2 步。
+        # 1) Register: if it already exists the reply is INVALID_PARAM (error_message="Username already
+        #    exists"); do not fail on that — the final verdict comes from step 2.
         register = _encode(
             {
                 1: [args.username],
@@ -158,8 +158,9 @@ def main() -> int:
         if resp["msg_id"] != REGISTER_RESP:
             print(f"unexpected msg_id {resp['msg_id']} for register", file=sys.stderr)
             return 1
-        # proto3 不序列化默认值:成功(code=OK=0)时 field 1 不上线,缺省必须
-        # 取 0——取 1 会把每个成功响应读成 INTERNAL_ERROR 假失败。
+        # proto3 does not serialize default values: on success (code=OK=0) field 1 never hits the wire, so
+        # the default must be 0 — defaulting to 1 would read every successful response as a false
+        # INTERNAL_ERROR failure.
         code = resp["body"].get(1, [0])[0]
         message = _text(resp["body"], 4)
         if code == OK:
@@ -167,7 +168,7 @@ def main() -> int:
         else:
             print(f"register: not created (code={code} message={message})")
 
-        # 2) 密码登录复验:成功即账号可用。
+        # 2) Password-login re-verification: success means the account is usable.
         login = _encode(
             {
                 1: [args.username],

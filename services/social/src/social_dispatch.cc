@@ -292,10 +292,11 @@ chirp::social::PresenceNotify MakePresenceNotify(const std::string& user_id,
   return notify;
 }
 
-// FRIEND_ONLINE_NOTIFY(3029)：只在有效状态 OFFLINE→非 OFFLINE 跃迁时补发，
-// 逐好友过各自的 SET_NOTIFY_PREFS 开关（缺省开）。body 复用 PresenceNotify
-// （与花名册 PRESENCE_NOTIFY 同形：谁/什么状态/状态文案/时间戳），靠 msgid
-// 区分——花名册链路不受开关影响。
+// FRIEND_ONLINE_NOTIFY(3029): only resent on a valid OFFLINE -> non-OFFLINE
+// transition, gated per friend by that friend's SET_NOTIFY_PREFS toggle
+// (default on). The body reuses PresenceNotify (same shape as the roster's
+// PRESENCE_NOTIFY: who / which status / status message / timestamp),
+// distinguished by msgid -- the roster path is unaffected by the toggles.
 bool FriendOnlineNotifyEnabled(const std::shared_ptr<SocialState>& state,
                                const std::string& user_id) {
   std::lock_guard<std::mutex> lock(state->mu);
@@ -308,8 +309,9 @@ void BroadcastFriendOnline(const std::shared_ptr<SocialState>& state,
                            chirp::social::PresenceStatus now,
                            const std::string& status_message,
                            chirp::social::PresenceStatus before) {
-  // 没有跃迁（出发状态本来就可见），或跃迁后仍不可见（显式下线/退回游戏外），
-  // 都不算"上线"，不补发。
+  // No transition (the prior status was already visible), or still invisible
+  // after the transition (explicit offline / back out of the game): neither
+  // counts as "coming online", so nothing is resent.
   if (before != chirp::social::OFFLINE || now == chirp::social::OFFLINE) {
     return;
   }
@@ -336,7 +338,7 @@ void BroadcastFriendOnline(const std::shared_ptr<SocialState>& state,
 // ---------------------------------------------------------------------------
 
 // Merges the base presence (connection lifecycle + explicit SET_PRESENCE)
-// with the 游戏在线状态 overlay: a non-empty overlay always presents as
+// with the in-game presence overlay: a non-empty overlay always presents as
 // IN_GAME regardless of the base — being in a game is the more specific
 // truth, including for a player with no social session at all (base
 // offline + in-game stays IN_GAME). The game ids ride both in
@@ -388,7 +390,8 @@ chirp::social::PresenceInfo EffectivePresence(const std::shared_ptr<SocialState>
 // Chat-plane game-presence flip (chirp:game_presence:events): apply it to
 // the overlay and return the merged notify to fan out to friends. The
 // events only arrive while the player's switch is on — the closed state
-// never reaches this service (状态不推), so no filtering happens here.
+// never reaches this service (state is not pushed), so no filtering happens
+// here.
 chirp::social::PresenceNotify ApplyGamePresenceEvent(
     const std::shared_ptr<SocialState>& state,
     const chirp::game_server_gateway::GamePresenceEvent& event) {
@@ -521,9 +524,11 @@ void HandleLogin(const std::shared_ptr<SocialState>& state,
   login_resp.mutable_kick()->set_reason(chirp::network::LoginKickReason(login_req.platform()));
   login_resp.set_server_time(NowMs());
 
-  // 多端在线（P0）：槽位键 (user, platform)——同 platform 顶号（KICK_NOTIFY
-  // 带新 platform 的顶号理由），跨 platform 共存。本平面不广播设备清单变更
-  // （设备在线清单属于客户端接入面：两个 sdk_gateway 与 chat 直连入口）。
+  // Multi-device presence (P0): slot key (user, platform) -- same platform
+  // triggers a takeover (KICK_NOTIFY carries the new platform's takeover
+  // reason), while different platforms coexist. This plane does not
+  // broadcast device-list changes (the device presence list belongs to the
+  // client access plane: the two sdk_gateways and the direct chat entry).
   auto old = chirp::network::BindAuthenticatedSession(
       state->registry, user_id, login_resp.session_id(),
       login_req.device_id(), session, login_req.platform());
@@ -1124,9 +1129,11 @@ void HandleGetPresence(const std::shared_ptr<SocialState>& state,
   SendPacket(session, chirp::gateway::GET_PRESENCE_RESP, pkt.sequence(), resp.SerializeAsString());
 }
 
-// SET_NOTIFY_PREFS_REQ（3025）：好友上线通知的用户级开关。SET 必须带 prefs
-// 子消息（proto3 对 message 字段有 presence 语义，缺 prefs 回 INVALID_PARAM，
-// 不静默当成"关"——与缺省全开保持一致）；生效值回显给客户端。
+// SET_NOTIFY_PREFS_REQ (3025): per-user toggle for friend-online
+// notifications. SET must carry the prefs submessage (proto3 message fields
+// have presence semantics: a missing prefs returns INVALID_PARAM rather than
+// being silently treated as "off" -- consistent with the default-on
+// contract); the effective value is echoed back to the client.
 void HandleSetNotifyPrefs(const std::shared_ptr<SocialState>& state,
                           const std::shared_ptr<chirp::network::RedisClient>& redis,
                           const std::shared_ptr<chirp::network::Session>& session,
@@ -1169,7 +1176,8 @@ void HandleSetNotifyPrefs(const std::shared_ptr<SocialState>& state,
              resp.SerializeAsString());
 }
 
-// GET_NOTIFY_PREFS_REQ（3027）：没有任何记录时也回全开（缺省语义读出来）。
+// GET_NOTIFY_PREFS_REQ (3027): also returns all-enabled when no record
+// exists (the default contract is read back out).
 void HandleGetNotifyPrefs(const std::shared_ptr<SocialState>& state,
                           const std::shared_ptr<chirp::network::Session>& session,
                           const chirp::gateway::Packet& pkt) {

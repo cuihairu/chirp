@@ -1,6 +1,7 @@
 /**
- * Lexicon-distribution sync — TypeScript face of the 词库下发协议
- * (docs/design-notes/word_filter.md「词库下发协议」, MsgID 2245-2247).
+ * Lexicon-distribution sync — TypeScript face of the lexicon-distribution
+ * protocol (docs/design-notes/word_filter.md "lexicon distribution protocol",
+ * MsgID 2245-2247).
  *
  * Wraps a hot-swappable WordFilterInterceptor: FETCH_RESP / UPDATE_NOTIFY
  * payloads rebuild it in place, so the send-side pre-check follows the

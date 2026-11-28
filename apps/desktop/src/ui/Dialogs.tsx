@@ -48,7 +48,7 @@ function Shell(props: {
   );
 }
 
-/** 建群：名称（+ 可选描述 + 有效期档位）→ 返回群 ID 并打开群会话。 */
+/** Create a group: name (+ optional description + validity tier) → returns the group id and opens the group conversation. */
 export function CreateGroupDialog(props: {
   api: ChatApi;
   open: boolean;
@@ -75,7 +75,8 @@ export function CreateGroupDialog(props: {
         setError('建群失败（服务端拒绝或断线）');
       }
     } catch {
-      // 超时等异常会 reject（requestTimeoutMs），不复位 busy 会锁死按钮。
+      // Timeout-type exceptions reject (requestTimeoutMs); without resetting busy
+      // the button stays locked forever.
       setError('建群失败（服务端拒绝或断线）');
     } finally {
       setBusy(false);
@@ -120,7 +121,7 @@ export function CreateGroupDialog(props: {
   );
 }
 
-/** 群管理最小面：邀请 / 踢人 / 退群。成员清单由 loadGroupMembers 拉取。 */
+/** Minimal group management surface: invite / kick / leave. The member list is fetched by loadGroupMembers. */
 export function GroupManageDialog(props: {
   api: ChatApi;
   groupId: string;
@@ -143,26 +144,29 @@ export function GroupManageDialog(props: {
     }
   };
 
-  // 打开时拉一次成员清单（简单起见不做实时订阅）。
+  // Fetch the member list once on open (no live subscription, for simplicity).
   useEffect(() => {
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 禁言入口按名册角色放行（MODERATOR 及以上）；名册未载入时不放行。
+  // Mute entry is gated by roster role (MODERATOR or above); no access until the
+  // roster has loaded.
   const selfRole = members.find((m) => m.userId === props.selfId)?.role;
   const canMute =
     selfRole === GroupMemberRole.MODERATOR ||
     selfRole === GroupMemberRole.ADMIN ||
     selfRole === GroupMemberRole.OWNER;
 
-  // 禁言时长走行内输入而非 window.prompt——Tauri(wry) WebView 不实现
-  // prompt/confirm/alert，弹窗会静默返回 null，按钮看起来没反应。
+  // Mute duration uses an inline input instead of window.prompt — the Tauri(wry)
+  // WebView doesn't implement prompt/confirm/alert, so the dialog silently
+  // returns null and the button looks unresponsive.
   const [muteTarget, setMuteTarget] = useState<string | null>(null);
   const [muteMinutes, setMuteMinutes] = useState('10');
 
-  // 群昵称(2122/2123)：行内输入而非 window.prompt（同禁言——Tauri(wry)
-  // WebView 不实现 prompt）。本人随时可设；MODERATOR+ 可设他人。空串 = 清除。
+  // Group nickname (2122/2123): inline input instead of window.prompt (same as
+  // mute — the Tauri(wry) WebView doesn't implement prompt). Self can set it any
+  // time; MODERATOR+ can set it for others. Empty string = clear.
   const [aliasTarget, setAliasTarget] = useState<string | null>(null);
   const [aliasText, setAliasText] = useState('');
 
@@ -187,7 +191,7 @@ export function GroupManageDialog(props: {
     }
   };
 
-  /** 已禁言成员点击按钮直接解禁(seconds=0)；未禁言成员展开行内时长输入。 */
+  /** Clicking a currently muted member unmutes immediately (seconds=0); an unmuted member expands an inline duration input. */
   const toggleMute = async (target: string, mutedUntilTs: number): Promise<void> => {
     if (mutedUntilTs > Date.now()) {
       setError(null);
@@ -384,7 +388,7 @@ export function GroupManageDialog(props: {
   );
 }
 
-/** 组队面板（party 实验平面）：建队/邀请/就绪/离队/解散 + 受邀处理。 */
+/** Party panel (party experimental plane): create/invite/ready/leave/dismiss + invitation handling. */
 export function PartyDialog(props: {
   api: PartyApi | null;
   state: Store<PartyState>;
@@ -519,7 +523,7 @@ export function PartyDialog(props: {
   );
 }
 
-/** 语音房面板（voice 实验平面）：建房/加入/离开/闭麦。媒体面未验证——仅信令。 */
+/** Voice room panel (voice experimental plane): create/join/leave/mute-self. Media plane unverified — signaling only. */
 export function VoiceDialog(props: {
   api: VoiceApi | null;
   state: Store<VoiceState>;
@@ -597,7 +601,7 @@ export function VoiceDialog(props: {
   );
 }
 
-/** 多端在线清单（同账号同型顶号语义的直观呈现）。 */
+/** Multi-device online list (a direct view of the same-account, same-type takeover semantics). */
 export function DevicesDialog(props: {
   state: Store<OnlineDevicesState>;
   selfId: string;

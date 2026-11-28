@@ -672,8 +672,10 @@ TEST(ServiceBridgeTest, ForwardPacketFillsMissingRequestIdMonotonicAndPassesExpl
   ASSERT_TRUE(WaitFor([&] { return chat.Count(chirp::gateway::LOGIN_REQ) > 0; },
                       std::chrono::seconds(5)));
 
-  // 未带 request_id 的出站包:桥按连接内单调值兜底(缺省=连接内生成);
-  // 显式 request_id 的原样透传(不改写)。三包依序进同一条内部连接。
+  // Outbound packets without a request_id: the bridge backstops with a value
+  // monotonic within the connection (default = generated per connection);
+  // explicit request_ids pass through verbatim (never rewritten). The three
+  // packets enter the same internal connection in order.
   asio::post(io, [&] {
     bridge.ForwardPacket(client.get(),
                          MakeRawPacket(chirp::gateway::SEND_MESSAGE_REQ, 1, "a"),
@@ -689,16 +691,18 @@ TEST(ServiceBridgeTest, ForwardPacketFillsMissingRequestIdMonotonicAndPassesExpl
                       std::chrono::seconds(5)));
   const auto got = chat.All(chirp::gateway::SEND_MESSAGE_REQ);
   ASSERT_EQ(got.size(), 3u);
-  ASSERT_NE(got[0].request_id(), 0);          // 缺省→生成
-  EXPECT_EQ(got[1].request_id(), 7);          // 显式→透传
+  ASSERT_NE(got[0].request_id(), 0);          // default → generated
+  EXPECT_EQ(got[1].request_id(), 7);          // explicit → pass-through
   ASSERT_NE(got[2].request_id(), 0);
-  EXPECT_GT(got[2].request_id(), got[0].request_id());  // 连接内单调
+  EXPECT_GT(got[2].request_id(), got[0].request_id());  // monotonic within the connection
   EXPECT_EQ(got[0].sequence(), 1);
-  EXPECT_EQ(got[2].sequence(), 3);            // sequence 不受影响
+  EXPECT_EQ(got[2].sequence(), 3);            // sequence untouched
 }
 
-// ---- search 降级语义（search_degrade=true 的第二实例）：断管不踢、2248
-// 以请求 sequence 回 SERVER_UNAVAILABLE、凭据留存驱动下一条查询自动重拨。----
+// ---- search degrade semantics (the second instance with search_degrade=true):
+// pipe loss never kicks, 2248 answers SERVER_UNAVAILABLE with the request
+// sequence, and retained credentials drive an auto re-dial on the next query.
+// ----
 
 chirp::chat::SearchMessageRequest MakeSearchReq(const std::string& keyword) {
   chirp::chat::SearchMessageRequest req;
@@ -715,14 +719,15 @@ TEST(ServiceBridgeTest, SearchDegradedAnswersServerUnavailableWhenUnreachable) {
 
   auto client = std::make_shared<MockClientSession>();
   asio::post(io, [&] { bridge.Attach(client, "tok", "dev"); });
-  // 拨号失败进降级态：客户端不被踢、不收任何帧（对比 chat 实例同路径的
-  // ConnectFailureKicksClient）。
+  // Dial failure lands in the degraded state: the client is not kicked and
+  // receives no frames (contrast ConnectFailureKicksClient, the same path on
+  // the chat instance).
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   EXPECT_EQ(client->SentCount(), 0u);
   EXPECT_FALSE(client->CloseAfterSend());
 
-  // 无管道的 2248：合成 SEARCH_MESSAGE_RESP(SERVER_UNAVAILABLE)，sequence
-  // 沿用请求，客户端连接原样保留。
+  // 2248 with no pipe: a synthesized SEARCH_MESSAGE_RESP(SERVER_UNAVAILABLE)
+  // reuses the request's sequence; the client connection is left untouched.
   asio::post(io, [&] {
     bridge.ForwardPacket(client.get(), MakePacket(chirp::gateway::SEARCH_MESSAGE_REQ, 77,
                                                   MakeSearchReq("hi")),
@@ -740,8 +745,10 @@ TEST(ServiceBridgeTest, SearchDegradedAnswersServerUnavailableWhenUnreachable) {
 }
 
 TEST(ServiceBridgeTest, SearchPendingOverflowDegradesWholePipe) {
-  // 握手被扣住，灌满挂起队列再溢出一条：第 65 条触发整管降级——已挂起的
-  // 64 条逐条补 SERVER_UNAVAILABLE，溢出的这条也当场回码，客户端零踢零断。
+  // With the handshake withheld, fill the pending queue and overflow by one:
+  // the 65th packet triggers a whole-pipe degrade — the 64 pending packets are
+  // answered SERVER_UNAVAILABLE one by one, the overflowing packet is answered
+  // on the spot too, with zero kicks and zero closes for the client.
   FakeChatServer chat(chirp::common::OK, chirp::common::OK);
   asio::io_context io;
   chirp::gateway::ServiceBridge bridge(io, "127.0.0.1", chat.port(), "gateway", "",
@@ -778,9 +785,10 @@ TEST(ServiceBridgeTest, SearchPendingOverflowDegradesWholePipe) {
 }
 
 TEST(ServiceBridgeTest, SearchQueryFromUnattachedClientStillGetsDegradeAnswer) {
-  // 真实竞态窗口：redis claim 异步回调里才 Attach，客户端在 LOGIN_RESP
-  // 之后立刻流水线一条 2248 就会先于 Attach 到达。降级语义对未建管的
-  // 查询同样回码（无凭据则不重拨），不踢不崩。
+  // A real race window: Attach only happens inside the redis claim's async
+  // callback, so a client pipelining a 2248 right after LOGIN_RESP can beat
+  // the Attach. Degrade semantics answer such queries with no pipe too (no
+  // credentials means no re-dial), with no kick and no crash.
   asio::io_context io;
   const uint16_t dead_port = ClosedLoopbackPort();
   chirp::gateway::ServiceBridge bridge(io, "127.0.0.1", dead_port, "gateway", "",
@@ -817,8 +825,9 @@ TEST(ServiceBridgeTest, SearchPipeLossDegradesPendingQueriesAndRedials) {
   ASSERT_TRUE(WaitFor([&] { return chat.Count(chirp::gateway::SERVER_AUTH_REQ) > 0; },
                       std::chrono::seconds(5)));
 
-  // 握手在飞，两条 2248 进挂起队列；此时管道被掐断：挂起查询逐条补
-  // SERVER_UNAVAILABLE（顺序保持），客户端连接不被触碰。
+  // With the handshake in flight, two 2248 packets enter the pending queue;
+  // then the pipe is cut: pending queries are answered SERVER_UNAVAILABLE one
+  // by one (order preserved) and the client connection is not touched.
   asio::post(io, [&] {
     bridge.ForwardPacket(client.get(),
                          MakePacket(chirp::gateway::SEARCH_MESSAGE_REQ, 1, MakeSearchReq("a")),
@@ -842,8 +851,8 @@ TEST(ServiceBridgeTest, SearchPipeLossDegradesPendingQueriesAndRedials) {
   EXPECT_FALSE(client->CloseAfterSend());
   EXPECT_FALSE(client->IsClosed());
 
-  // 下一条 2248 触发凭据重拨（Attach 留存的 token/device 原样重放），
-  // search 侧重新见到完整握手。
+  // The next 2248 triggers a credential re-dial (the token/device retained by
+  // Attach are replayed verbatim), and the search side sees a full handshake again.
   asio::post(io, [&] {
     bridge.ForwardPacket(client.get(),
                          MakePacket(chirp::gateway::SEARCH_MESSAGE_REQ, 3, MakeSearchReq("c")),
@@ -860,7 +869,8 @@ TEST(ServiceBridgeTest, SearchPipeLossDegradesPendingQueriesAndRedials) {
   EXPECT_EQ(replay.token(), "tok");
   EXPECT_EQ(replay.device_id(), "dev");
 
-  // 新管道就绪后，再一条 2248 原样进后端（健康路径透传，sequence 不改写）。
+  // Once the new pipe is ready, another 2248 goes to the backend verbatim
+  // (healthy-path pass-through, sequence not rewritten).
   asio::post(io, [&] {
     bridge.ForwardPacket(client.get(),
                          MakePacket(chirp::gateway::SEARCH_MESSAGE_REQ, 4, MakeSearchReq("d")),
@@ -874,9 +884,10 @@ TEST(ServiceBridgeTest, SearchPipeLossDegradesPendingQueriesAndRedials) {
 }
 
 TEST(ServiceBridgeTest, SearchDegradeDoesNotKickOnHandshakeRejection) {
-  // 对照组：同样的 auth 拒绝，chat 实例踢客户端（AuthFailureKicksClient），
-  // search 实例静默进降级态——secret 配错也只影响检索可用性，不波及会话；
-  // 后续 2248 照样拿到 SERVER_UNAVAILABLE。
+  // Control group: the same auth rejection kicks the client on the chat
+  // instance (AuthFailureKicksClient) but silently lands the search instance
+  // in the degraded state — a mis-set secret only impairs search availability
+  // and never touches sessions; subsequent 2248s still get SERVER_UNAVAILABLE.
   FakeChatServer chat(chirp::common::AUTH_FAILED, chirp::common::OK);
   asio::io_context io;
   chirp::gateway::ServiceBridge bridge(io, "127.0.0.1", chat.port(), "gateway", "",
@@ -885,7 +896,8 @@ TEST(ServiceBridgeTest, SearchDegradeDoesNotKickOnHandshakeRejection) {
 
   auto client = std::make_shared<MockClientSession>();
   asio::post(io, [&] { bridge.Attach(client, "tok", "dev"); });
-  // 握手被拒：降级抹掉管道，客户端零帧、连接保留。
+  // Handshake rejected: the degrade tears down the pipe — zero frames for the
+  // client, connection kept.
   ASSERT_TRUE(WaitFor([&] { return chat.Count(chirp::gateway::SERVER_AUTH_REQ) > 0; },
                       std::chrono::seconds(5)));
   std::this_thread::sleep_for(std::chrono::milliseconds(300));

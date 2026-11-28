@@ -19,7 +19,7 @@
 namespace chirp::network {
 
 // The hub side of the chat peer registration protocol (docs/architecture.md
-// 对等注册协议): accepts connections from game-plane chirp_chat spokes, checks
+// peer registration protocol): accepts connections from game-plane chirp_chat spokes, checks
 // each PEER_REGISTER_REQ against the whitelist and the minimum version,
 // displaces a previous registration with the same service_id, and then relays
 // channel messages (inbound CHANNEL_MESSAGE_NOTIFY, outbound
@@ -134,7 +134,7 @@ class ChatPeerHub : public std::enable_shared_from_this<ChatPeerHub> {
     bool registered = false;
     bool closing = false;  // strand-only
     int64_t uplink_seq = 0;  // strand-only
-    // hub -> spoke 出站包的 request_id 生成器(缺省=连接内生成,strand-only)
+    // request_id generator for hub -> spoke outbound packets (default = generated within the connection, strand-only)
     int64_t next_request_id = 1;  // strand-only
   };
 

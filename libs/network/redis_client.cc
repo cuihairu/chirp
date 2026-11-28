@@ -48,14 +48,16 @@ std::optional<RedisResp> RedisClient::Command(const std::vector<std::string>& ar
     return std::nullopt;
   }
   std::optional<RedisResp> reply;
-  // 传输异常（write 抛出）与读失败同型：reply 保持空 → 弃用该连接。
+  // A transport exception (write throwing) is treated the same as a read
+  // failure: reply stays empty → discard the connection.
   try {
     reply = SendOne(conn->socket, BuildRedisCommand(args));
   } catch (...) {
   }
   if (!reply) {
-    // 失败即弃，不重试：写类命令（RPUSH 等）盲重试可能二次生效，保持
-    // 与短连接时代一致的至多一次语义。
+    // Discard on failure, no retry: blindly retrying write commands (RPUSH
+    // etc.) could apply them twice, so keep the at-most-once semantics from
+    // the short-connection era.
     CloseConnection(std::move(conn));
     return std::nullopt;
   }
@@ -87,9 +89,9 @@ bool RedisClient::IsAlive(Connection& conn) {
   asio::error_code clear_ec;
   conn.socket.non_blocking(false, clear_ec);
   if (read_ec == asio::error::would_block) {
-    return n == 0; // 无待读数据且连接健在
+    return n == 0; // no pending data and the connection is healthy
   }
-  return false; // EOF/RST、非阻塞切换失败，或对端多塞了字节（协议失步）——一律不复用
+  return false; // EOF/RST, failed non-blocking toggle, or extra bytes from the peer (protocol desync) - never reuse
 }
 
 std::unique_ptr<RedisClient::Connection> RedisClient::Checkout() {

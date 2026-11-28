@@ -2,7 +2,7 @@ import ChirpProtos
 import XCTest
 @testable import ChirpAppCore
 
-/// 对端在线状态数据面(P4c):按 user_id 键控、70s TTL 兜底、空 id 丢弃、reset。
+/// Peer-presence data plane (P4c): keyed by user_id, 70s TTL backstop, empty ids dropped, reset.
 final class PresenceIndexTests: XCTestCase {
     private var index: PresenceIndex!
 

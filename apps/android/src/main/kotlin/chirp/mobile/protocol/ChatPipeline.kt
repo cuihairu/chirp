@@ -131,7 +131,7 @@ class ChatPipeline(
      */
     fun send(options: SendOptions, content: String): CompletableFuture<Chat.SendMessageResponse> {
         if (conn.state != ConnState.CONNECTED) {
-            // 状态检查先于参数校验(C++ 参考实现顺序)。
+            // State check precedes parameter validation (matching the C++ reference implementation order).
             return failed(RequestError(RequestError.Kind.CLOSED))
         }
         if (content.isEmpty()) {
@@ -242,7 +242,7 @@ class ChatPipeline(
         val senderId = selfId()
         var channelId = options.channelId ?: ""
         if (options.channelType == Chat.ChannelType.PRIVATE) {
-            // 双方 id 字典序小者在前,与服务端/c++/c#/web 同款。
+            // The lexicographically smaller of the two ids goes first, same as server/c++/c#/web.
             channelId = listOf(senderId, options.receiverId!!).sorted().joinToString("|")
         }
         return Chat.SendMessageRequest.newBuilder()
@@ -301,7 +301,7 @@ class ChatPipeline(
         val devices = try {
             Auth.DevicesPresenceNotify.parseFrom(body).devicesList
         } catch (_: Exception) {
-            // 多端在线（P0）：畸形清单丢弃，不影响其他订阅者。
+            // Multi-device presence (P0): drop the malformed list without affecting other subscribers.
             return
         }
         if (devices.isEmpty()) return
@@ -324,14 +324,14 @@ class ChatPipeline(
                 .setToken(token)
                 .setDeviceId(deviceId())
                 .setPlatform("android")
-                // 消息压缩消费面：MsgSpecs.getHistory 解码侧拆封 messages_gzip。
+                // Message-compression consumption side: MsgSpecs.getHistory unwraps messages_gzip on the decode side.
                 .setSupportsGzip(true)
                 .setLevel(level)
                 .build(),
         ).thenApply { resp ->
             if (resp.code == Common.ErrorCode.OK) {
                 conn.resetBackoff()
-                // 多端在线（P0）：登录响应携带的其他在线端初始清单。
+                // Multi-device presence (P0): the initial list of other online devices carried in the login response.
                 val devices = resp.onlineDevicesList
                 if (devices.isNotEmpty()) {
                     snapshotListeners().forEach { l -> runCatching { l.onLoginDevices(devices) } }

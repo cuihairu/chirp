@@ -10,7 +10,7 @@ import chirp.mobile.protocol.ConnState
 
 /**
  * Home shell (design 01): top bar with brand mark, self id and connection
- * subtitle, five-tab bottom navigation over a fragment host. 组队/语音 share
+ * subtitle, five-tab bottom navigation over a fragment host. Party/voice share
  * one screen per the design; every tab carries its real screen now.
  */
 class HomeActivity : AppCompatActivity() {

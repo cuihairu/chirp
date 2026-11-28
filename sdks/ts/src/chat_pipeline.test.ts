@@ -247,7 +247,7 @@ describe('ChatPipeline send pipeline', () => {
       const local = store.load(ChannelType.PRIVATE, 'p|u1', 10);
       expect(new TextDecoder().decode(local[0].content)).toBe('well **, hi');
 
-      // reject 命中 = 本地拦截,零发包。
+      // reject hit = blocked locally, zero packets sent.
       pipeline.setInterceptor(
         new WordFilterInterceptor({ terms: ['banned'], policy: 'reject' }));
       const before = ws.sent.length;
@@ -793,7 +793,7 @@ describe('ChatPipeline listener wiring', () => {
         label: 'BOSS 刷新点',
       });
 
-      // 本地存档副本同样带出坐标，刷新会话不降级成空消息。
+      // The local archive copy also carries coordinates, so refreshing the conversation does not degrade to an empty message.
       const archived = pipeline.loadHistory(ChannelType.PRIVATE, 'p|u1', 10);
       expect(archived).toHaveLength(1);
       expect(archived[0].msgType).toBe(MsgType.COORD_LINK);

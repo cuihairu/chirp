@@ -5,36 +5,36 @@ using System.Text;
 
 namespace Chirp.Sdk
 {
-    /// <summary>敏感词命中的两种客户端处置。没有 Record:记录待审核是
-    /// 服务端职责(服务端 WordFilter 已实现三级策略),客户端预检的职责
-    /// 只是不让脏词出门——要么改写,要么拦截。</summary>
+    /// <summary>The two client-side dispositions for a sensitive-word hit. There is no Record: logging for review is
+    /// the server's job (the server-side WordFilter already implements the three-tier policy); the client precheck's job
+    /// is only to keep dirty words from leaving—either rewrite or block.</summary>
     public enum WordFilterPolicy
     {
-        /// <summary>命中区间改写为 Replacement(连续命中塌缩成一次替换)。</summary>
+        /// <summary>Rewrites hit spans to Replacement (consecutive hits collapse into one replacement).</summary>
         Replace,
-        /// <summary>命中即拒绝:OnBeforeSend 返回 false,SDK 报 Blocked。</summary>
+        /// <summary>Reject on hit: OnBeforeSend returns false and the SDK reports Blocked.</summary>
         Reject,
     }
 
     public class WordFilterOptions
     {
-        /// <summary>词集合,大小写不敏感;构造时统一 lower + 去重。</summary>
+        /// <summary>Term set, case-insensitive; normalized to lowercase and deduplicated at construction.</summary>
         public IReadOnlyCollection<string> Terms { get; set; } = Array.Empty<string>();
         public WordFilterPolicy Policy { get; set; } = WordFilterPolicy.Replace;
         public string Replacement { get; set; } = "**";
     }
 
-    /// <summary>敏感词预检拦截器:行为对齐服务端 chirp::chat::WordFilter
-    /// (词库格式、ASCII 大小写不敏感子串匹配、mask 后重建的替换语义),
-    /// 套在 IMessageInterceptor 的发送钩子上,在消息出门前完成改写/拦截。
-    /// 只滤发送侧:接收内容信任服务端已按其策略处理。Terms 构造后不可变,
-    /// OnBeforeSend 可并发只读调用。</summary>
+    /// <summary>Sensitive-word precheck interceptor: behavior aligned with the server-side chirp::chat::WordFilter
+    /// (lexicon format, ASCII case-insensitive substring matching, and the mask-then-rebuild replacement semantics),
+    /// wrapped around IMessageInterceptor's send hooks to rewrite/block before the message leaves.
+    /// Filters the send side only: received content trusts the server to have applied its own policy. Terms is immutable after construction,
+    /// and OnBeforeSend may be called concurrently read-only.</summary>
     public sealed class WordFilterInterceptor : IMessageInterceptor
     {
         private readonly string[] _terms;   // lower-cased, deduplicated, sorted
         private readonly WordFilterOptions _options;
 
-        /// <param name="options">词库与策略;词集合随后不可变。</param>
+        /// <param name="options">Lexicon and policy; the term set is immutable afterwards.</param>
         public WordFilterInterceptor(WordFilterOptions options)
         {
             _options = options;
@@ -43,9 +43,9 @@ namespace Chirp.Sdk
 
         public int WordCount => _terms.Length;
 
-        /// <summary>按服务端词库文件格式(每行一词,# 开头为注释,空行
-        /// 忽略)逐行解析。游戏把随包词库资源逐行喂进来,客户端与服务端
-        /// 即可共用同一份词库。</summary>
+        /// <summary>Parses line by line following the server lexicon file format (one word per line, lines starting with # are comments, blank lines
+        /// ignored). The game feeds in the bundled lexicon resource line by line, so client and server
+        /// can share the same lexicon.</summary>
         public static string[] ParseLexicon(IEnumerable<string> lines)
         {
             var unique = new SortedSet<string>();
@@ -61,8 +61,8 @@ namespace Chirp.Sdk
             return unique.ToArray();
         }
 
-        /// <summary>kReplace:命中时把改写后的内容写回 request 并放行;
-        /// 无命中原样放行。kReject:命中返回 false(调用方得到
+        /// <summary>kReplace: on a hit, write the rewritten content back into the request and let it through;
+        /// no hit, pass through unchanged. kReject: on a hit, return false (the caller gets
         /// RequestError(Blocked))。</summary>
         public bool OnBeforeSend(Chirp.Chat.SendMessageRequest request)
         {
@@ -106,8 +106,8 @@ namespace Chirp.Sdk
                 return content;
             }
 
-            // Replace:逐命中区间打 mask 再重建——连续命中塌缩成一次
-            // replacement,未命中字符保留原大小写(与服务端同款)。
+            // Replace: mask each hit span and rebuild—consecutive hits collapse into one
+            // replacement, and non-hit characters keep their original casing (same as the server).
             var masked = new bool[lowered.Length];
             foreach (var term in _terms)
             {
@@ -142,9 +142,9 @@ namespace Chirp.Sdk
             return filtered.ToString();
         }
 
-        /// <summary>只折叠 ASCII 大小写,与服务端 ToLower(默认 C locale)
-        /// 逐字节一致;UTF-8 多字节序列不受影响,按字符(UTF-16 code unit,
-        /// BMP 内与字节序一致)匹配仍然成立。</summary>
+        /// <summary>Folds ASCII casing only, byte-for-byte identical to the server's ToLower (default C locale);
+        /// UTF-8 multibyte sequences are unaffected, and matching per character (UTF-16 code unit,
+        /// identical to byte order within the BMP) still holds.</summary>
         private static string AsciiLower(string text)
         {
             var builder = new StringBuilder(text.Length);

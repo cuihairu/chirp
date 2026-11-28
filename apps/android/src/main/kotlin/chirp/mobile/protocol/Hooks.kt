@@ -33,9 +33,11 @@ class SendOptions(
  * onBeforeSend/onBeforeReceive drops the message; the receive-side drop also
  * skips the archive and the listeners.
  *
- * 重入约束（与 C++「钩子在 io 线程触发」同款）：接收侧钩子在连接锁内被调
- * 用——钩子里不得回调连接（request/send/onNotify 都会死锁）；发送侧钩子在
- * 调用方线程，无此限制。
+ * Reentrancy constraint (same as the C++ "hooks fire on the io thread"):
+ * receive-side hooks are called while holding the connection lock — a hook
+ * must not call back into the connection (request/send/onNotify would all
+ * deadlock); send-side hooks run on the caller's thread, with no such
+ * restriction.
  */
 interface MessageInterceptor {
     /** null = the message never reaches the wire; else the (rewritten) request. */
@@ -154,10 +156,10 @@ interface ChatEventListener {
     fun onReconnected() {}
     fun onMessageReceived(message: Chat.ChatMessage) {}
 
-    /** 多端在线（P0）：某端上线/下线/被顶时的清单变更（DEVICES_PRESENCE_NOTIFY）。 */
+    /** Multi-device presence (P0): roster change when a device comes online / goes offline / is taken over (DEVICES_PRESENCE_NOTIFY). */
     fun onDevicesPresence(devices: List<Auth.DevicePresence>) {}
 
-    /** 多端在线（P0）：登录成功时该用户其他在线端的初始清单。 */
+    /** Multi-device presence (P0): the initial list of the user's other online devices at login time. */
     fun onLoginDevices(devices: List<Auth.DevicePresence>) {}
 }
 

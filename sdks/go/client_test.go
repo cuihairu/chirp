@@ -450,7 +450,7 @@ func TestInjectNotifyDispatchedToHandler(t *testing.T) {
 	}
 }
 
-// 多端在线（P0）：DEVICES_PRESENCE_NOTIFY 到达时派发给已注册的 handler。
+// Multi-device presence (P0): dispatch to the registered handler when DEVICES_PRESENCE_NOTIFY arrives.
 func TestDevicesPresenceNotifyDispatchedToHandler(t *testing.T) {
 	received := make(chan *pbauth.DevicesPresenceNotify, 1)
 	h := startFakeHub(t, func(sc *syncConn, pkt *pbgw.Packet) {
@@ -971,8 +971,8 @@ func indexByte(s string, b byte) int {
 
 func TestGamePresenceSwitchRoundTrip(t *testing.T) {
 	var mu sync.Mutex
-	// The directory's switch semantics in miniature: absent = enabled (绑定
-	// 即默认开启), an explicit false hides the game list but keeps bindings.
+	// The directory's switch semantics in miniature: absent = enabled (binding
+	// means enabled by default), an explicit false hides the game list but keeps bindings.
 	overrides := map[string]bool{}
 	bindings := []string{"game-a", "game-b"}
 	h := startFakeHub(t, func(sc *syncConn, pkt *pbgw.Packet) {

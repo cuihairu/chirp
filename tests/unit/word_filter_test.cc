@@ -263,8 +263,9 @@ TEST(WordFilterTest, MissingFileAfterLoadSkipsReload) {
 
 } // namespace
 
-// 词库下发（docs/design-notes/word_filter.md「词库下发协议」）：版本单调、
-// SerializeLexicon 规范化文本、on_reload 回调时机。
+// Lexicon distribution (docs/design-notes/word_filter.md, the lexicon
+// distribution protocol section): monotonic versioning, SerializeLexicon
+// normalizing the text, and the on_reload callback timing.
 TEST(WordFilterTest, VersionStartsAtOneAndBumpsOnEveryLoad) {
   TempLexicon file;
   file.Write("spam\n");

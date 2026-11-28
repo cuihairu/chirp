@@ -2,12 +2,15 @@ import preferences from '@ohos.data.preferences';
 import type common from '@ohos.app.ability.common';
 
 /**
- * 聊天词库过滤开关（ProfilePage 设置卡行）：纯本地偏好，不新增协议能力。
- * 开 = 发送侧本地预检生效（WordFilterSync.onBeforeSend：REPLACE 就地改写、
- * REJECT 拦下），与 SDK 三端同契约；关 = 跳过本地预检（词库同步照常，重新
- * 打开即时生效——词库仍新鲜）。持久化走 @ohos.data.preferences，与
- * NotifySettings 同一工具链（每安装独立）。默认开：与
- * design/prototypes/mobile/05-profile.html 的 toggle on 一致。
+ * Chat lexicon-filter switch (a ProfilePage settings-card row): a purely local
+ * preference that adds no protocol capability. On = the send-side local pre-check
+ * is active (WordFilterSync.onBeforeSend: REPLACE rewrites in place, REJECT
+ * blocks), the same contract as the three SDK platforms; off = skip the local
+ * pre-check (lexicon sync continues, and turning it back on takes effect
+ * immediately — the lexicon is still fresh). Persistence uses
+ * @ohos.data.preferences, the same toolchain as NotifySettings (isolated per
+ * install). Defaults to on, matching the toggle-on state in
+ * design/prototypes/mobile/05-profile.html.
  */
 const PREFERENCES_NAME = 'chirp_wordfilter';
 const KEY_ENABLED = 'enabled';
@@ -16,12 +19,12 @@ const DEFAULT_ENABLED = true;
 
 let cached = DEFAULT_ENABLED;
 
-/** 内存镜像：ChatApi 发送路径是同步判定，不能等 preferences 往返。 */
+/** In-memory mirror: the ChatApi send path is a synchronous decision and cannot wait for a preferences round trip. */
 export function wordFilterEnabledCache(): boolean {
   return cached;
 }
 
-/** 页面写入与预载共用：更新内存镜像。 */
+/** Shared by page writes and preload: updates the in-memory mirror. */
 export function setWordFilterEnabledCache(enabled: boolean): void {
   cached = enabled;
 }

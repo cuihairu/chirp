@@ -1,9 +1,10 @@
 #pragma once
 
-// Header-only:测试与游戏工程直接 include 即用,无需改动任何构建清单。
-// 行为对齐服务端 chirp::chat::WordFilter(词库格式、ASCII 大小写不敏感
-// 子串匹配、mask 后重建的替换语义),套在 MessageInterceptor 的发送钩子
-// 上做客户端预检。
+// Header-only: tests and game projects can include it directly, with no build
+// manifest changes. Behavior matches the server-side chirp::chat::WordFilter
+// (lexicon format, ASCII case-insensitive substring matching, mask-and-rebuild
+// replacement semantics), wrapped around MessageInterceptor's send hook for
+// client-side pre-checks.
 
 #include <algorithm>
 #include <cctype>
@@ -17,16 +18,17 @@
 namespace chirp {
 namespace sdk {
 
-// 敏感词命中的两种客户端处置。没有 kRecord:记录待审核是服务端职责
-// (服务端 WordFilter 已实现三级策略),客户端预检的职责只是不让脏词
-// 出门——要么改写,要么拦截。
+// Two client-side responses to a sensitive-term hit. There is no kRecord:
+// recording for review is the server's responsibility (the server-side
+// WordFilter already implements a three-tier policy); the client pre-check's
+// only job is keeping dirty words from going out -- either rewrite or reject.
 enum class WordFilterPolicy {
-  kReplace,  // 命中区间改写为 replacement(连续命中塌缩成一次替换)
-  kReject,   // 命中即拒绝:OnBeforeSend 返回 false,SDK 报 blocked
+  kReplace,  // rewrite hit spans to replacement (consecutive hits collapse into one replacement)
+  kReject,   // reject on any hit: OnBeforeSend returns false, SDK reports blocked
 };
 
 struct WordFilterOptions {
-  // 词集合,大小写不敏感;构造时统一 lower + 去重。
+  // Term set, case-insensitive; lower-cased and deduplicated at construction.
   std::vector<std::string> terms;
   WordFilterPolicy policy = WordFilterPolicy::kReplace;
   std::string replacement = "**";
@@ -34,8 +36,9 @@ struct WordFilterOptions {
 
 namespace detail {
 
-// 只折叠 ASCII 大小写,与服务端 ToLower(默认 C locale)逐字节一致;
-// UTF-8 多字节序列不受影响,按字节子串匹配仍然成立。
+// Folds ASCII case only, byte-for-byte consistent with server-side ToLower
+// (default C locale); UTF-8 multibyte sequences are unaffected, so byte-wise
+// substring matching still holds.
 inline std::string AsciiLower(const std::string& text) {
   std::string out;
   out.reserve(text.size());
@@ -47,8 +50,9 @@ inline std::string AsciiLower(const std::string& text) {
 
 }  // namespace detail
 
-// 按服务端词库文件格式(每行一词,# 开头为注释,空行忽略)逐行解析。
-// 游戏把随包词库资源逐行喂进来,客户端与服务端即可共用同一份词库。
+// Parses lines in the server lexicon file format (one term per line, lines
+// beginning with # are comments, blank lines ignored). The game can feed the
+// bundled lexicon asset line by line so client and server share one lexicon.
 inline std::vector<std::string> ParseWordLexicon(
     const std::vector<std::string>& lines) {
   std::set<std::string> unique;
@@ -71,15 +75,19 @@ inline std::vector<std::string> ParseWordLexicon(
   return std::vector<std::string>(unique.begin(), unique.end());
 }
 
-// 敏感词预检拦截器。只滤发送侧:接收内容信任服务端已按其策略处理。
-// terms 构造后不可变,OnBeforeSend 可并发只读调用。
+// Sensitive-term pre-check interceptor. Filters only the send side: received
+// content is trusted to have been handled by the server per its policy. terms
+// are immutable after construction, so OnBeforeSend may be called
+// concurrently as a read-only operation.
 class WordFilterInterceptor : public MessageInterceptor {
  public:
   explicit WordFilterInterceptor(WordFilterOptions options)
       : terms_(ParseWordLexicon(options.terms)), options_(std::move(options)) {}
 
-  // kReplace:命中时把改写后的内容写回 msg 并放行;无命中原样放行。
-  // kReject:命中返回 false(消息不会到达服务器,SDK 报 blocked)。
+  // kReplace: on a hit, write the rewritten content back into msg and pass it
+  // through; with no hit, pass it through unchanged.
+  // kReject: return false on a hit (the message never reaches the server; the
+  // SDK reports blocked).
   bool OnBeforeSend(chirp::chat::SendMessageRequest& msg) override {
     std::string rewritten;
     const auto result = Filter(msg.content(), &rewritten);
@@ -94,7 +102,7 @@ class WordFilterInterceptor : public MessageInterceptor {
  private:
   enum class FilterResult { kPass, kReplaced, kBlocked };
 
-  // kReplaced 时 *rewritten 为改写结果。
+  // For kReplaced, *rewritten holds the rewritten result.
   FilterResult Filter(const std::string& content, std::string* rewritten) const {
     if (terms_.empty()) {
       return FilterResult::kPass;
@@ -102,7 +110,7 @@ class WordFilterInterceptor : public MessageInterceptor {
     const std::string lowered = detail::AsciiLower(content);
     std::vector<size_t> hit_starts;
     for (const auto& term : terms_) {
-      // 词永不为空:ParseWordLexicon 丢掉空行。
+      // Terms are never empty: ParseWordLexicon discards blank lines.
       size_t pos = lowered.find(term);
       while (pos != std::string::npos) {
         hit_starts.push_back(pos);
@@ -116,8 +124,9 @@ class WordFilterInterceptor : public MessageInterceptor {
       return FilterResult::kBlocked;
     }
 
-    // kReplace:逐命中区间打 mask 再重建——连续命中塌缩成一次
-    // replacement,未命中字节保留原大小写(与服务端 WordFilter 同款)。
+    // kReplace: mask each hit span and rebuild -- consecutive hits collapse
+    // into a single replacement, while unmatched bytes keep their original
+    // case (same as the server-side WordFilter).
     std::vector<bool> masked(lowered.size(), false);
     for (const auto& term : terms_) {
       size_t pos = lowered.find(term);

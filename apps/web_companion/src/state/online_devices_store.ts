@@ -2,7 +2,7 @@ import { createStore, type Store } from './store';
 import type { DevicePresence } from '@chirp/proto/auth';
 
 /**
- * 多端在线（P0）：this account's other live sessions, keyed by platform.
+ * Multi-device presence (P0): this account's other live sessions, keyed by platform.
  * Seeded from the login response's online_devices (the server already
  * excludes the logging-in session) and updated by DEVICES_PRESENCE_NOTIFY
  * events — online on login, offline on disconnect/kick. One slot per

@@ -31,7 +31,7 @@ describe('GamePresenceApi.refresh', () => {
       };
     });
     expect(await h.api.refresh()).toBe(true);
-    // player_id 由 edge 钉死,客户端只发空串。
+    // player_id is pinned by the edge; the client only sends an empty string.
     expect(h.conn.requests[0].req).toMatchObject({ playerId: '' });
     expect(h.presence.get()).toMatchObject({ enabled: true, loaded: true, games: ['game_a'] });
   });
@@ -68,7 +68,7 @@ describe('GamePresenceApi.setEnabled', () => {
       return { code: 0, enabled: false, entries: [] };
     });
     expect(await h.api.setEnabled(false)).toBe(true);
-    // 写成功后立即刷新:关闭会让服务端清掉 roster,游戏清单必须跟着清空。
+    // Refresh immediately after a successful write: turning it off makes the server clear the roster, so the game list must follow.
     expect(seen).toEqual([MsgID.SET_GAME_PRESENCE_ENABLED_REQ, MsgID.GET_GAME_PRESENCE_REQ]);
     expect(h.conn.requests[0].req).toMatchObject({ playerId: '', enabled: false });
     expect(h.presence.get()).toMatchObject({ enabled: false, games: [], loaded: true });

@@ -23,18 +23,21 @@ struct GroupData {
   std::string owner_id;
   int32_t max_members;
   int64_t created_at;
-  // 临时频道（P1，2026-10-15）：过期时刻（epoch 毫秒）；0 = 永久群。
-  // 到点后群视同不存在——读路径惰性摘除（LookupLocked），另有周期清扫
-  // 回收无人访问的过期群（SweepExpired）。
+  // Temporary channel (P1, 2026-10-15): expiry instant (epoch ms); 0 = a
+  // permanent group. After expiry the group is treated as nonexistent —
+  // the read path removes it lazily (LookupLocked), and a periodic sweep
+  // reclaims expired groups nobody reads (SweepExpired).
   int64_t expires_at_ms = 0;
 
   std::unordered_set<std::string> members;
   std::unordered_map<std::string, chirp::chat::GroupMemberRole> member_roles;
-  // 群昵称（2122-2124，message_search 批）：成员显示别名；缺省 = 未设置，
-  // 渲染回退 username。与群本体同一内存生命周期。
+  // Group nickname (2122-2124, message_search batch): display alias per
+  // member; absent = not set, rendering falls back to username. Shares the
+  // memory lifetime of the group itself.
   std::unordered_map<std::string, std::string> member_aliases;
-  // 群禁言（2250-2252，game_chat_features P1）：成员禁言截止时刻（epoch
-  // 毫秒）；缺省/0 = 未禁言。与群本体同一内存生命周期。
+  // Group mute (2250-2252, game_chat_features P1): mute deadline per
+  // member (epoch ms); absent/0 = not muted. Shares the memory lifetime
+  // of the group itself.
   std::unordered_map<std::string, int64_t> member_mutes;
   std::mutex mu;
 };
@@ -55,9 +58,11 @@ public:
                          const std::vector<std::string>& initial_members,
                          int64_t expires_at_ms = 0);
 
-  // 临时频道（P1）：摘除所有到点（expires_at_ms > 0 且 <= now_ms）的群，
-  // 返回被摘除的群 id。now_ms 显式传入（定时臂传墙钟，测试传确定值钉裁决）；
-  // 无人访问的过期群靠这条回收，读路径的惰性摘除只覆盖被读到的那些。
+  // Temporary channel (P1): remove all groups whose expiry has passed
+  // (expires_at_ms > 0 and <= now_ms), returning the ids removed. now_ms is
+  // passed explicitly (the timer arm passes the wall clock, tests pass a
+  // fixed value to pin the verdict). This reclaims expired groups nobody
+  // accesses; the read path's lazy removal only covers groups actually read.
   std::vector<std::string> SweepExpired(int64_t now_ms);
 
   // Get group info
@@ -79,9 +84,12 @@ public:
   // Check if user is member
   bool IsMember(const std::string& group_id, const std::string& user_id);
 
-  // 防骚扰（game_chat_features P2，2255-2258）：两用户是否共享至少一个存活
-  // 群（到点临时群经 LookupLocked 惰性摘除后不算）。陌生人私聊门的同群
-  // 半边；两人相同恒 true（本人会话本就绕过该门，这里只保证语义自洽）。
+  // Anti-harassment (game_chat_features P2, 2255-2258): whether two users
+  // share at least one live group (expired temporary groups do not count
+  // after LookupLocked removes them lazily). This is the same-group half of
+  // the stranger-DM gate; identical users always return true (the user's
+  // own session already bypasses the gate; this only keeps the semantics
+  // self-consistent).
   bool ShareAnyGroup(const std::string& user_a, const std::string& user_b);
 
   // Get user's groups
@@ -91,27 +99,34 @@ public:
   bool SetMemberRole(const std::string& group_id, const std::string& user_id,
                     chirp::chat::GroupMemberRole role);
 
-  // 群昵称：设置/清除（空串清除）一名成员的显示别名。群或成员不存在返回
-  // false；权限（本人或 MODERATOR+）由 handler 层判定，这里只管存储。
+  // Group nickname: set/clear (empty string clears) a member's display
+  // alias. Returns false if the group or member does not exist; permission
+  // (self or MODERATOR+) is decided in the handler layer — only storage is
+  // handled here.
   bool SetMemberAlias(const std::string& group_id, const std::string& user_id,
                       const std::string& alias);
 
-  // 读取一名成员的群昵称；群/成员不存在或未设置返回空串。
+  // Read a member's group nickname; returns an empty string if the group
+  // or member does not exist, or if no alias is set.
   std::string GetMemberAlias(const std::string& group_id, const std::string& user_id);
 
-  // 群禁言：写入/清除（until_ms <= now 或 <= 0 清除）一名成员的禁言截止
-  // 时刻。群或成员不存在返回 false；权限（MODERATOR+）由 handler 层判定，
-  // 这里只管存储。duration 的上限（30 天）同样在 handler 层。
+  // Group mute: write/clear (until_ms <= now or <= 0 clears) a member's
+  // mute deadline. Returns false if the group or member does not exist;
+  // permission (MODERATOR+) is decided in the handler layer — only storage
+  // is handled here. The duration cap (30 days) also lives in the handler
+  // layer.
   bool SetMemberMute(const std::string& group_id, const std::string& user_id,
                      int64_t until_ms);
 
-  // 读取一名成员的禁言截止时刻；未禁言、已到点（惰性过期：读到过期项顺手
-  // 删除）或群/成员不存在返回 0。
+  // Read a member's mute deadline; returns 0 when not muted, expired
+  // (lazy expiry: reading a stale entry drops it) or the group/member does
+  // not exist.
   int64_t MutedUntil(const std::string& group_id, const std::string& user_id,
                      int64_t now_ms);
 
-  // alias 的服务端上限（码点数，与 chat_validation 的码点计数同口径）；
-  // 超限 handler 层回 INVALID_PARAM。
+  // Server-side bound on alias length in code points (same counting
+  // contract as chat_validation); the handler layer returns INVALID_PARAM
+  // when the bound is exceeded.
   static constexpr size_t kMaxAliasCodePoints = 64;
 
 private:
@@ -120,17 +135,21 @@ private:
   friend struct GroupManagerInternalAccess;
 
   // Wall clock in epoch ms, or the test override when set (0 = wall clock).
-  // 临时频道的到点语义在单测里需要确定性，生产路径永远走墙钟。
+  // Temporary-channel expiry semantics need to be deterministic in unit
+  // tests; the production path always uses the wall clock.
   int64_t NowMs() const;
 
-  // 台账查找 + 临时频道的惰性摘除：命中到点群（expires_at_ms > 0 且
-  // <= NowMs()）视为不存在，顺手从 groups_/user_to_groups_ 摘除并返回
-  // 空。调用方必须持有 mu_。返回的 shared_ptr 与台账解耦（摘除不影响
-  // 其他线程仍持有的引用）。
+  // Ledger lookup plus lazy removal of expired temporary channels: a group
+  // past expiry (expires_at_ms > 0 and <= NowMs()) is treated as absent,
+  // removed from groups_/user_to_groups_ as a side effect, and nullptr is
+  // returned. The caller must hold mu_. The returned shared_ptr is decoupled
+  // from the ledger (removal does not affect references other threads still
+  // hold).
   std::shared_ptr<GroupData> LookupLocked(const std::string& group_id);
 
-  // 摘除一群在 user_to_groups_ 里的反向引用（调用方持有 mu_ 且 group 是
-  // shared_ptr 副本，摘除不影响对象存活）。惰性摘除与周期清扫共用。
+  // Remove a group's reverse references in user_to_groups_ (the caller holds
+  // mu_ and group is a shared_ptr copy, so removal does not affect the
+  // object's lifetime). Shared by lazy removal and the periodic sweep.
   void UnlinkGroupLocked(const std::string& group_id,
                          const std::shared_ptr<GroupData>& group);
 
@@ -144,7 +163,8 @@ private:
   std::mutex mu_;
   std::unordered_map<std::string, std::shared_ptr<GroupData>> groups_;
   std::unordered_map<std::string, std::unordered_set<std::string>> user_to_groups_;
-  // 测试接缝：非 0 时 NowMs() 直接返回该值（单测钉临时频道到点裁决）。
+  // Test seam: when nonzero, NowMs() returns this value directly (unit
+  // tests pin the temporary-channel expiry verdict).
   std::atomic<int64_t> now_override_ms_{0};
 };
 

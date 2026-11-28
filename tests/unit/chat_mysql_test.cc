@@ -69,8 +69,9 @@ StoredMessage ToMySql(const MessageData& msg) {
   return out;
 }
 
-// 最小 MessageStore 实现：不覆写 ExpireBefore——走基类缺省（后端未实现时
-// 返回 0 行，调用方按尽力而为处理）。
+// Minimal MessageStore implementation: does not override ExpireBefore — falls
+// through to the base default (returns 0 rows when the backend is unimplemented,
+// and callers treat that as best-effort).
 class NoExpireStore : public MessageStore {
  public:
   bool Initialize() override { return true; }
@@ -314,8 +315,9 @@ TEST_F(MySqlStoreTest, StoreMessageWritesMetadataAsHexColumn) {
   msg.msg_type = 15;  // COORD_LINK
   msg.timestamp = 1000;
   msg.created_at = 1000;
-  // 含 NUL 与高位字节的 metadata：走 HEX 落库（FetchResults 按 NUL 截断，
-  // 裸 bytes 列读回必损；HEX 列是纯 ASCII，往返无损）。
+  // Metadata containing NUL and high bytes: written via HEX (FetchResults
+  // truncates at NUL, so a raw bytes column would be lossy on read-back; a
+  // HEX column is pure ASCII and round-trips losslessly).
   msg.metadata = std::string("\x0A" "\x03" "m-1" "\x10" "\x05" "\x00" "\xC3", 9);
   EXPECT_TRUE(store.StoreMessage(msg));
 
@@ -325,7 +327,7 @@ TEST_F(MySqlStoreTest, StoreMessageWritesMetadataAsHexColumn) {
   EXPECT_NE(queries.back().find(", metadata)"), std::string::npos);
   EXPECT_NE(queries.back().find("UNHEX('0A036D2D31100500C3')"), std::string::npos);
 
-  // 空 metadata 写 NULL（不产生 UNHEX('')）。
+  // Empty metadata is written as NULL (no UNHEX('') is produced).
   msg.metadata.clear();
   EXPECT_TRUE(store.StoreMessage(msg));
   queries = fake_mysql::TakeQueries();
@@ -337,21 +339,21 @@ TEST_F(MySqlStoreTest, HistoryParsesMetadataHexColumnAndToleratesLegacyRows) {
   auto pool = std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p");
   MySQLMessageStore store(pool);
 
-  // 新 schema：第 12 列 HEX(metadata)——"0A036D2D31" 解回 "\x0A\x03m-1"。
+  // New schema: column 12 is HEX(metadata) — "0A036D2D31" decodes back to "\x0A\x03m-1".
   fake_mysql::PushRows({{"m1", "s", "r", "ch", "0", "15", "c1", "1000", "", "0", "0",
                          "0A036D2D31"}});
   auto history = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(history.size(), 1u);
   EXPECT_EQ(history[0].metadata, std::string("\x0A" "\x03" "m-1", 5));
 
-  // NULL 单元格（空 metadata）→ 空串。
+  // NULL cell (empty metadata) → empty string.
   fake_mysql::PushRows({{"m2", "s", "r", "ch", "0", "15", "c2", "2000", "", "0", "0",
                          std::nullopt}});
   auto null_rows = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(null_rows.size(), 1u);
   EXPECT_TRUE(null_rows[0].metadata.empty());
 
-  // 老库缺列（11 列行）→ 空串容忍。
+  // Legacy DB missing the column (11-column row) → tolerated as empty string.
   fake_mysql::PushRows({{"m3", "s", "r", "ch", "0", "15", "c3", "3000", "", "0", "0"}});
   auto legacy_rows = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(legacy_rows.size(), 1u);
@@ -362,26 +364,26 @@ TEST_F(MySqlStoreTest, HistoryToleratesMalformedMetadataHex) {
   auto pool = std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p");
   MySQLMessageStore store(pool);
 
-  // 小写 HEX 与大写等价：同一字节串，不拒收、不丢数据。
+  // Lowercase HEX is equivalent to uppercase: the same byte string, neither rejected nor lossy.
   fake_mysql::PushRows({{"m1", "s", "r", "ch", "0", "15", "c1", "1000", "", "0", "0",
                          "0a036d2d31"}});
   auto lowercase = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(lowercase.size(), 1u);
   EXPECT_EQ(lowercase[0].metadata, std::string("\x0A" "\x03" "m-1", 5));
 
-  // 奇数字长无法成对：该单元格丢弃，metadata 留空，行照收。
+  // Odd length cannot be paired: that cell is discarded, metadata is left empty, and the row is still accepted.
   fake_mysql::PushRows({{"m2", "s", "r", "ch", "0", "15", "c2", "2000", "", "0", "0", "ABC"}});
   auto odd = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(odd.size(), 1u);
   EXPECT_TRUE(odd[0].metadata.empty());
 
-  // 非 HEX 字符同样丢弃，且不中断整页：同页合法行照常解回。
+  // Non-HEX characters are discarded the same way, without breaking the whole page: valid rows on the same page still decode back.
   fake_mysql::PushRows({{"m3", "s", "r", "ch", "0", "15", "c3", "3000", "", "0", "0", "ZZ"},
                         {"m4", "s", "r", "ch", "0", "15", "c4", "4000", "", "0", "0",
                          "0A036D2D32"}});
   auto mixed = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(mixed.size(), 2u);
-  // GetHistory 按时间正序返回（内部反转），故 m4 在前。
+  // GetHistory returns rows in ascending timestamp order (reversed internally), so m4 comes first.
   EXPECT_EQ(mixed[0].metadata, std::string("\x0A" "\x03" "m-2", 5));
   EXPECT_TRUE(mixed[1].metadata.empty());
 }
@@ -398,7 +400,7 @@ TEST_F(MySqlStoreTest, StoreMessageWritesReplyColumn) {
   msg.channel_type = 0;
   msg.timestamp = 1000;
   msg.created_at = 1000;
-  msg.reply_to_message_id = "m0";  // 消息引用（P1）
+  msg.reply_to_message_id = "m0";  // message reference (P1)
   EXPECT_TRUE(store.StoreMessage(msg));
 
   auto queries = fake_mysql::TakeQueries();
@@ -412,13 +414,13 @@ TEST_F(MySqlStoreTest, HistoryParsesReplyColumnAndToleratesLegacyRows) {
   auto pool = std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p");
   MySQLMessageStore store(pool);
 
-  // 新 schema：第 9 列 reply_to。
+  // New schema: column 9 is reply_to.
   fake_mysql::PushRows({{"m1", "s", "r", "ch", "0", "1", "c1", "1000", "m0"}});
   auto history = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(history.size(), 1u);
   EXPECT_EQ(history[0].reply_to_message_id, "m0");
 
-  // 旧 schema 行（未回填 reply_to 列）按空引用处理。
+  // Legacy schema rows (reply_to column not backfilled) are treated as an empty reference.
   fake_mysql::PushRows({{"m2", "s", "r", "ch", "0", "1", "c2", "2000"}});
   auto legacy = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(legacy.size(), 1u);
@@ -436,11 +438,12 @@ TEST_F(MySqlStoreTest, StoreMessageWritesRecalledColumn) {
   ASSERT_FALSE(queries.empty());
   EXPECT_NE(queries.back().find("INSERT INTO messages"), std::string::npos);
   EXPECT_NE(queries.back().find("is_recalled"), std::string::npos);
-  // 尾三列 = is_recalled, sender_kind, metadata（坐标链接批次后 INSERT 恒带
-  // 12 列；本用例无 metadata，末列按 NULL 收尾）。
+  // The last three columns = is_recalled, sender_kind, metadata (after the
+  // coord-link batch, INSERT always carries 12 columns; this case has no
+  // metadata, so the last column is NULL).
   EXPECT_NE(queries.back().find(", 1, 0, NULL)"), std::string::npos);
 
-  // 未置位时落库为 0（默认未撤回、默认玩家）。
+  // When unset, it is stored as 0 (default: not recalled, default player).
   EXPECT_TRUE(store.StoreMessage(ToMySql(MakeMessage("m2"))));
   queries = fake_mysql::TakeQueries();
   ASSERT_FALSE(queries.empty());
@@ -451,7 +454,7 @@ TEST_F(MySqlStoreTest, StoreMessageWritesSenderKindColumn) {
   auto pool = std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p");
   MySQLMessageStore store(pool);
 
-  // ActorKind 收敛：注入的 NPC 消息落档案时带 sender_kind=2。
+  // ActorKind convergence: injected NPC messages are archived with sender_kind=2.
   StoredMessage npc = ToMySql(MakeMessage("m1"));
   npc.sender_kind = 2;
   EXPECT_TRUE(store.StoreMessage(npc));
@@ -459,7 +462,7 @@ TEST_F(MySqlStoreTest, StoreMessageWritesSenderKindColumn) {
   ASSERT_FALSE(queries.empty());
   EXPECT_NE(queries.back().find("INSERT INTO messages"), std::string::npos);
   EXPECT_NE(queries.back().find("sender_kind"), std::string::npos);
-  // metadata 成为末列后，sender_kind 不再收尾：空 metadata 写 NULL。
+  // After metadata became the last column, sender_kind is no longer the last one: empty metadata is written as NULL.
   EXPECT_NE(queries.back().find(", 0, 2, NULL)"), std::string::npos);
 }
 
@@ -467,13 +470,13 @@ TEST_F(MySqlStoreTest, HistoryParsesSenderKindColumnAndToleratesLegacyRows) {
   auto pool = std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p");
   MySQLMessageStore store(pool);
 
-  // 新 schema：第 11 列 sender_kind。
+  // New schema: column 11 is sender_kind.
   fake_mysql::PushRows({{"m1", "s", "r", "ch", "0", "1", "c1", "1000", "", "0", "2"}});
   auto history = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(history.size(), 1u);
   EXPECT_EQ(history[0].sender_kind, 2);
 
-  // 旧 schema 行（未回填 sender_kind 列）按普通玩家处理。
+  // Legacy schema rows (sender_kind column not backfilled) are treated as an ordinary player.
   fake_mysql::PushRows({{"m2", "s", "r", "ch", "0", "1", "c2", "2000"}});
   auto legacy = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(legacy.size(), 1u);
@@ -484,7 +487,7 @@ TEST_F(MySqlStoreTest, HistoryParsesRecalledColumnAndToleratesLegacyRows) {
   auto pool = std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p");
   MySQLMessageStore store(pool);
 
-  // 新 schema：第 10 列 is_recalled，"1"/"true" 都按已撤回读回。
+  // New schema: column 10 is is_recalled; both "1"/"true" read back as recalled.
   fake_mysql::PushRows({{"m1", "s", "r", "ch", "0", "1", "c1", "1000", "", "1"}});
   auto history = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(history.size(), 1u);
@@ -495,13 +498,13 @@ TEST_F(MySqlStoreTest, HistoryParsesRecalledColumnAndToleratesLegacyRows) {
   ASSERT_EQ(fresh.size(), 1u);
   EXPECT_FALSE(fresh[0].is_recalled);
 
-  // "true" 字面量与 "1" 等价,同样读回为已撤回。
+  // The "true" literal is equivalent to "1" and likewise reads back as recalled.
   fake_mysql::PushRows({{"m4", "s", "r", "ch", "0", "1", "c4", "4000", "", "true"}});
   auto textual = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(textual.size(), 1u);
   EXPECT_TRUE(textual[0].is_recalled);
 
-  // 旧 schema 行（未回填 is_recalled 列）按未撤回处理。
+  // Legacy schema rows (is_recalled column not backfilled) are treated as not recalled.
   fake_mysql::PushRows({{"m3", "s", "r", "ch", "0", "1", "c3", "3000"}});
   auto legacy = store.GetHistory("ch", 0, 0, 10);
   ASSERT_EQ(legacy.size(), 1u);
@@ -517,17 +520,18 @@ TEST_F(MySqlStoreTest, MarkMessageRecalledWritesScopedUpdate) {
   ASSERT_FALSE(queries.empty());
   EXPECT_NE(queries.back().find("UPDATE messages SET is_recalled = 1"),
             std::string::npos);
-  // 墓碑必须连正文一起抹掉：只置位的话历史读回依旧带着原文。
+  // The tombstone must wipe the body as well: setting only the flag would leave the original text in history read-back.
   EXPECT_NE(queries.back().find("content = ''"), std::string::npos);
-  // 双条件精确定位：channel_id 是防御（message_id 全表唯一），防跨会话误标。
+  // The two-condition predicate pins the row: channel_id is defensive (message_id is unique across the table) and prevents marking the wrong conversation.
   EXPECT_NE(queries.back().find("channel_id = 'ch1'"), std::string::npos);
   EXPECT_NE(queries.back().find("message_id = 'm1'"), std::string::npos);
 
   fake_mysql::PushQueryError("update failed");
   EXPECT_FALSE(store.MarkMessageRecalled("ch1", "m1"));
 
-  // 池中留有现成连接时 GetConnection 直接复用，SetConnectShouldFail 拦不住；
-  // 换全新池让池构造与现场补连都失败，按不可用回 false。
+  // With a ready connection in the pool, GetConnection reuses it and
+  // SetConnectShouldFail cannot block that; a fresh pool makes both pool
+  // construction and on-demand connect fail, so it returns false as unavailable.
   fake_mysql::SetConnectShouldFail(true);
   MySQLMessageStore dead_store(std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p"));
   EXPECT_FALSE(dead_store.MarkMessageRecalled("ch1", "m1"));
@@ -536,8 +540,9 @@ TEST_F(MySqlStoreTest, MarkMessageRecalledWritesScopedUpdate) {
 TEST_F(MySqlStoreTest, InitializeToleratesAlterFailure) {
   auto pool = std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p");
   MySQLMessageStore store(pool);
-  // 老库幂等补列：ALTER 失败（列已存在是最常见原因）只记日志，不判
-  // 初始化失败——三张 CREATE TABLE 仍全部成功。
+  // Idempotent column backfill for old DBs: an ALTER failure (most often the
+  // column already exists) is only logged, not treated as an init failure —
+  // all three CREATE TABLE statements still succeed.
   fake_mysql::FailQueriesMatching("ALTER TABLE messages");
   EXPECT_TRUE(store.Initialize());
 }
@@ -560,9 +565,10 @@ TEST_F(MySqlStoreTest, MessageExistsChecksChannelAndMessage) {
   fake_mysql::PushQueryError("select failed");
   EXPECT_FALSE(store.MessageExists("ch1", "m1"));
 
-  // 池中留有现成连接时 GetConnection 直接复用、不走 Connect，所以
-  // SetConnectShouldFail 对旧池形同虚设；换全新池让池构造与现场补连
-  // 都失败，GetConnection 返回 null，MessageExists 按不可用回 false。
+  // With a ready connection in the pool, GetConnection reuses it without
+  // calling Connect, so SetConnectShouldFail has no effect on the old pool;
+  // a fresh pool makes both pool construction and on-demand connect fail,
+  // GetConnection returns null, and MessageExists returns false as unavailable.
   fake_mysql::SetConnectShouldFail(true);
   MySQLMessageStore dead_store(std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p"));
   EXPECT_FALSE(dead_store.MessageExists("ch1", "m1"));
@@ -659,12 +665,14 @@ TEST_F(HybridStoreTest, MessageDataSerializationRoundTrip) {
   EXPECT_EQ(parsed.message_id, "m1");
   EXPECT_EQ(parsed.channel_id, "ch1");
   EXPECT_EQ(parsed.content, "hello m1");
-  // 消息引用（P1）：引用 ID 随序列化往返，不因存储落盘而丢失。
+  // Message reference (P1): the reference ID survives serialization and is not lost when persisted.
   EXPECT_EQ(parsed.reply_to_message_id, "m0");
-  // 撤回墓碑（P0）：默认未撤回；置位后随序列化往返，历史读回据此渲染墓碑。
+  // Recall tombstone (P0): not recalled by default; when set it survives
+  // serialization, and history read-back uses it to render the tombstone.
   EXPECT_FALSE(parsed.is_recalled);
-  // 发送者类型（ActorKind 收敛）：注入侧的 NPC/SERVICE 值随序列化往返，
-  // Redis 镜像与 MySQL 档案两层读回都不降级成玩家。
+  // Sender kind (ActorKind convergence): injected NPC/SERVICE values survive
+  // serialization, and neither the Redis mirror nor the MySQL archive read-back
+  // degrades them to player.
   EXPECT_EQ(parsed.sender_kind, 0);
   msg.is_recalled = true;
   msg.sender_kind = 2;  // SENDER_NPC
@@ -691,11 +699,13 @@ TEST_F(HybridStoreTest, InitializeToleratesDeadRedisAndMysqlFailures) {
     }());
   EXPECT_FALSE(dead_redis.Initialize());
 
-  // 真 PING 探针(有限重试后)的 MySQL-only 降级路径:mysql 可连(fake 恢
-  // 复正常)+ redis 死端口 → 重试 3 次全失败,Initialize 仍返回 true,只打
-  // 一行 Warn。旧探针 Get("ping") 是 GET 恒空键,无论 redis 死活都走 Warn,
-  // 这行曾被无意覆盖;探针修正后由本用例确定性钉住(不依赖环境里有没有真
-  // redis)。
+  // MySQL-only degraded path of the real PING probe (after bounded retries):
+  // mysql connects (the fake is back to normal) + redis dead port → all 3
+  // retries fail, Initialize still returns true and only emits one Warn line.
+  // The old probe Get("ping") was a GET on a key that is always empty, which
+  // hit the Warn path regardless of whether redis was alive; that line was
+  // once overwritten by accident. Now that the probe is fixed, this case pins
+  // the behavior deterministically (no dependency on a real redis being present).
   fake_mysql::SetConnectShouldFail(false);
   HybridMessageStore redis_dead_mysql_ok(io_, [] {
     MessageStoreConfig cfg;
@@ -728,8 +738,8 @@ TEST_F(HybridStoreTest, StoreMessageWritesHistoryTiersOnly) {
 
 TEST_F(HybridStoreTest, MessageDataSerializationCarriesMetadata) {
   MessageData msg = MakeMessage("m1");
-  // 坐标链接（P1）：COORD_LINK + CoordMetadata 序列化字节（map_id="m-1", x=5）
-  // 随存储往返。
+  // Coord link (P1): the serialized bytes of COORD_LINK + CoordMetadata (map_id="m-1", x=5)
+  // survive the storage round-trip.
   msg.msg_type = 15;  // COORD_LINK
   msg.metadata = std::string("\x0A" "\x03" "m-1" "\x10" "\x05", 7);
   const std::string blob = msg.SerializeAsString();
@@ -737,7 +747,7 @@ TEST_F(HybridStoreTest, MessageDataSerializationCarriesMetadata) {
   ASSERT_TRUE(parsed.ParseFromArray(blob.data(), static_cast<int>(blob.size())));
   EXPECT_EQ(parsed.msg_type, 15);
   EXPECT_EQ(parsed.metadata, msg.metadata);
-  // 空 metadata：往返后仍是空。
+  // Empty metadata: still empty after the round-trip.
   MessageData plain = MakeMessage("m2");
   ASSERT_TRUE(parsed.ParseFromArray(plain.SerializeAsString().data(),
                                     static_cast<int>(plain.SerializeAsString().size())));
@@ -761,8 +771,9 @@ TEST_F(HybridStoreTest, StoreMessageAsyncRetriesTransientMysqlFailure) {
   ASSERT_TRUE(store_->Initialize());
   fake_mysql::TakeQueries();  // drain the init DDL log
 
-  // 首次 INSERT 失败、重试落库（评审 P1-3「对持久化失败提供重试」）：回调
-  // 必须等重试成功后才报 ok，且失败痕迹（重试次数）体现在查询日志里。
+  // First INSERT fails, retry persists (review P1-3 "provide retries for
+  // persistence failures"): the callback must not report ok until the retry
+  // succeeds, and the failure trace (retry count) shows up in the query log.
   fake_mysql::PushQueryError("transient insert failure");
   std::promise<bool> done;
   auto future = done.get_future();
@@ -786,8 +797,10 @@ TEST_F(HybridStoreTest, StoreMessageAsyncReportsFailureAfterRetriesExhausted) {
   ASSERT_TRUE(store_->Initialize());
   fake_mysql::TakeQueries();  // drain the init DDL log
 
-  // 冷层写彻底失败（评审 P1-3「明确区分已受理/已持久化」）：回调必须如实报
-  // false、失败计数可见，且重试次数等于配置的 attempts（缺省 3）。
+  // Cold-tier write fails outright (review P1-3 "distinguish accepted from
+  // persisted"): the callback must faithfully report false, the failure
+  // counter must be visible, and the retry count must equal the configured
+  // attempts (default 3).
   fake_mysql::FailQueriesMatching("INSERT INTO messages");
   std::promise<bool> done;
   auto future = done.get_future();
@@ -808,9 +821,12 @@ TEST_F(HybridStoreTest, StoreMessageAsyncReportsFailureAfterRetriesExhausted) {
 }
 
 TEST_F(HybridStoreTest, StoreMessageAsyncReportsDeadRedisHotTierMiss) {
-  // 热层写失败原先被静默忽略（评审 P1-3）：Redis 拒写时回调仍如实报冷层
-  // 结果（真值），但失败必须有日志与计数以外的可见面——这里锁「回调不受
-  // 热层失败污染」的语义（与同步 StoreMessage 同口径：冷层是真相）。
+  // Hot-tier write failures were once silently ignored (review P1-3): when
+  // Redis refuses the write, the callback still faithfully reports the cold
+  // tier's result (the truth), but the failure must have a visible surface
+  // beyond logs and counters — this pins the contract that the callback is
+  // not tainted by hot-tier failure (same contract as synchronous
+  // StoreMessage: the cold tier is the truth).
   fake_mysql::TakeQueries();  // drain the init DDL log
   MessageStoreConfig cfg;
   cfg.redis_port = 1;  // nothing listens on tcpmux
@@ -831,8 +847,9 @@ TEST_F(HybridStoreTest, StoreMessageAsyncReportsDeadRedisHotTierMiss) {
 TEST_F(HybridStoreTest, StoreMessageAsyncCarriesSenderKindToColdTier) {
   ASSERT_TRUE(store_->Initialize());
 
-  // 异步路径的 StoredMessage 组装曾漏 sender_kind：NPC 注入经
-  // StoreMessageAsync 落库时该列恒为默认 0，冷层读回丢种类。
+  // The async path once forgot sender_kind when assembling StoredMessage:
+  // when an NPC injection was persisted via StoreMessageAsync, that column
+  // stayed at the default 0 and the cold-tier read-back lost the kind.
   MessageData npc = MakeMessage("m1", "ch1", 1000, "r1");
   npc.sender_kind = 2;
 
@@ -846,15 +863,17 @@ TEST_F(HybridStoreTest, StoreMessageAsyncCarriesSenderKindToColdTier) {
   auto queries = fake_mysql::TakeQueries();
   ASSERT_FALSE(queries.empty());
   EXPECT_NE(queries.back().find("INSERT INTO messages"), std::string::npos);
-  // metadata 列尾随 sender_kind 之后（末列）：空 metadata 写 NULL 收尾。
+  // The metadata column trails sender_kind as the last column: empty metadata is written as NULL.
   EXPECT_NE(queries.back().find(", 0, 2, NULL)"), std::string::npos);
 }
 
 TEST_F(HybridStoreTest, StoreMessageAsyncCarriesMetadataToColdTier) {
   ASSERT_TRUE(store_->Initialize());
 
-  // 异步路径与同步路径同字段集：漏拷 metadata 会让 COORD_LINK 消息的
-  // 坐标只活在 Redis 热层，冷层（MySQL 档案）读回降级成空坐标。
+  // The async path carries the same field set as the sync path: dropping the
+  // metadata copy would let a COORD_LINK message's coordinates live only in
+  // the Redis hot tier, degrading the cold-tier (MySQL archive) read-back to
+  // empty coordinates.
   MessageData coord = MakeMessage("m1", "ch1", 1000, "r1");
   coord.msg_type = 15;  // COORD_LINK
   coord.metadata = std::string("\x0A" "\x03" "m-1" "\x10" "\x05", 7);
@@ -922,21 +941,21 @@ TEST_F(HybridStoreTest, GetHistoryV2CursorPagination) {
 TEST_F(HybridStoreTest, HasMessageResolvesHotTierThenMysqlColdTier) {
   ASSERT_TRUE(store_->Initialize());
 
-  // 热层命中：StoreMessage 同步写 Redis，刚发出的消息立即可作引用目标。
+  // Hot-tier hit: StoreMessage writes Redis synchronously, so a just-sent message is immediately usable as a reference target.
   MessageData hot = MakeMessage("m1", "ch1", 1000);
   hot.reply_to_message_id = "m0";
   ASSERT_TRUE(store_->StoreMessage(hot));
   EXPECT_TRUE(store_->HasMessage("ch1", "m1"));
 
-  // 热层未命中（其他频道）→ 落 MySQL 冷层：无行 → 不存在。
+  // Hot-tier miss (another channel) → falls through to the MySQL cold tier: no row → does not exist.
   fake_mysql::PushRows({});
   EXPECT_FALSE(store_->HasMessage("ch2", "m1"));
 
-  // 热层未命中、冷层命中（已从 Redis 列表老化的消息仍可被引用）。
+  // Hot-tier miss, cold-tier hit (a message already aged out of the Redis list can still be referenced).
   fake_mysql::PushRows({{"1"}});
   EXPECT_TRUE(store_->HasMessage("ch3", "m-aged"));
 
-  // 空参数守卫。
+  // Empty-argument guard.
   EXPECT_FALSE(store_->HasMessage("", "m1"));
   EXPECT_FALSE(store_->HasMessage("ch1", ""));
 }
@@ -944,7 +963,7 @@ TEST_F(HybridStoreTest, HasMessageResolvesHotTierThenMysqlColdTier) {
 TEST_F(HybridStoreTest, GetHistoryMysqlMergeCarriesReply) {
   ASSERT_TRUE(store_->Initialize());
 
-  // 热层只有一条；limit 要求两条 → 触发 MySQL 回退合并。
+  // The hot tier has only one message; limit asks for two → triggers MySQL fallback merge.
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m2", "ch", 2000)));
   fake_mysql::PushRows({{"m1", "s", "r", "ch", "0", "0", "hello m1", "1000", "m0"}});
   auto page = store_->GetHistory("ch", 0, 0, 2);
@@ -964,8 +983,9 @@ TEST_F(HybridStoreTest, GetHistoryMysqlMergeCarriesReply) {
 TEST_F(HybridStoreTest, GetHistoryMysqlMergeCarriesSenderKind) {
   ASSERT_TRUE(store_->Initialize());
 
-  // 热层一条玩家消息（Redis blob 全字段往返）；MySQL 冷层一条 NPC 注入
-  // （11 列新 schema）→ 合并页两侧 sender_kind 都不丢。
+  // One player message in the hot tier (full-field Redis blob round-trip); one
+  // NPC injection in the MySQL cold tier (11-column new schema) → sender_kind
+  // is preserved on both sides of the merged page.
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m2", "ch", 2000)));
   fake_mysql::PushRows({{"m1", "s", "r", "ch", "0", "0", "hello m1", "1000",
                          "", "0", "2"}});
@@ -973,9 +993,9 @@ TEST_F(HybridStoreTest, GetHistoryMysqlMergeCarriesSenderKind) {
   ASSERT_EQ(page.size(), 2u);
   for (const auto& m : page) {
     if (m.message_id == "m1") {
-      EXPECT_EQ(m.sender_kind, 2);  // NPC，冷层档案带出
+      EXPECT_EQ(m.sender_kind, 2);  // NPC, carried from the cold-tier archive
     } else if (m.message_id == "m2") {
-      EXPECT_EQ(m.sender_kind, 0);  // 玩家，热层镜像带出
+      EXPECT_EQ(m.sender_kind, 0);  // player, carried from the hot-tier mirror
     }
   }
 }
@@ -983,8 +1003,9 @@ TEST_F(HybridStoreTest, GetHistoryMysqlMergeCarriesSenderKind) {
 TEST_F(HybridStoreTest, GetHistoryMysqlMergeCarriesMetadata) {
   ASSERT_TRUE(store_->Initialize());
 
-  // 热层一条普通消息（Redis blob 全字段往返）；MySQL 冷层一条 COORD_LINK
-  // （12 列新 schema，第 12 列 HEX(metadata)）→ 合并页两侧 metadata 都不丢。
+  // One plain message in the hot tier (full-field Redis blob round-trip); one
+  // COORD_LINK in the MySQL cold tier (12-column new schema, column 12 is
+  // HEX(metadata)) → metadata is preserved on both sides of the merged page.
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m2", "ch", 2000)));
   fake_mysql::PushRows({{"m1", "s", "r", "ch", "0", "15", "hello m1", "1000",
                          "", "0", "0", "0A036D2D31"}});
@@ -993,7 +1014,7 @@ TEST_F(HybridStoreTest, GetHistoryMysqlMergeCarriesMetadata) {
   for (const auto& m : page) {
     if (m.message_id == "m1") {
       EXPECT_EQ(m.msg_type, 15);
-      EXPECT_EQ(m.metadata, std::string("\x0A" "\x03" "m-1", 5));  // 坐标字节，冷层档案带出
+      EXPECT_EQ(m.metadata, std::string("\x0A" "\x03" "m-1", 5));  // coordinate bytes, carried from the cold-tier archive
     } else if (m.message_id == "m2") {
       EXPECT_TRUE(m.metadata.empty());
     }
@@ -1005,12 +1026,12 @@ TEST_F(HybridStoreTest, RecallTombstoneRewritesHotTierInPlace) {
 
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m1", "ch1", 1000)));
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m2", "ch1", 2000)));
-  // 畸形历史条目（如旧版本写入的脏数据）被扫墓循环跳过，不被改写也不中断。
+  // Malformed history entries (e.g. dirty data written by an older version) are skipped by the scan loop, neither rewritten nor fatal.
   redis_->PushDirect("chirp:chat:history:ch1", "garbage-not-proto");
 
   EXPECT_TRUE(store_->MarkMessageRecalled("ch1", "m1"));
 
-  // 热层原位改写：列表仍三条、顺序不动，只有 m1 带墓碑。
+  // Hot-tier rewrite in place: the list still has three entries in the same order, only m1 carries a tombstone.
   const auto blobs = redis_->ListDirect("chirp:chat:history:ch1");
   ASSERT_EQ(blobs.size(), 3u);
   MessageData first;
@@ -1019,13 +1040,13 @@ TEST_F(HybridStoreTest, RecallTombstoneRewritesHotTierInPlace) {
   ASSERT_TRUE(second.ParseFromArray(blobs[1].data(), static_cast<int>(blobs[1].size())));
   EXPECT_EQ(first.message_id, "m1");
   EXPECT_TRUE(first.is_recalled);
-  EXPECT_TRUE(first.content.empty());  // 墓碑=置位+抹除,只置位等于原文还在存档里
+  EXPECT_TRUE(first.content.empty());  // a tombstone = flag + erasure; flag only would leave the original text in the archive
   EXPECT_EQ(second.message_id, "m2");
   EXPECT_FALSE(second.is_recalled);
   EXPECT_EQ(second.content, "hello m2");
   EXPECT_EQ(blobs[2], "garbage-not-proto");
 
-  // 冷层同步置位并抹除：MySQL 侧收到双条件 UPDATE（含 content 清空）。
+  // Cold tier also flagged and erased: MySQL receives the two-condition UPDATE (including clearing content).
   auto queries = fake_mysql::TakeQueries();
   bool saw_update = false;
   for (const auto& q : queries) {
@@ -1036,7 +1057,7 @@ TEST_F(HybridStoreTest, RecallTombstoneRewritesHotTierInPlace) {
   }
   EXPECT_TRUE(saw_update);
 
-  // 幂等：重复撤回不再重写热层（已置位即跳过 LSet），仍回 true。
+  // Idempotence: a repeated recall does not rewrite the hot tier (LSet is skipped when the flag is already set), and still returns true.
   EXPECT_TRUE(store_->MarkMessageRecalled("ch1", "m1"));
   const auto after = redis_->ListDirect("chirp:chat:history:ch1");
   ASSERT_EQ(after.size(), 3u);
@@ -1044,7 +1065,7 @@ TEST_F(HybridStoreTest, RecallTombstoneRewritesHotTierInPlace) {
 }
 
 TEST_F(HybridStoreTest, RecallTombstoneSweepsBodyOutOfHistoryReadback) {
-  // 撤回的验收语义:GET_HISTORY 不再返回原文,只返回「这条已被撤回」的事实。
+  // Acceptance contract for recall: GET_HISTORY no longer returns the original text, only the fact that the message was recalled.
   ASSERT_TRUE(store_->Initialize());
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m1", "ch1", 1000)));
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m2", "ch1", 2000)));
@@ -1066,8 +1087,9 @@ TEST_F(HybridStoreTest, RecallTombstoneSweepsBodyOutOfHistoryReadback) {
 }
 
 TEST_F(HybridStoreTest, RecallTombstoneReportsHotTierFailure) {
-  // 热层拒写（LSET 一律 -ERR），其余命令走同一份内存态：返回 false 时冷层
-  // UPDATE 仍已发出，热层条目保持未置位。
+  // The hot tier refuses writes (LSET always returns -ERR), while other
+  // commands use the same in-memory state: when false is returned, the cold
+  // tier UPDATE has still been issued and the hot-tier entry remains unflagged.
   chirp_test::InMemoryRedis hot;
   chirp_test::FakeRedisServer no_lset(
       [&hot](const std::vector<std::string>& args) {
@@ -1093,7 +1115,7 @@ TEST_F(HybridStoreTest, RecallTombstoneFailsWhenColdTierFails) {
   ASSERT_TRUE(store_->Initialize());
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m1", "ch1", 1000)));
 
-  // 冷层 UPDATE 失败必须让调用方看到失败——热层置位成功不吞掉冷层故障。
+  // A cold-tier UPDATE failure must be visible to the caller — a successful hot-tier flag must not swallow the cold-tier fault.
   fake_mysql::PushQueryError("update failed");
   EXPECT_FALSE(store_->MarkMessageRecalled("ch1", "m1"));
   const auto blobs = redis_->ListDirect("chirp:chat:history:ch1");
@@ -1132,9 +1154,10 @@ TEST_F(HybridStoreTest, OfflineQueueOperations) {
 }
 
 TEST_F(HybridStoreTest, OfflineQueueSplitsByDeviceSlot) {
-  // P1-5 余项第二块(per-device 拆分,Hybrid 形态):default 共享桶保持遗留
-  // 键形(零迁移),设备桶 = 遗留键 + ":slot";Get/Pop 弹本端桶 ∪ default;
-  // 撤回清理(PurgeOfflineByMessageId)扫全设备桶。
+  // P1-5 remainder, part two (per-device split, Hybrid form): the default
+  // shared bucket keeps the legacy key shape (zero migration); device bucket =
+  // legacy key + ":slot"; Get/Pop pop this device's bucket ∪ default;
+  // recall cleanup (PurgeOfflineByMessageId) sweeps all device buckets.
   ASSERT_TRUE(store_->Initialize());
 
   EXPECT_TRUE(store_->AddOfflineMessage("r1", chirp::chat::kDefaultOfflineSlot,
@@ -1144,22 +1167,22 @@ TEST_F(HybridStoreTest, OfflineQueueSplitsByDeviceSlot) {
   EXPECT_TRUE(store_->AddOfflineMessage("r1", "web",
                                         MakeMessage("m-web", "ch", 3000, "r1").SerializeAsString()));
 
-  // ios 端视角:本端桶 + default 共享桶,web 桶不可见。
+  // View from the ios side: local bucket + default shared bucket; the web bucket is invisible.
   auto ios_view = store_->GetOfflineMessages("r1", "ios");
   ASSERT_EQ(ios_view.size(), 2u);
 
-  // web 端 Pop:自己的设备桶 + default 共享桶(Get 只读不弹,default 仍在)。
+  // Pop from the web side: its own device bucket + default shared bucket (Get only reads and does not pop, so default remains).
   auto web_popped = store_->PopOfflineMessages("r1", "web");
   ASSERT_EQ(web_popped.size(), 2u);
   EXPECT_EQ(web_popped[0].message_id, "m-web");
   EXPECT_EQ(web_popped[1].message_id, "m-shared");
 
-  // 撤回清理扫设备桶:message_id 全局唯一,跨桶命中。
+  // Recall cleanup sweeps device buckets: message_id is globally unique, so a hit may land in any bucket.
   EXPECT_EQ(store_->PurgeOfflineByMessageId("r1", "m-ios"), 1u);
   EXPECT_TRUE(store_->GetOfflineMessages("r1", "ios").empty());
 
-  // Clear 同一只桶范围(本端桶 ∪ default):清 ios 连 default 一起清,
-  // 不触其他用户。
+  // Clear the same single-bucket scope (local bucket ∪ default): clearing ios also clears the default bucket,
+  // without touching other users.
   EXPECT_TRUE(store_->AddOfflineMessage("r1", "ios",
                                         MakeMessage("m-ios2", "ch", 4000, "r1").SerializeAsString()));
   EXPECT_TRUE(store_->AddOfflineMessage("r2", chirp::chat::kDefaultOfflineSlot,
@@ -1199,8 +1222,9 @@ TEST_F(HybridStoreTest, OfflineQueueFallsBackToMemoryWhenRedisDown) {
   EXPECT_FALSE(dead_redis.ClearOfflineMessages("r2", chirp::chat::kDefaultOfflineSlot));  // Redis Del still fails...
   EXPECT_TRUE(dead_redis.GetOfflineMessages("r2", chirp::chat::kDefaultOfflineSlot).empty());  // ...but fallback is gone.
 
-  // per-device 拆分:回退内存桶按全键分桶(设备桶与 default 互不干扰),
-  // 撤回清理按前缀扫全设备桶。无关用户(r0)的桶不被牵连。
+  // per-device split: the in-memory fallback buckets are keyed by full key
+  // (device buckets and default do not interfere); recall cleanup sweeps all
+  // device buckets by prefix. An unrelated user's (r0) bucket is untouched.
   EXPECT_FALSE(dead_redis.AddOfflineMessage("r0", chirp::chat::kDefaultOfflineSlot,
                                             MakeMessage("m0", "ch", 9, "r0").SerializeAsString()));
   EXPECT_FALSE(dead_redis.AddOfflineMessage("r3", "ios",
@@ -1211,9 +1235,9 @@ TEST_F(HybridStoreTest, OfflineQueueFallsBackToMemoryWhenRedisDown) {
   EXPECT_EQ(dead_redis.GetOfflineMessages("r3", "ios").size(), 1u);
   EXPECT_EQ(dead_redis.PurgeOfflineByMessageId("r3", "mw"), 1u);
   EXPECT_TRUE(dead_redis.GetOfflineMessages("r3", "web").empty());
-  EXPECT_EQ(dead_redis.GetOfflineMessages("r3", "ios").size(), 1u);  // iOS 桶不受牵连
+  EXPECT_EQ(dead_redis.GetOfflineMessages("r3", "ios").size(), 1u);  // the iOS bucket is unaffected
   EXPECT_EQ(dead_redis.GetOfflineMessages("r0", chirp::chat::kDefaultOfflineSlot).size(),
-            1u);  // 前缀外用户的桶原样
+            1u);  // a bucket outside the prefix is left as-is
 }
 
 TEST_F(HybridStoreTest, OfflineFallbackQueueIsCappedPerUser) {
@@ -1272,11 +1296,12 @@ TEST_F(HybridStoreTest, RemoveOfflineMessageDropsRedisAndFallbackCopies) {
   EXPECT_TRUE(dead_redis.RemoveOfflineMessage("r3", chirp::chat::kDefaultOfflineSlot, a));
 }
 
-// 撤回的离线半边：只有 message_id，没有原始字节，所以按 id 扫队列回收。
+// The offline half of recall: there is only a message_id and no original
+// bytes, so reclamation scans the queues by id.
 TEST_F(HybridStoreTest, PurgeOfflineByMessageIdSweepsRedisAndFallbackCopies) {
   ASSERT_TRUE(store_->Initialize());
 
-  // Redis 队列：命中回收一条，非命中的原样留下。
+  // Redis queue: a hit reclaims one entry; non-hits are left as-is.
   EXPECT_TRUE(store_->AddOfflineMessage("r1", chirp::chat::kDefaultOfflineSlot, MakeMessage("m1", "ch", 1000, "r1").SerializeAsString()));
   EXPECT_TRUE(store_->AddOfflineMessage("r1", chirp::chat::kDefaultOfflineSlot, MakeMessage("m2", "ch", 2000, "r1").SerializeAsString()));
   EXPECT_EQ(store_->PurgeOfflineByMessageId("r1", "m1"), 1u);
@@ -1284,16 +1309,16 @@ TEST_F(HybridStoreTest, PurgeOfflineByMessageIdSweepsRedisAndFallbackCopies) {
   ASSERT_EQ(remaining.size(), 1u);
   EXPECT_EQ(remaining[0].message_id, "m2");
 
-  // 不存在的 id：什么都不删。
+  // A nonexistent id: nothing is deleted.
   EXPECT_EQ(store_->PurgeOfflineByMessageId("r1", "m-gone"), 0u);
-  // 没有队列的用户：什么都不动。
+  // A user with no queue: nothing changes.
   EXPECT_EQ(store_->PurgeOfflineByMessageId("nobody", "m1"), 0u);
 
-  // 空参数早退：撤回请求不带 id 时不扫队列。
+  // Empty-argument early return: a recall request without an id does not scan the queue.
   EXPECT_EQ(store_->PurgeOfflineByMessageId("", "m2"), 0u);
   EXPECT_EQ(store_->PurgeOfflineByMessageId("r1", ""), 0u);
 
-  // Redis-down 回退队列：逐条解析比对，末条删除后用户映射一并消失。
+  // Redis-down fallback queue: parse and compare entry by entry; once the last entry is deleted, the user mapping disappears with it.
   MessageStoreConfig cfg;
   cfg.redis_port = 1;
   HybridMessageStore dead_redis(io_, cfg);
@@ -1305,7 +1330,7 @@ TEST_F(HybridStoreTest, PurgeOfflineByMessageIdSweepsRedisAndFallbackCopies) {
   EXPECT_EQ(left[0].message_id, "ma");
   EXPECT_EQ(dead_redis.PurgeOfflineByMessageId("r2", "ma"), 1u);
   EXPECT_TRUE(dead_redis.GetOfflineMessages("r2", chirp::chat::kDefaultOfflineSlot).empty());
-  // 队列已空（映射已回收）：再 purge 同一 id 返回 0。
+  // The queue is already empty (the mapping was reclaimed): purging the same id again returns 0.
   EXPECT_EQ(dead_redis.PurgeOfflineByMessageId("r2", "ma"), 0u);
 }
 
@@ -1344,28 +1369,31 @@ TEST_F(HybridStoreTest, PendingDeliveriesFilterByExpiry) {
   EXPECT_EQ(due[0].message_id, "m1");
 }
 
-// 畸形投递状态值（共享 Redis 里可能混入旧版本/脏数据）不回退成默认信息，
-// 也不在 io 线程上爆 stoll。四类坏值全覆盖 ParseI64 的两个失败出口
-// （end==begin、errno==ERANGE）以及 colon2 缺失的短路。
+// Malformed delivery-status values (an older version or dirty data may have
+// leaked into the shared Redis) do not fall back to default info, and do not
+// blow up stoll on the io thread. The four kinds of bad values cover both of
+// ParseI64's failure exits (end==begin, errno==ERANGE) plus the short-circuit
+// when colon2 is missing.
 TEST_F(HybridStoreTest, MalformedDeliveryStatusValuesFallBackToDefaults) {
   ASSERT_TRUE(store_->Initialize());
 
-  // 非数字前缀：ParseI64 end==begin —— status 侧（&& 短路，秒数不再解析）。
+  // Non-numeric prefix: ParseI64 end==begin on the status side (&& short-circuits, so the seconds are not parsed).
   redis_->SetDirect("chirp:chat:delivery:m1:r1", "abc:123");
   auto a = store_->GetDeliveryStatus("m1", "r1");
   ASSERT_TRUE(a.has_value());
   EXPECT_EQ(a->status, chirp::chat::DeliveryState::kPending);
   EXPECT_EQ(a->created_at, 0);
 
-  // 非数字后缀：ParseI64 end==begin —— created_at 侧。两段必须同时解析
-  // 成功才赋值，任一失败都整体退回默认 info（status 不吃前缀的 5）。
+  // Non-numeric suffix: ParseI64 end==begin on the created_at side. Both
+  // segments must parse successfully before anything is assigned; either
+  // failure falls back wholesale to default info (status does not keep the leading 5).
   redis_->SetDirect("chirp:chat:delivery:m2:r1", "5:zzz");
   auto b = store_->GetDeliveryStatus("m2", "r1");
   ASSERT_TRUE(b.has_value());
   EXPECT_EQ(b->status, chirp::chat::DeliveryState::kPending);
   EXPECT_EQ(b->created_at, 0);
 
-  // 数值溢出：strtoll 置 errno==ERANGE。
+  // Numeric overflow: strtoll sets errno==ERANGE.
   redis_->SetDirect("chirp:chat:delivery:m3:r1",
                     "5:99999999999999999999");
   auto c = store_->GetDeliveryStatus("m3", "r1");
@@ -1373,7 +1401,7 @@ TEST_F(HybridStoreTest, MalformedDeliveryStatusValuesFallBackToDefaults) {
   EXPECT_EQ(c->status, chirp::chat::DeliveryState::kPending);
   EXPECT_EQ(c->created_at, 0);
 
-  // 只有两段、没有第三个冒号：两段解析成功照常赋值，last_error 短路不解析。
+  // Only two segments, no third colon: both parse successfully and are assigned as usual; last_error short-circuits and is not parsed.
   redis_->SetDirect("chirp:chat:delivery:m4:r1", "5:123");
   auto d = store_->GetDeliveryStatus("m4", "r1");
   ASSERT_TRUE(d.has_value());
@@ -1381,7 +1409,7 @@ TEST_F(HybridStoreTest, MalformedDeliveryStatusValuesFallBackToDefaults) {
   EXPECT_EQ(d->created_at, 123);
   EXPECT_TRUE(d->last_error.empty());
 
-  // 空字段：status 侧空串走 ParseI64 的 empty 早退；created_at 侧空串同理。
+  // Empty fields: an empty string on the status side takes ParseI64's empty early exit; likewise for the created_at side.
   redis_->SetDirect("chirp:chat:delivery:m5:r1", ":123");
   auto e = store_->GetDeliveryStatus("m5", "r1");
   ASSERT_TRUE(e.has_value());
@@ -1394,14 +1422,14 @@ TEST_F(HybridStoreTest, MalformedDeliveryStatusValuesFallBackToDefaults) {
   EXPECT_EQ(f->status, chirp::chat::DeliveryState::kPending);
   EXPECT_EQ(f->created_at, 0);
 
-  // 第三段存在但为空：last_error 置空串而非保持短路。
+  // The third segment exists but is empty: last_error is set to an empty string rather than staying short-circuited.
   redis_->SetDirect("chirp:chat:delivery:m7:r1", "5:123:");
   auto g = store_->GetDeliveryStatus("m7", "r1");
   ASSERT_TRUE(g.has_value());
   EXPECT_EQ(g->status, static_cast<chirp::chat::DeliveryState>(5));
   EXPECT_TRUE(g->last_error.empty());
 
-  // 超过 SSO 阈值的 status 字段：substr 临时串走堆分配路径后照常解析。
+  // A status field beyond the SSO threshold: the substr temporary goes through the heap-allocation path and still parses normally.
   redis_->SetDirect("chirp:chat:delivery:m8:r1", "12345678901234567:123");
   auto h = store_->GetDeliveryStatus("m8", "r1");
   ASSERT_TRUE(h.has_value());
@@ -1409,38 +1437,40 @@ TEST_F(HybridStoreTest, MalformedDeliveryStatusValuesFallBackToDefaults) {
   EXPECT_EQ(h->created_at, 123);
 }
 
-// HasMessage 热层扫描对历史列表里的脏条目免疫：解析失败的字节、
-// id 不匹配的合法消息都只是跳过；只有精确 id 命中才返回 true。
+// HasMessage's hot-tier scan is immune to dirty entries in the history list:
+// unparseable bytes and valid messages with mismatching ids are both simply
+// skipped; only an exact id hit returns true.
 TEST_F(HybridStoreTest, HasMessageSkipsCorruptAndMismatchedHistoryEntries) {
   ASSERT_TRUE(store_->Initialize());
 
-  // 队列里只有脏数据（解析失败）和别的消息（id 不符）：全部跳过 → 返回 false。
+  // The queue holds only dirty data (parse failure) and another message (id mismatch): all are skipped → false.
   redis_->PushDirect("chirp:chat:history:ch9", "garbage-not-proto");
   redis_->PushDirect("chirp:chat:history:ch9",
                      MakeMessage("m-other", "ch9", 1000).SerializeAsString());
   fake_mysql::PushRows({});
   EXPECT_FALSE(store_->HasMessage("ch9", "m1"));
 
-  // 目标消息也在队列里：扫描到即返回 true（脏条目在前也能越过）。
+  // The target message is also in the queue: finding it returns true (the scan steps over a dirty entry in front).
   redis_->PushDirect("chirp:chat:history:ch9",
                      MakeMessage("m1", "ch9", 2000).SerializeAsString());
   EXPECT_TRUE(store_->HasMessage("ch9", "m1"));
 }
 
-// PurgeOfflineByMessageId 扫 Redis 队列与 Redis-down 回退队列时，
-// 畸形条目（解析失败）只是跳过，不中断回收也不误删。
+// When PurgeOfflineByMessageId sweeps the Redis queue and the Redis-down
+// fallback queue, malformed entries (parse failures) are simply skipped —
+// reclamation is neither interrupted nor does it delete the wrong entry.
 TEST_F(HybridStoreTest, PurgeOfflineByMessageIdSkipsCorruptEntries) {
   ASSERT_TRUE(store_->Initialize());
 
-  // Redis 队列：脏字节排在中间，前后各一条正常消息。
+  // Redis queue: dirty bytes sit in the middle, with a normal message before and after.
   EXPECT_TRUE(store_->AddOfflineMessage("r1", chirp::chat::kDefaultOfflineSlot,
       MakeMessage("m1", "ch", 1000, "r1").SerializeAsString()));
   EXPECT_TRUE(store_->AddOfflineMessage("r1", chirp::chat::kDefaultOfflineSlot, "garbage-not-proto"));
   EXPECT_TRUE(store_->AddOfflineMessage("r1", chirp::chat::kDefaultOfflineSlot,
       MakeMessage("m2", "ch", 2000, "r1").SerializeAsString()));
   EXPECT_EQ(store_->PurgeOfflineByMessageId("r1", "m1"), 1u);
-  // 队列原样留下脏条目与未命中的 m2（GetOfflineMessages 会跳过脏字节，
-  // 所以这里直接看队列原始内容）。
+  // The queue keeps the dirty entry and the non-matching m2 as-is
+  // (GetOfflineMessages skips dirty bytes, so inspect the raw queue here).
   const auto queue = redis_->ListDirect("chirp:chat:offline:r1");
   ASSERT_EQ(queue.size(), 2u);
   EXPECT_EQ(queue[0], "garbage-not-proto");
@@ -1448,7 +1478,7 @@ TEST_F(HybridStoreTest, PurgeOfflineByMessageIdSkipsCorruptEntries) {
   ASSERT_TRUE(kept.ParseFromArray(queue[1].data(), static_cast<int>(queue[1].size())));
   EXPECT_EQ(kept.message_id, "m2");
 
-  // Redis-down 回退队列：同样跳过脏字节、只回收命中的 id。
+  // Redis-down fallback queue: likewise skips dirty bytes and only reclaims the matching id.
   MessageStoreConfig cfg;
   cfg.redis_port = 1;
   HybridMessageStore dead_redis(io_, cfg);
@@ -1456,11 +1486,12 @@ TEST_F(HybridStoreTest, PurgeOfflineByMessageIdSkipsCorruptEntries) {
   EXPECT_FALSE(dead_redis.AddOfflineMessage("r2", chirp::chat::kDefaultOfflineSlot,
       MakeMessage("mb", "ch", 2, "r2").SerializeAsString()));
   EXPECT_EQ(dead_redis.PurgeOfflineByMessageId("r2", "mb"), 1u);
-  EXPECT_TRUE(dead_redis.GetOfflineMessages("r2", chirp::chat::kDefaultOfflineSlot).empty());  // 只剩脏条目 → 整体清空
+  EXPECT_TRUE(dead_redis.GetOfflineMessages("r2", chirp::chat::kDefaultOfflineSlot).empty());  // only dirty entries left → cleared wholesale
 }
 
-// 大批过期条目强制 vector 多次扩容（1→2→4→…→256→512），覆盖
-// push_back 的重分配路径；按序返回全部应扫出项。
+// A large batch of expired entries forces the vector to grow repeatedly
+// (1→2→4→…→256→512), covering the push_back reallocation path; all items
+// that should be swept are returned in order.
 TEST_F(HybridStoreTest, PendingDeliveriesGrowPastInlineCapacity) {
   ASSERT_TRUE(store_->Initialize());
 
@@ -1468,18 +1499,18 @@ TEST_F(HybridStoreTest, PendingDeliveriesGrowPastInlineCapacity) {
     redis_->PushDirect("chirp:chat:pending_delivery",
                        "m" + std::to_string(i) + ":r:500");
   }
-  // 边界与非数值：INT64_MAX 合法但不满足 <before；溢出串走 ERANGE 出口被跳过。
+  // Boundary and non-numeric: INT64_MAX is legal but does not satisfy <before; an overflow string goes down the ERANGE exit and is skipped.
   redis_->PushDirect("chirp:chat:pending_delivery",
                      "m-big:r:9223372036854775807");
   redis_->PushDirect("chirp:chat:pending_delivery",
                      "m-er:r:99999999999999999999");
-  // 17 位十进制过期时间（< INT64_MAX）：substr 临时串超过 SSO 阈值走堆分配。
+  // A 17-digit decimal expiry (< INT64_MAX): the substr temporary exceeds the SSO threshold and takes the heap path.
   redis_->PushDirect("chirp:chat:pending_delivery",
                      "m-long:r:12345678901234567");
   auto due = store_->GetPendingDeliveries(1000);
   ASSERT_EQ(due.size(), 300u);
-  // INT64_MAX 语义：17 位合法条目严格小于 before 被扫出；恰好等于 before 的
-  // m-big（9223372036854775807）不满足严格小于，留在队列里（共 301）。
+  // INT64_MAX semantics: the 17-digit valid entry is strictly less than before and gets swept; m-big
+  // (9223372036854775807), exactly equal to before, fails the strict comparison and stays in the queue (301 total).
   auto all = store_->GetPendingDeliveries(INT64_MAX);
   ASSERT_EQ(all.size(), 301u);
   EXPECT_EQ(due[0].message_id, "m0");
@@ -1489,7 +1520,7 @@ TEST_F(HybridStoreTest, PendingDeliveriesGrowPastInlineCapacity) {
 TEST_F(HybridStoreTest, PrivateChannelIdOrderingAndAccessors) {
   EXPECT_EQ(HybridMessageStore::PrivateChannelId("a", "b"), "a|b");
   EXPECT_EQ(HybridMessageStore::PrivateChannelId("b", "a"), "a|b");
-  // 超过 SSO 阈值的两个方向：拼接结果走堆分配路径，排序不变。
+  // Both directions above the SSO threshold: the concatenated result takes the heap path and the ordering is unchanged.
   const std::string long_a(24, 'x');
   const std::string long_b(24, 'y');
   EXPECT_EQ(HybridMessageStore::PrivateChannelId(long_a, long_b), long_a + "|" + long_b);
@@ -1959,8 +1990,9 @@ TEST_F(HybridStoreTest, FailMessageCarriesLongLastError) {
 }
 
 // ---------------------------------------------------------------------------
-// 消息过期（game_chat_features P2）：保留窗清理——热层（Redis history 列表）
-// 逐 blob 按频道类型各用各的 cutoff，冷层（MySQL 档案）一条 DELETE 两 cutoff。
+// Message expiry (game_chat_features P2): retention-window cleanup — the hot
+// tier (Redis history lists) applies a per-channel-type cutoff blob by blob,
+// while the cold tier (MySQL archive) uses one DELETE with both cutoffs.
 // ---------------------------------------------------------------------------
 
 TEST_F(MySqlStoreTest, ExpireBeforeDeletesRowsPastChannelTypeCutoffs) {
@@ -1971,21 +2003,23 @@ TEST_F(MySqlStoreTest, ExpireBeforeDeletesRowsPastChannelTypeCutoffs) {
   EXPECT_EQ(store.ExpireBefore(5000, 2000), 3u);
   auto queries = fake_mysql::TakeQueries();
   ASSERT_FALSE(queries.empty());
-  // 私聊（channel_type = 0）用私聊 cutoff，其余频道用普通 cutoff；两条子句
-  // 都在一条 DELETE 里（epoch 毫秒恒正，cutoff <= 0 的子句天然匹配不到行）。
+  // Private chats (channel_type = 0) use the private cutoff; other channels use
+  // the normal cutoff. Both clauses are in one DELETE (epoch milliseconds are
+  // always positive, so a cutoff <= 0 clause naturally matches no rows).
   EXPECT_NE(queries.back().find("DELETE FROM messages"), std::string::npos);
   EXPECT_NE(queries.back().find("channel_type = 0 AND timestamp < 5000"), std::string::npos);
   EXPECT_NE(queries.back().find("channel_type != 0 AND timestamp < 2000"), std::string::npos);
 
-  // 连接不可用回 0（清理是尽力而为，不拉倒服务）——已连过的池不重连，
-  // 用全新池走 connect 失败路径。
+  // An unusable connection returns 0 (cleanup is best-effort and does not take
+  // down the service) — an already-connected pool is not reconnected, so a
+  // fresh pool is used to exercise the connect-failure path.
   fake_mysql::SetConnectShouldFail(true);
   MySQLMessageStore dead_store(
       std::make_shared<MySQLConnectionPool>(1, "h", 3306, "db", "u", "p"));
   EXPECT_EQ(dead_store.ExpireBefore(5000, 2000), 0u);
   fake_mysql::SetConnectShouldFail(false);
 
-  // DELETE 执行失败同样回 0，不抛。
+  // A failed DELETE likewise returns 0 and does not throw.
   fake_mysql::FailQueriesMatching("DELETE FROM messages");
   EXPECT_EQ(store.ExpireBefore(5000, 2000), 0u);
   fake_mysql::Reset();
@@ -1994,22 +2028,24 @@ TEST_F(MySqlStoreTest, ExpireBeforeDeletesRowsPastChannelTypeCutoffs) {
 TEST_F(HybridStoreTest, ExpireBeforeSweepsHotAndColdTiersPerChannelType) {
   ASSERT_TRUE(store_->Initialize());
 
-  // 私聊窗更长（cutoff 1000 < 普通 cutoff 9000）：旧私聊 500 落在私聊窗内被清，
-  // 新私聊 1500 已过私聊窗保留；旧公会 8000 早于普通 cutoff 9000 被清。
+  // The private window is longer (cutoff 1000 < normal cutoff 9000): old
+  // private 500 falls inside the private window and is swept, new private 1500
+  // is past the private window and kept; old guild 8000 predates the normal
+  // cutoff 9000 and is swept.
   MessageData old_private = MakeMessage("m-old-p", "a|b", 500, "b");
   old_private.channel_type = 0;  // PRIVATE
   MessageData new_private = MakeMessage("m-new-p", "a|b", 1500, "b");
   new_private.channel_type = 0;
   MessageData old_guild = MakeMessage("m-old-g", "guild-1", 8000);
-  old_guild.channel_type = 2;  // GUILD（非 0 即走普通窗）
+  old_guild.channel_type = 2;  // GUILD (non-0 uses the normal window)
   MessageData new_guild = MakeMessage("m-new-g", "guild-1", 9500);
   new_guild.channel_type = 2;
   for (const MessageData* m : {&old_private, &new_private, &old_guild, &new_guild}) {
     ASSERT_TRUE(store_->StoreMessage(*m));
   }
 
-  fake_mysql::SetAffectedRows(2);  // 冷层脚本：旧私聊 + 旧公会两行。
-  // 热层 2 blob + 冷层 2 行。
+  fake_mysql::SetAffectedRows(2);  // cold-tier script: old private + old guild, two rows.
+  // 2 hot-tier blobs + 2 cold-tier rows.
   EXPECT_EQ(store_->ExpireBefore(1000, 9000), 4u);
 
   EXPECT_EQ(redis_->ListDirect("chirp:chat:history:a|b").size(), 1u);
@@ -2021,7 +2057,7 @@ TEST_F(HybridStoreTest, ExpireBeforeSweepsHotAndColdTiersPerChannelType) {
   ASSERT_FALSE(queries.empty());
   EXPECT_NE(queries.back().find("DELETE FROM messages"), std::string::npos);
 
-  // 幂等：同一组 cutoff 再扫，热层无可清，冷层按脚本回 0。
+  // Idempotence: sweeping again with the same cutoffs finds nothing to clear in the hot tier, and the cold tier returns 0 per script.
   fake_mysql::SetAffectedRows(0);
   EXPECT_EQ(store_->ExpireBefore(1000, 9000), 0u);
 }
@@ -2030,7 +2066,7 @@ TEST_F(HybridStoreTest, ExpireBeforeKeepsEverythingWithZeroCutoffs) {
   ASSERT_TRUE(store_->Initialize());
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m1", "ch1", 1000)));
 
-  // cutoff <= 0 = 该类不清理（保留窗旗标缺省 0 = 关的同款语义落到存储层）。
+  // cutoff <= 0 = no cleanup for that class (the same semantics as the retention-window flag's default 0 = off, pushed down to storage).
   fake_mysql::SetAffectedRows(0);
   EXPECT_EQ(store_->ExpireBefore(0, 0), 0u);
   EXPECT_EQ(redis_->ListDirect("chirp:chat:history:ch1").size(), 1u);
@@ -2038,14 +2074,15 @@ TEST_F(HybridStoreTest, ExpireBeforeKeepsEverythingWithZeroCutoffs) {
 
 TEST_F(HybridStoreTest, ExpireBeforeLeavesGarbageBlobsAlone) {
   ASSERT_TRUE(store_->Initialize());
-  // 历史列表里混进一个解析不出的 blob（直灌 InMemoryRedis，不经序列化）。
+  // An unparseable blob slipped into the history list (pushed straight into InMemoryRedis, without serialization).
   const std::string key = "chirp:chat:history:ch1";
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m1", "ch1", 1000)));
   redis_->Handle({"RPUSH", key, "garbage-blob"});
   ASSERT_EQ(redis_->ListDirect(key).size(), 2u);
 
-  // 清扫跳过垃圾 blob，只删解析得出的过期条目（m1 ts=1000 早于 cutoff 1500）；
-  // 垃圾 blob 原位保留（保留窗不做数据清洗）。
+  // The sweep skips the garbage blob and deletes only parsed expired entries
+  // (m1 ts=1000 predates cutoff 1500); the garbage blob stays in place (the
+  // retention window does no data cleaning).
   fake_mysql::SetAffectedRows(0);
   EXPECT_EQ(store_->ExpireBefore(1500, 1500), 1u);
   const auto blobs = redis_->ListDirect(key);
@@ -2060,14 +2097,14 @@ TEST_F(HybridStoreTest, RetentionSweeperSweepsOnceWithResolvedRetention) {
   ASSERT_TRUE(store_->StoreMessage(old_guild));
   ASSERT_TRUE(store_->StoreMessage(MakeMessage("m-new", "guild-1", 9500)));
 
-  // 非 owning shared_ptr（空删除器，不夺 fixture 的所有权，TearDown 仍归它管）。
+  // A non-owning shared_ptr (empty deleter; it does not steal ownership from the fixture, TearDown still belongs to the fixture).
   std::shared_ptr<HybridMessageStore> alias(store_.get(), [](HybridMessageStore*) {});
   chirp::chat::HistoryRetentionSweeper sweeper(io_, alias, /*other_retention_ms=*/1000,
                                                /*private_retention_ms=*/9000);
   fake_mysql::SetAffectedRows(1);
-  // now = 10000 → 普通 cutoff 9000、私聊 cutoff 1000（与直接调 SweepOnce 相同的
-  // 裁决面）。旧公会 8000 < 9000 被清，9500 保留。
-  EXPECT_EQ(sweeper.SweepOnce(10000), 2u);  // 1 blob + 1 行
+  // now = 10000 → normal cutoff 9000, private cutoff 1000 (the same verdict
+  // surface as calling SweepOnce directly). Old guild 8000 < 9000 is swept; 9500 is kept.
+  EXPECT_EQ(sweeper.SweepOnce(10000), 2u);  // 1 blob + 1 row
   EXPECT_EQ(redis_->ListDirect("chirp:chat:history:guild-1").size(), 1u);
 }
 
@@ -2081,9 +2118,10 @@ TEST_F(HybridStoreTest, RetentionSweeperNoopWhenDisabled) {
   fake_mysql::SetAffectedRows(0);
   EXPECT_EQ(sweeper.SweepOnce(10000), 0u);
   EXPECT_EQ(redis_->ListDirect("chirp:chat:history:ch1").size(), 1u);
-  // 保留窗双 0 → 连 DELETE 都不发（缺省部署零 I/O）；Start 同样自判关闭，
-  // 不挂定时器（io 无工作即回，不会挂死）。
-  fake_mysql::TakeQueries();  // 清掉 Initialize 期的建表语句。
+  // Both retention windows at 0 → not even a DELETE is sent (zero I/O for the
+  // default deployment); Start likewise detects disabled state and installs no
+  // timer (io returns when idle, so it never hangs).
+  fake_mysql::TakeQueries();  // drop the CREATE TABLE statements from Initialize.
   sweeper.Start();
   (void)io_.run_for(std::chrono::milliseconds(50));
   (void)sweeper.SweepOnce(10000);
@@ -2102,9 +2140,10 @@ TEST_F(HybridStoreTest, RetentionSweeperTimerLoopSweepsAndStops) {
                                                /*interval_ms=*/10);
   fake_mysql::SetAffectedRows(1);
   sweeper.Start();
-  sweeper.Start();  // 幂等：重复 Start 不挂第二个定时器链。
-  // 定时器 10ms 一拍：墙钟 cutoff 对 1970 年的测试消息恒命中（都过期），
-  // 第一拍就把热层清空、冷层发一条 DELETE。
+  sweeper.Start();  // idempotent: a repeated Start does not install a second timer chain.
+  // The timer ticks every 10ms: the wall-clock cutoffs always hit the 1970
+  // test messages (all expired), so the first tick empties the hot tier and
+  // sends one DELETE to the cold tier.
   (void)io_.run_for(std::chrono::milliseconds(120));
   EXPECT_TRUE(redis_->ListDirect("chirp:chat:history:guild-1").empty());
   const auto queries = fake_mysql::TakeQueries();
@@ -2112,7 +2151,7 @@ TEST_F(HybridStoreTest, RetentionSweeperTimerLoopSweepsAndStops) {
   EXPECT_NE(queries.back().find("DELETE FROM messages"), std::string::npos);
 
   sweeper.Stop();
-  // 排干 cancel 的 strand post：待决 wait 以 ec 回调走停机臂（不再重排）。
+  // Drain the cancellation's strand post: the pending wait takes the stop arm with an ec callback (no rescheduling).
   (void)io_.run_for(std::chrono::milliseconds(50));
 }
 
@@ -2125,9 +2164,10 @@ TEST_F(HybridStoreTest, RetentionSweeperStopBeforeFirstRunCancelsSchedule) {
                                                /*private_retention_ms=*/1000,
                                                /*interval_ms=*/10);
   fake_mysql::SetAffectedRows(1);
-  fake_mysql::TakeQueries();  // 清掉 Initialize 期的建表语句。
-  // Start 的 strand post 入队后、io 尚未跑时 Stop 抢先入队：ScheduleNextRun
-  // 执行时 running_ 已为 false → 早退臂，定时器不挂、零清理（关停竞态）。
+  fake_mysql::TakeQueries();  // drop the CREATE TABLE statements from Initialize.
+  // Stop is queued after Start's strand post but before io runs: by the time
+  // ScheduleNextRun executes, running_ is already false → early-return arm,
+  // no timer installed and zero cleanup (shutdown race).
   sweeper.Start();
   sweeper.Stop();
   (void)io_.run_for(std::chrono::milliseconds(50));
@@ -2137,11 +2177,11 @@ TEST_F(HybridStoreTest, RetentionSweeperStopBeforeFirstRunCancelsSchedule) {
 
 TEST_F(HybridStoreTest, RetentionSweeperAsymmetricWindowsUseOwnCutoff) {
   ASSERT_TRUE(store_->Initialize());
-  // 单窗关闭：普通窗 0（关）+ 私聊窗 9000ms——只有私聊 cutoff 生效。
+  // One window disabled: normal window 0 (off) + private window 9000ms — only the private cutoff takes effect.
   MessageData old_private = MakeMessage("m-old-p", "a|b", 500);
   old_private.channel_type = 0;  // PRIVATE
   MessageData fresh_guild = MakeMessage("m-fresh-g", "guild-1", 9500);
-  fresh_guild.channel_type = 2;  // GUILD（非 0 即走普通窗）
+  fresh_guild.channel_type = 2;  // GUILD (non-0 uses the normal window)
   ASSERT_TRUE(store_->StoreMessage(old_private));
   ASSERT_TRUE(store_->StoreMessage(fresh_guild));
 
@@ -2149,12 +2189,12 @@ TEST_F(HybridStoreTest, RetentionSweeperAsymmetricWindowsUseOwnCutoff) {
   chirp::chat::HistoryRetentionSweeper sweeper(io_, alias, /*other_retention_ms=*/0,
                                                /*private_retention_ms=*/9000);
   fake_mysql::SetAffectedRows(1);
-  // now = 10000 → 私聊 cutoff 1000（旧私聊 500 被清）、普通 cutoff 0（9500 保留）。
-  EXPECT_EQ(sweeper.SweepOnce(10000), 2u);  // 1 blob + 冷层 1 行
+  // now = 10000 → private cutoff 1000 (old private 500 swept), normal cutoff 0 (9500 kept).
+  EXPECT_EQ(sweeper.SweepOnce(10000), 2u);  // 1 blob + 1 cold-tier row
   EXPECT_EQ(redis_->ListDirect("chirp:chat:history:a|b").size(), 0u);
   EXPECT_EQ(redis_->ListDirect("chirp:chat:history:guild-1").size(), 1u);
 
-  // 反向：普通窗 1000ms + 私聊窗 0（关）——私聊一条不清，旧公会清。
+  // The reverse: normal window 1000ms + private window 0 (off) — no private message is swept, the old guild is.
   MessageData fresh_private = MakeMessage("m-fresh-p", "c|d", 500);
   fresh_private.channel_type = 0;
   MessageData old_guild = MakeMessage("m-old-g", "guild-2", 8000);

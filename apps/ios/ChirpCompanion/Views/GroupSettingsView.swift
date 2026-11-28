@@ -2,10 +2,12 @@ import ChirpAppCore
 import ChirpProtos
 import SwiftUI
 
-/// 群设置面板(10 稿 token 化,P4e,web GroupSettingsDialog 对齐):添加
-/// 成员(INVITE 直接入群)、成员清单(群主标识、群主可移出他人、
-/// MODERATOR+ 长按禁言/改群昵称)、退出群组(确认后退,sessionDropped
-/// 事件把聊天面弹回列表)。sheet 形态,完成即关。
+/// Group settings panel (tokenized per draft 10, P4e, aligned with the web
+/// GroupSettingsDialog): add members (INVITE joins directly), member list
+/// (owner marker, owner can kick others, MODERATOR+ long-press to mute or
+/// change group alias), leave group (after confirming, the sessionDropped
+/// event pops the chat surface back to the list). Presented as a sheet; Done
+/// closes it.
 struct GroupSettingsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -25,8 +27,9 @@ struct GroupSettingsView: View {
         ownerId == model.currentUserId
     }
 
-    /// MODERATOR+ 可禁言他人/改群昵称(角色以名册下发为准,web
-    /// isModeratorPlus 同口径);名册未载时以群主身份兜底。
+    /// MODERATOR+ may mute others / change group aliases (role comes from
+    /// the delivered roster, same contract as the web isModeratorPlus); when
+    /// the roster is not loaded, fall back to owner identity.
     private var canModerate: Bool {
         if let mine = model.groupMembers.first(where: { $0.userID == model.currentUserId }) {
             return mine.role.rawValue >= Chirp_Chat_GroupMemberRole.moderator.rawValue
@@ -34,7 +37,8 @@ struct GroupSettingsView: View {
         return amOwner
     }
 
-    /// 禁言徽章看服务端时间戳,本地时钟到点自动熄(不持久化本地状态)。
+    /// The mute badge keys off the server timestamp and the local clock
+    /// extinguishes it at expiry (no local state is persisted).
     private func isMuted(_ member: Chirp_Chat_GroupMember) -> Bool {
         member.mutedUntilTs > Int64(Date.now.timeIntervalSince1970 * 1000)
     }
@@ -101,7 +105,8 @@ struct GroupSettingsView: View {
                 Button("确定") {
                     guard let target = muteTarget else { return }
                     muteTarget = nil
-                    // 0/非数字/超上限直接放弃(web/harmony 同款静默门)。
+                    // 0 / non-numeric / over the cap: silently drop it (same
+                    // silent gate as web/harmony).
                     guard let minutes = Int(muteInput.trimmingCharacters(in: .whitespaces)),
                         minutes > 0, minutes <= 43200
                     else { return }
@@ -117,7 +122,7 @@ struct GroupSettingsView: View {
         }
     }
 
-    // ---- 添加成员 -------------------------------------------------------------
+    // ---- Add members ----------------------------------------------------------
 
     private var inviteSection: some View {
         Section {
@@ -147,7 +152,7 @@ struct GroupSettingsView: View {
         }
     }
 
-    // ---- 成员 ----------------------------------------------------------------
+    // ---- Members --------------------------------------------------------------
 
     private var membersSection: some View {
         Section {
@@ -174,7 +179,8 @@ struct GroupSettingsView: View {
             AvatarView(label: displayName(member), size: Theme.avatarSm)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    // 显示名:群昵称 > 用户名 > 用户 ID(web displayName 同口径)。
+                    // Display name: group alias > username > user ID (same
+                    // contract as the web displayName).
                     Text(displayName(member))
                         .font(Theme.fontBodySemibold)
                         .foregroundStyle(Theme.textPrimary)
@@ -184,7 +190,8 @@ struct GroupSettingsView: View {
                     }
                 }
                 if !member.alias.isEmpty {
-                    // 设了群昵称时副行回显真实身份(web secondary 同款)。
+                    // When a group alias is set, the subtitle echoes the real
+                    // identity (same as the web secondary).
                     Text(member.username.isEmpty ? member.userID : member.username)
                         .font(Theme.fontMeta)
                         .foregroundStyle(Theme.textTertiary)
@@ -193,10 +200,12 @@ struct GroupSettingsView: View {
             }
             Spacer(minLength: 8)
             if isMuted(member) {
-                // 徽章只反映服务端 muted_until_ts,不落本地状态。
+                // The badge only reflects server-side muted_until_ts; no
+                // local state is written.
                 ChipText(text: "已禁言", tone: .warn)
             }
-            // 只有群主能移出成员,且不指向自己(web 同款)。
+            // Only the owner can kick members, and never themselves (same as
+            // the web).
             if amOwner && member.userID != model.currentUserId {
                 Button {
                     model.kickGroupMemberTapped(
@@ -212,8 +221,9 @@ struct GroupSettingsView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .contentShape(Rectangle())
-        // 长按菜单:改群昵称(本人或 MODERATOR+,web/harmony 同门);禁言
-        // /解禁仅 MODERATOR+ 且不指向自己——解禁直接走 seconds=0。
+        // Long-press menu: change group alias (self or MODERATOR+, same gate
+        // as web/harmony); mute/unmute only for MODERATOR+ and never on
+        // oneself — unmute goes straight through with seconds=0.
         .contextMenu {
             if member.userID == model.currentUserId || canModerate {
                 Button {
@@ -243,14 +253,15 @@ struct GroupSettingsView: View {
         }
     }
 
-    /// 显示名口径与旧版一致:群昵称 > 用户名 > 用户 ID。
+    /// Display-name contract matches the previous version: group alias >
+    /// username > user ID.
     private func displayName(_ member: Chirp_Chat_GroupMember) -> String {
         member.alias.isEmpty
             ? (member.username.isEmpty ? member.userID : member.username)
             : member.alias
     }
 
-    // ---- 退出 ----------------------------------------------------------------
+    // ---- Leave ----------------------------------------------------------------
 
     private var leaveSection: some View {
         Section {

@@ -11,7 +11,8 @@ namespace chirp::voice::asr {
 /// means "no speech recognized in this chunk".
 ///
 /// Implementations must not retain the audio: a chunk is filter input only
-/// and is dropped as soon as the transcript comes back (不落原始音频).
+/// and is dropped as soon as the transcript comes back (no raw audio is
+/// persisted).
 /// Threading: intended to be called from the voice io thread only, same
 /// single-threaded contract as the word filter downstream.
 class AsrProvider {

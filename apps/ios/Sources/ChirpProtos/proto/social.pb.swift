@@ -576,8 +576,8 @@ public nonisolated struct Chirp_Social_FriendRemovedNotify: Sendable {
 }
 
 /// ---------------------------------------------------------------------------
-/// 好友上线通知偏好（P1，可关闭）。按用户存，缺省全开——只显式关掉的用户
-/// 不再收到 FRIEND_ONLINE_NOTIFY(3029)；花名册 PRESENCE_NOTIFY 不受影响。
+/// Friend-online notification preference (P1, optional). Stored per user, on by default — only users who explicitly opt out
+/// stop receiving FRIEND_ONLINE_NOTIFY(3029); roster PRESENCE_NOTIFY is unaffected.
 public nonisolated struct Chirp_Social_NotifyPrefs: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -620,7 +620,7 @@ public nonisolated struct Chirp_Social_SetNotifyPrefsResponse: Sendable {
 
   public var code: Chirp_Common_ErrorCode = .ok
 
-  /// 回显生效值
+  /// Echoed effective value
   public var prefs: Chirp_Social_NotifyPrefs {
     get {_prefs ?? Chirp_Social_NotifyPrefs()}
     set {_prefs = newValue}

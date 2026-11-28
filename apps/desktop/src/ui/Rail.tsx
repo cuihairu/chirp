@@ -42,7 +42,7 @@ function SectionTitle(props: { children: string; action?: ReactNode }) {
   );
 }
 
-/** 建群对话框的有效期档位：秒数 → 文案。0 = 永久群。 */
+/** Validity tiers for the create-group dialog: seconds → label. 0 = permanent group. */
 export const GROUP_TTL_OPTIONS: Array<[number, string]> = [
   [0, '永久'],
   [3600, '1 小时'],
@@ -50,8 +50,8 @@ export const GROUP_TTL_OPTIONS: Array<[number, string]> = [
   [604800, '7 天'],
 ];
 
-/** 临时频道剩余时长（分钟/小时/天三档）。到点返回 null——名册刷新后
- *  该群从列表消失，不留"已过期"残影。 */
+/** Remaining time for a temporary channel (minutes/hours/days, three tiers). Returns null on expiry —
+ *  after a roster refresh the group disappears from the list, leaving no "expired" ghost. */
 export const groupExpiryLabel = (expiresAt: number, now: number): string | null => {
   const minutes = Math.ceil((expiresAt - now) / 60_000);
   if (minutes <= 0) return null;
@@ -111,8 +111,8 @@ function ConversationRow(props: {
 }
 
 /**
- * 左栏：会话（私聊+群聊）+ 好友 + 多端在线 + 功能入口（组队/语音，
- * 实验平面，断线静默降级）。
+ * Left rail: conversations (DMs + groups) + friends + multi-device online +
+ * feature entries (party/voice, experimental planes, silent degrade when down).
  */
 export default function Rail(props: {
   conversations: Store<{ conversations: Conversation[] }>;

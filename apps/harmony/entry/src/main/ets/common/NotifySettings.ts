@@ -2,28 +2,31 @@ import preferences from '@ohos.data.preferences';
 import type common from '@ohos.app.ability.common';
 
 /**
- * 推送设置（通知中心「推送设置」卡的三个开关）：三项都是纯本地偏好，不新增
- * 任何协议能力。判定面与消息通知抑制同源——Notify.ts 在 shouldNotifyFor
- * （web 端同款判定）通过之后再看这三项，故判定逻辑独立成纯函数便于核对。
- * 持久化走 @ohos.data.preferences，与 HostConfig 同一工具链（每安装独立）。
- * 默认值与 design/prototypes/mobile/04-notifications.html 一致：系统推送开、
- * 免打扰开（23:30–08:00）、仅好友与群提及关。
+ * Push settings (the three switches on the notification center's push-settings
+ * card): all three are purely local preferences and add no protocol capability.
+ * The decision surface is the same one that suppresses message notifications —
+ * Notify.ts checks these three only after shouldNotifyFor (the same check as on
+ * web) passes, so the decision logic is split into pure functions for easy audit.
+ * Persistence uses @ohos.data.preferences, the same toolchain as HostConfig
+ * (isolated per install). Defaults match
+ * design/prototypes/mobile/04-notifications.html: system push on, do-not-disturb
+ * on (23:30–08:00), friends-and-group-mentions-only off.
  */
 const PREFERENCES_NAME = 'chirp_notify';
 const KEY_SYSTEM_PUSH = 'system_push';
 const KEY_DND = 'dnd';
 const KEY_MENTION_ONLY = 'mention_only';
 
-/** 免打扰窗口（一天的绝对分钟数）：起 > 止 视为跨零点的夜间段。 */
+/** Do-not-disturb window (absolute minutes of a day): start > end means the night interval spans midnight. */
 export const DND_START_MIN = 23 * 60 + 30;
 export const DND_END_MIN = 8 * 60;
 
 export interface NotifySettings {
-  /** 系统通知总开关（落地为 @ohos.notification 的 enable/disable）。 */
+  /** System-notification master switch (lands as @ohos.notification enable/disable). */
   systemPush: boolean;
-  /** 免打扰时段内静默。 */
+  /** Stay silent inside the do-not-disturb interval. */
   dnd: boolean;
-  /** 仅好友私聊与群 @提及时通知（私聊始终通知）。 */
+  /** Notify only for DMs from friends and @mentions in groups (DMs always notify). */
   mentionOnly: boolean;
 }
 
@@ -35,12 +38,12 @@ export const DEFAULT_NOTIFY_SETTINGS: NotifySettings = {
 
 let cached: NotifySettings = { ...DEFAULT_NOTIFY_SETTINGS };
 
-/** 内存镜像：通知回调是同步路径，不能等 preferences 往返。 */
+/** In-memory mirror: the notification callback is a synchronous path and cannot wait for a preferences round trip. */
 export function notifySettingsCache(): NotifySettings {
   return cached;
 }
 
-/** 页面写入与预载共用：更新内存镜像。 */
+/** Shared by page writes and preload: updates the in-memory mirror. */
 export function setNotifySettingsCache(settings: NotifySettings): void {
   cached = settings;
 }
@@ -68,7 +71,7 @@ export async function saveNotifySettings(
   cached = settings;
 }
 
-/** 是否落在免打扰窗口内（跨零点段：起 > 止 时夜间为两段）。 */
+/** Whether the time falls in the do-not-disturb window (midnight-spanning interval: when start > end the night is two segments). */
 export function inDndRange(settings: NotifySettings, date = new Date()): boolean {
   if (!settings.dnd) return false;
   const minutes = date.getHours() * 60 + date.getMinutes();
@@ -78,7 +81,7 @@ export function inDndRange(settings: NotifySettings, date = new Date()): boolean
   return minutes >= DND_START_MIN && minutes < DND_END_MIN;
 }
 
-/** @提及判定：`@userId` 后须是非标识符字符或结尾，避免 @bob 命中 @bob2。 */
+/** @mention check: `@userId` must be followed by a non-identifier character or end of string, so @bob does not match @bob2. */
 export function isMentioned(content: string, userId: string): boolean {
   if (userId === '') return false;
   const needle = `@${userId}`;
@@ -92,8 +95,10 @@ export function isMentioned(content: string, userId: string): boolean {
 }
 
 /**
- * 本地偏好对通知的抑制判定（shouldNotifyFor 之后的第二道）：总开关关、
- * 免打扰时段内、或仅提及且群消息未 @本人。纯函数，便于真机验证时逐条核对。
+ * Local-preference suppression decision for notifications (the second gate after
+ * shouldNotifyFor): master switch off, inside the do-not-disturb interval, or
+ * mentions-only with a group message that does not @mention the user. Pure
+ * function, so each rule can be verified one by one on a real device.
  */
 export function settingsSuppress(
   settings: NotifySettings,

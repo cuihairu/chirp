@@ -483,7 +483,7 @@ TEST_F(PartyServiceTest, SameDeviceRebindKicksOldSession) {
 }
 
 TEST_F(PartyServiceTest, DifferentPlatformsCoexist) {
-  // 多端在线：跨 platform 共存（同 device 不同 platform 也互不干扰）。
+  // Multi-device online: cross-platform coexistence (same device on a different platform also does not interfere).
   auto phone = Login("user_a", "phone", "ios");
   auto desktop = Login("user_a", "desktop", "web");
   auto sessions = chirp::network::GetUserSessions(state_->registry, "user_a");
@@ -1799,8 +1799,10 @@ TEST_F(PartyServiceTest, LoadWithoutRedisIsPureInMemory) {
   EXPECT_TRUE(fresh->parties.empty());
 }
 
-// 二端幂等接受：第一台设备接受入队后，同用户第二台设备再点接受必须原样
-// 回 OK + 队伍快照（幂等臂），不重复入队、不换队、不报错。
+// Two-device idempotent accept: after the first device accepts and enqueues,
+// a second device of the same user accepting again must return OK + the party
+// snapshot verbatim (idempotent arm): no duplicate enqueue, no party switch,
+// no error.
 TEST_F(PartyServiceTest, SecondDeviceAcceptIsIdempotent) {
   auto leader = Login("leader");
   const std::string party_id = CreateParty(leader, "leader");
@@ -1815,7 +1817,7 @@ TEST_F(PartyServiceTest, SecondDeviceAcceptIsIdempotent) {
   const auto second = Accept(web, "joiner", invite_id);
   EXPECT_EQ(second.code(), chirp::common::OK);
   EXPECT_EQ(second.party().party_id(), party_id);
-  // 两台设备看到的都是同一支队伍，队伍成员表里只有一份 joiner。
+  // Both devices see the same party; the party member table holds only one joiner.
   EXPECT_EQ(GetMyParty(web, "joiner").party().party_id(), party_id);
   EXPECT_EQ(GetMyParty(phone, "joiner").party().party_id(), party_id);
 }

@@ -22,23 +22,23 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// 聊天消息类型
+// Chat message type
 type MsgType int32
 
 const (
-	MsgType_TEXT          MsgType = 0  // 文本消息
-	MsgType_EMOJI         MsgType = 1  // 表情
-	MsgType_VOICE         MsgType = 2  // 语音片段
-	MsgType_IMAGE         MsgType = 3  // 图片
-	MsgType_ITEM_LINK     MsgType = 10 // 物品链接
-	MsgType_SKILL_LINK    MsgType = 11 // 技能链接
-	MsgType_ACHIEVEMENT   MsgType = 12 // 成就分享
-	MsgType_NPC_DIALOG    MsgType = 13 // NPC 对话
-	MsgType_TRADE_STATUS  MsgType = 14 // 交易状态
-	MsgType_COORD_LINK    MsgType = 15 // 坐标链接（metadata = CoordMetadata）
-	MsgType_GUILD_RECRUIT MsgType = 16 // 公会招募（metadata = GuildRecruitMetadata）
-	MsgType_PARTY_RECRUIT MsgType = 17 // 组队招募（metadata = PartyRecruitMetadata）
-	MsgType_SYSTEM        MsgType = 99 // 系统消息
+	MsgType_TEXT          MsgType = 0  // Text message
+	MsgType_EMOJI         MsgType = 1  // Emoji
+	MsgType_VOICE         MsgType = 2  // Voice clip
+	MsgType_IMAGE         MsgType = 3  // Image
+	MsgType_ITEM_LINK     MsgType = 10 // Item link
+	MsgType_SKILL_LINK    MsgType = 11 // Skill link
+	MsgType_ACHIEVEMENT   MsgType = 12 // Achievement share
+	MsgType_NPC_DIALOG    MsgType = 13 // NPC dialog
+	MsgType_TRADE_STATUS  MsgType = 14 // Trade status
+	MsgType_COORD_LINK    MsgType = 15 // Coordinate link (metadata = CoordMetadata)
+	MsgType_GUILD_RECRUIT MsgType = 16 // Guild recruitment (metadata = GuildRecruitMetadata)
+	MsgType_PARTY_RECRUIT MsgType = 17 // Party recruitment (metadata = PartyRecruitMetadata)
+	MsgType_SYSTEM        MsgType = 99 // System message
 )
 
 // Enum value maps for MsgType.
@@ -102,16 +102,16 @@ func (MsgType) EnumDescriptor() ([]byte, []int) {
 	return file_proto_chat_proto_rawDescGZIP(), []int{0}
 }
 
-// 聊天频道类型
+// Chat channel type
 type ChannelType int32
 
 const (
-	ChannelType_PRIVATE        ChannelType = 0 // 私聊 (1v1)
-	ChannelType_TEAM           ChannelType = 1 // 队伍频道
-	ChannelType_GUILD          ChannelType = 2 // 公会频道
-	ChannelType_WORLD          ChannelType = 3 // 世界频道
-	ChannelType_SYSTEM_CHANNEL ChannelType = 4 // 系统公告频道
-	ChannelType_MARQUEE        ChannelType = 5 // 走马灯（滚动展示）
+	ChannelType_PRIVATE        ChannelType = 0 // Direct message (1v1)
+	ChannelType_TEAM           ChannelType = 1 // Team channel
+	ChannelType_GUILD          ChannelType = 2 // Guild channel
+	ChannelType_WORLD          ChannelType = 3 // World channel
+	ChannelType_SYSTEM_CHANNEL ChannelType = 4 // System announcement channel
+	ChannelType_MARQUEE        ChannelType = 5 // Marquee (scrolling display)
 )
 
 // Enum value maps for ChannelType.
@@ -161,14 +161,14 @@ func (ChannelType) EnumDescriptor() ([]byte, []int) {
 	return file_proto_chat_proto_rawDescGZIP(), []int{1}
 }
 
-// 消息优先级
+// Message priority
 type Priority int32
 
 const (
-	Priority_PRIORITY_LOW    Priority = 0 // 普通聊天
-	Priority_PRIORITY_NORMAL Priority = 1 // 默认
-	Priority_PRIORITY_HIGH   Priority = 2 // 重要通知（系统弹窗）
-	Priority_PRIORITY_URGENT Priority = 3 // 走马灯/强制弹窗
+	Priority_PRIORITY_LOW    Priority = 0 // Ordinary chat
+	Priority_PRIORITY_NORMAL Priority = 1 // Default
+	Priority_PRIORITY_HIGH   Priority = 2 // Important notification (system popup)
+	Priority_PRIORITY_URGENT Priority = 3 // Marquee / forced popup
 )
 
 // Enum value maps for Priority.
@@ -214,18 +214,19 @@ func (Priority) EnumDescriptor() ([]byte, []int) {
 	return file_proto_chat_proto_rawDescGZIP(), []int{2}
 }
 
-// 消息发送者类型
-// 发送者类型。值域契约：与 game_server_gateway.SenderKind 对齐（1=SYSTEM /
-// 2=NPC / 3=SERVICE 两侧同值），注入路径（inject_consumer）按此契约直传；
-// 0=USER 仅玩家发送路径使用（SendMessageRequest 无 sender_kind 字段，客户端
-// 结构上不可伪造）。
+// Sender kind
+// Sender kind. Value-domain contract: aligned with game_server_gateway.SenderKind
+// (1=SYSTEM / 2=NPC / 3=SERVICE, same values on both sides); the injection
+// path (inject_consumer) passes it through per this contract; 0=USER is used
+// only by the player send path (SendMessageRequest has no sender_kind field,
+// so clients cannot forge it structurally).
 type SenderKind int32
 
 const (
-	SenderKind_SENDER_USER    SenderKind = 0 // 普通玩家
-	SenderKind_SENDER_SYSTEM  SenderKind = 1 // 系统
+	SenderKind_SENDER_USER    SenderKind = 0 // Ordinary player
+	SenderKind_SENDER_SYSTEM  SenderKind = 1 // System
 	SenderKind_SENDER_NPC     SenderKind = 2 // NPC
-	SenderKind_SENDER_SERVICE SenderKind = 3 // 后端服务
+	SenderKind_SENDER_SERVICE SenderKind = 3 // Backend service
 )
 
 // Enum value maps for SenderKind.
@@ -532,8 +533,9 @@ func (MentionType) EnumDescriptor() ([]byte, []int) {
 	return file_proto_chat_proto_rawDescGZIP(), []int{8}
 }
 
-// 命名避让 C++ 核心既有 chirp::chat::WordFilterPolicy（word_filter.h 的
-// enum class）——下发通道的 proto 枚举用 Delivery 后缀，取值名保持一致。
+// Name avoidance for the existing C++ core chirp::chat::WordFilterPolicy
+// (enum class in word_filter.h): the distribution channel's proto enum uses
+// the Delivery suffix, with value names kept identical.
 type WordFilterDeliveryPolicy int32
 
 const (
@@ -635,20 +637,20 @@ func (DeliveryStatus_Status) EnumDescriptor() ([]byte, []int) {
 	return file_proto_chat_proto_rawDescGZIP(), []int{52, 0}
 }
 
-// 发送消息请求
+// Send message request
 type SendMessageRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	SenderId         string                 `protobuf:"bytes,1,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
-	ReceiverId       string                 `protobuf:"bytes,2,opt,name=receiver_id,json=receiverId,proto3" json:"receiver_id,omitempty"` // 私聊时的接收者
+	ReceiverId       string                 `protobuf:"bytes,2,opt,name=receiver_id,json=receiverId,proto3" json:"receiver_id,omitempty"` // receiver for a DM
 	ChannelType      ChannelType            `protobuf:"varint,3,opt,name=channel_type,json=channelType,proto3,enum=chirp.chat.ChannelType" json:"channel_type,omitempty"`
-	ChannelId        string                 `protobuf:"bytes,4,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"` // 频道 ID (队伍 ID、公会 ID 等)
+	ChannelId        string                 `protobuf:"bytes,4,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"` // Channel ID (team ID, guild ID, etc.)
 	MsgType          MsgType                `protobuf:"varint,5,opt,name=msg_type,json=msgType,proto3,enum=chirp.chat.MsgType" json:"msg_type,omitempty"`
-	Content          []byte                 `protobuf:"bytes,6,opt,name=content,proto3" json:"content,omitempty"` // 消息内容 (根据 MsgType 解析)
+	Content          []byte                 `protobuf:"bytes,6,opt,name=content,proto3" json:"content,omitempty"` // Message content (parsed per MsgType)
 	ClientTimestamp  int64                  `protobuf:"varint,7,opt,name=client_timestamp,json=clientTimestamp,proto3" json:"client_timestamp,omitempty"`
-	Priority         Priority               `protobuf:"varint,8,opt,name=priority,proto3,enum=chirp.chat.Priority" json:"priority,omitempty"`                    // 消息优先级
-	Metadata         []byte                 `protobuf:"bytes,9,opt,name=metadata,proto3" json:"metadata,omitempty"`                                              // 扩展数据（物品/技能/成就的序列化）
-	TtlSeconds       int32                  `protobuf:"varint,10,opt,name=ttl_seconds,json=ttlSeconds,proto3" json:"ttl_seconds,omitempty"`                      // 走马灯/公告的显示时长（秒）
-	ReplyToMessageId string                 `protobuf:"bytes,11,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"` // 消息引用（P1）：被回复消息的 ID，空 = 非引用
+	Priority         Priority               `protobuf:"varint,8,opt,name=priority,proto3,enum=chirp.chat.Priority" json:"priority,omitempty"`                    // Message priority
+	Metadata         []byte                 `protobuf:"bytes,9,opt,name=metadata,proto3" json:"metadata,omitempty"`                                              // Extended data (serialized item / skill / achievement)
+	TtlSeconds       int32                  `protobuf:"varint,10,opt,name=ttl_seconds,json=ttlSeconds,proto3" json:"ttl_seconds,omitempty"`                      // Marquee / announcement display duration (seconds)
+	ReplyToMessageId string                 `protobuf:"bytes,11,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"` // Message quote (P1): ID of the quoted message, empty = not a quote
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -760,11 +762,11 @@ func (x *SendMessageRequest) GetReplyToMessageId() string {
 	return ""
 }
 
-// 发送消息响应
+// Send message response
 type SendMessageResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Code            common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"`
-	MessageId       string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"` // 服务器分配的消息 ID
+	MessageId       string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"` // Message ID assigned by the server
 	ServerTimestamp int64                  `protobuf:"varint,3,opt,name=server_timestamp,json=serverTimestamp,proto3" json:"server_timestamp,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -821,28 +823,30 @@ func (x *SendMessageResponse) GetServerTimestamp() int64 {
 	return 0
 }
 
-// 聊天消息
+// Chat message
 type ChatMessage struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	MessageId        string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	SenderId         string                 `protobuf:"bytes,2,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
-	ReceiverId       string                 `protobuf:"bytes,3,opt,name=receiver_id,json=receiverId,proto3" json:"receiver_id,omitempty"` // 私聊时的接收者
+	ReceiverId       string                 `protobuf:"bytes,3,opt,name=receiver_id,json=receiverId,proto3" json:"receiver_id,omitempty"` // receiver for a DM
 	ChannelType      ChannelType            `protobuf:"varint,4,opt,name=channel_type,json=channelType,proto3,enum=chirp.chat.ChannelType" json:"channel_type,omitempty"`
 	ChannelId        string                 `protobuf:"bytes,5,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
 	MsgType          MsgType                `protobuf:"varint,6,opt,name=msg_type,json=msgType,proto3,enum=chirp.chat.MsgType" json:"msg_type,omitempty"`
 	Content          []byte                 `protobuf:"bytes,7,opt,name=content,proto3" json:"content,omitempty"`
 	Timestamp        int64                  `protobuf:"varint,8,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	Priority         Priority               `protobuf:"varint,9,opt,name=priority,proto3,enum=chirp.chat.Priority" json:"priority,omitempty"`                          // 消息优先级
-	Metadata         []byte                 `protobuf:"bytes,10,opt,name=metadata,proto3" json:"metadata,omitempty"`                                                   // 扩展数据（物品/技能/成就的序列化）
-	TtlSeconds       int32                  `protobuf:"varint,11,opt,name=ttl_seconds,json=ttlSeconds,proto3" json:"ttl_seconds,omitempty"`                            // 走马灯/公告的显示时长
-	SenderKind       SenderKind             `protobuf:"varint,12,opt,name=sender_kind,json=senderKind,proto3,enum=chirp.chat.SenderKind" json:"sender_kind,omitempty"` // 发送者类型
-	ReplyToMessageId string                 `protobuf:"bytes,13,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"`       // 消息引用（P1）：服务端校验通过后回填，随通知/历史下发
-	IsRecalled       bool                   `protobuf:"varint,14,opt,name=is_recalled,json=isRecalled,proto3" json:"is_recalled,omitempty"`                            // 撤回墓碑：发送者撤回/版主软删后置位，随历史下发（客户端渲染"消息已撤回"）
-	// 单次投递的主语（Communication Core P1-5，AT_MOST_ONCE dedup 位）。
-	// 空 = 首次在线投递，投递主语即 message_id；离线补投副本由服务端铸造
-	// 独立值，ack 超时回队重投保留原值（同一次投递的重投同 id）。消费端
-	// 按 message_id 做 UI 幂等、按 delivery_id 做传输层去重；已读回执仍是
-	// 消息级（message_id 主语），不随投递次数变化。
+	Priority         Priority               `protobuf:"varint,9,opt,name=priority,proto3,enum=chirp.chat.Priority" json:"priority,omitempty"`                          // Message priority
+	Metadata         []byte                 `protobuf:"bytes,10,opt,name=metadata,proto3" json:"metadata,omitempty"`                                                   // Extended data (serialized item / skill / achievement)
+	TtlSeconds       int32                  `protobuf:"varint,11,opt,name=ttl_seconds,json=ttlSeconds,proto3" json:"ttl_seconds,omitempty"`                            // Marquee / announcement display duration
+	SenderKind       SenderKind             `protobuf:"varint,12,opt,name=sender_kind,json=senderKind,proto3,enum=chirp.chat.SenderKind" json:"sender_kind,omitempty"` // Sender kind
+	ReplyToMessageId string                 `protobuf:"bytes,13,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"`       // Message quote (P1): filled in after server validation, sent with the notification / history
+	IsRecalled       bool                   `protobuf:"varint,14,opt,name=is_recalled,json=isRecalled,proto3" json:"is_recalled,omitempty"`                            // Recall tombstone: set once the sender recalls or a moderator soft-deletes it, delivered with history (client renders "Message recalled")
+	// Subject of a single delivery (Communication Core P1-5, AT_MOST_ONCE dedup
+	// bit). Empty = first online delivery, the subject is then message_id; the
+	// offline redelivery copy carries a server-minted distinct value, and
+	// re-enqueue on ack timeout keeps the original value (retransmissions of the
+	// same delivery share the id). Consumers use message_id for UI idempotency
+	// and delivery_id for transport-level dedup; read receipts stay at message
+	// level (message_id subject) and do not vary with delivery count.
 	DeliveryId    string `protobuf:"bytes,15,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1062,14 +1066,14 @@ func (x *NpcPlayerUtterance) GetTimestamp() int64 {
 	return 0
 }
 
-// 拉取历史消息请求
+// Fetch history request
 type GetHistoryRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	UserId          string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	ChannelType     ChannelType            `protobuf:"varint,2,opt,name=channel_type,json=channelType,proto3,enum=chirp.chat.ChannelType" json:"channel_type,omitempty"`
 	ChannelId       string                 `protobuf:"bytes,3,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	BeforeTimestamp int64                  `protobuf:"varint,4,opt,name=before_timestamp,json=beforeTimestamp,proto3" json:"before_timestamp,omitempty"` // 拉取此时间之前的消息
-	Limit           int32                  `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`                                            // 最多拉取多少条，默认 50
+	BeforeTimestamp int64                  `protobuf:"varint,4,opt,name=before_timestamp,json=beforeTimestamp,proto3" json:"before_timestamp,omitempty"` // fetch messages before this time
+	Limit           int32                  `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`                                            // max entries to fetch, default 50
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1139,12 +1143,12 @@ func (x *GetHistoryRequest) GetLimit() int32 {
 	return 0
 }
 
-// 拉取历史消息响应
+// Fetch history response
 type GetHistoryResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Code     common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"`
 	Messages []*ChatMessage         `protobuf:"bytes,2,rep,name=messages,proto3" json:"messages,omitempty"`
-	HasMore  bool                   `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"` // 是否还有更多历史消息
+	HasMore  bool                   `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"` // whether more history remains
 	// gzip (RFC 1952) container of a GetHistoryResponse that carries only the
 	// messages list. Set instead of `messages` for sessions that declared
 	// LoginRequest.supports_gzip: clients inflate it and parse the bytes back
@@ -1222,9 +1226,11 @@ type CreateGroupRequest struct {
 	AvatarUrl      string                 `protobuf:"bytes,4,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
 	MaxMembers     int32                  `protobuf:"varint,5,opt,name=max_members,json=maxMembers,proto3" json:"max_members,omitempty"` // 0 for unlimited
 	InitialMembers []string               `protobuf:"bytes,6,rep,name=initial_members,json=initialMembers,proto3" json:"initial_members,omitempty"`
-	// 临时频道（P1，2026-10-15）：有效期秒数，0 = 永久群。上限 30 天
-	// （2592000），超限或负数回 INVALID_PARAM。到点后群视同不存在——成员
-	// 的本群频道发送回 AUTH_FAILED，群从 GET_USER_GROUPS 消失。
+	// Temporary channel (P1, 2026-10-15): validity period in seconds, 0 =
+	// permanent group. Cap is 30 days (2592000); over-cap or negative returns
+	// INVALID_PARAM. Once it expires the group is treated as nonexistent — a
+	// member's send to that group's channel returns AUTH_FAILED and the group
+	// disappears from GET_USER_GROUPS.
 	TtlSeconds    int64 `protobuf:"varint,7,opt,name=ttl_seconds,json=ttlSeconds,proto3" json:"ttl_seconds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1381,9 +1387,9 @@ type GroupInfo struct {
 	MaxMembers  int32                  `protobuf:"varint,7,opt,name=max_members,json=maxMembers,proto3" json:"max_members,omitempty"`
 	CreatedAt   int64                  `protobuf:"varint,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	Metadata    map[string]string      `protobuf:"bytes,9,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// 临时频道：过期时刻（epoch 毫秒）；0 = 永久群。随 GET_GROUP_INFO /
-	// GET_USER_GROUPS / GROUP_CREATED_NOTIFY 下发，客户端据此显示倒计时并在
-	// 到点后本地移除该群。
+	// Temporary channel: expiry time (epoch ms); 0 = permanent group. Sent with
+	// GET_GROUP_INFO / GET_USER_GROUPS / GROUP_CREATED_NOTIFY; the client shows
+	// a countdown from it and locally removes the group once it expires.
 	ExpiresAt     int64 `protobuf:"varint,10,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1498,14 +1504,15 @@ type GroupMember struct {
 	Role       GroupMemberRole        `protobuf:"varint,4,opt,name=role,proto3,enum=chirp.chat.GroupMemberRole" json:"role,omitempty"`
 	JoinedAt   int64                  `protobuf:"varint,5,opt,name=joined_at,json=joinedAt,proto3" json:"joined_at,omitempty"`
 	LastReadAt int64                  `protobuf:"varint,6,opt,name=last_read_at,json=lastReadAt,proto3" json:"last_read_at,omitempty"` // Last read message timestamp
-	// 群昵称（message_search 批 2026-10-08）：成员在群内的显示别名；空 =
-	// 未设置，渲染回退 username。GET_GROUP_MEMBERS_RESP 随成员列表下发；
-	// 变更经 GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124) 推送。
+	// Group alias (message_search batch 2026-10-08): a member's display alias
+	// within the group; empty = unset, rendering falls back to username. Sent
+	// with the member list in GET_GROUP_MEMBERS_RESP; changes are pushed via
+	// GROUP_MEMBER_ALIAS_UPDATED_NOTIFY(2124).
 	Alias string `protobuf:"bytes,7,opt,name=alias,proto3" json:"alias,omitempty"`
-	// 群禁言（game_chat_features P1，2026-10-10）：禁言截止时刻（epoch 毫秒）；
-	// 0 = 未禁言。GET_GROUP_MEMBERS_RESP 随成员列表下发；变更经
-	// GROUP_MEMBER_MUTED_NOTIFY(2252) 推送。服务端惰性过期：到点后读取即视为
-	// 未禁言。
+	// Group mute (game_chat_features P1, 2026-10-10): mute expiry time (epoch
+	// ms); 0 = not muted. Sent with the member list in GET_GROUP_MEMBERS_RESP;
+	// changes are pushed via GROUP_MEMBER_MUTED_NOTIFY(2252). The server expires
+	// lazily: once the time passes, a read treats it as not muted.
 	MutedUntilTs  int64 `protobuf:"varint,8,opt,name=muted_until_ts,json=mutedUntilTs,proto3" json:"muted_until_ts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1597,10 +1604,11 @@ func (x *GroupMember) GetMutedUntilTs() int64 {
 	return 0
 }
 
-// 设置群昵称（2122）：operator 设置 target 在 group 内的显示别名。权限：
-// target == operator（本人改名），或 operator 是该群 MODERATOR/ADMIN/OWNER
-// （设他人）。alias 上限 64 码点（服务端校验，超限 INVALID_PARAM），
-// 空串 = 清除别名。
+// Set group alias (2122): the operator sets the target's display alias within
+// the group. Permission: target == operator (self-rename), or the operator is
+// a MODERATOR / ADMIN / OWNER of that group (setting another member). alias is
+// capped at 64 code points (server-validated, over-cap returns INVALID_PARAM);
+// an empty string clears the alias.
 type SetMemberAliasRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
@@ -1663,12 +1671,12 @@ func (x *SetMemberAliasRequest) GetAlias() string {
 
 type SetMemberAliasResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED（无权限或未登录）/
-	// USER_NOT_FOUND（目标不是群成员）/
-	// INVALID_PARAM（垃圾 body / 超长 alias）
+	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED (no permission or not logged in) /
+	// USER_NOT_FOUND (target is not a group member) /
+	// INVALID_PARAM (malformed body / over-long alias)
 	GroupId       string `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	UserId        string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // 被改的成员
-	Alias         string `protobuf:"bytes,4,opt,name=alias,proto3" json:"alias,omitempty"`                 // 生效后的别名（回显，含清除时的空串）
+	UserId        string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // member whose alias changed
+	Alias         string `protobuf:"bytes,4,opt,name=alias,proto3" json:"alias,omitempty"`                 // effective alias (echo, including the empty string when cleared)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1731,13 +1739,15 @@ func (x *SetMemberAliasResponse) GetAlias() string {
 	return ""
 }
 
-// 2124：别名变更后推给全群在线成员（含操作者自身，多端同步）。sequence 0、
-// 客户端只读、不要求 ACK。渲染两处消费：成员列表行 + 群聊消息发送者名。
+// 2124: pushed to all online members of the group after an alias change
+// (including the operator themselves, for multi-device sync). sequence 0,
+// client read-only, no ACK required. Consumed in two render spots: the member
+// list row and the group-chat message sender name.
 type GroupMemberAliasUpdatedNotify struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Alias         string                 `protobuf:"bytes,3,opt,name=alias,proto3" json:"alias,omitempty"` // 新别名；空 = 已清除
+	Alias         string                 `protobuf:"bytes,3,opt,name=alias,proto3" json:"alias,omitempty"` // new alias; empty = cleared
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1793,17 +1803,19 @@ func (x *GroupMemberAliasUpdatedNotify) GetAlias() string {
 	return ""
 }
 
-// 群管理员手动禁言（2250）：operator 是该群 MODERATOR/ADMIN/OWNER 时，禁言/
-// 解禁 target（本群成员）。duration_sec = 0 表示解禁；上限 30 天
-// （2,592,000 秒，超限 INVALID_PARAM）。禁言期间 target 在本群频道
-// （GUILD，channel_id=群 id）的 SEND_MESSAGE 被拒（MUTED，消息不落任何
-// 存储）；私聊/其他频道不受影响。chirp 无全局管理员身份，故为群域禁言；
-// 全局禁言待全局管理员身份出现时另批。
+// Group admin manual mute (2250): when the operator is a MODERATOR / ADMIN /
+// OWNER of the group, mutes / unmutes the target (a member of that group).
+// duration_sec = 0 means unmute; the cap is 30 days (2,592,000 seconds,
+// over-cap returns INVALID_PARAM). While muted, the target's SEND_MESSAGE in
+// that group's channel (GUILD, channel_id = group id) is refused (MUTED, the
+// message touches no store); DMs / other channels are unaffected. chirp has no
+// global admin identity, hence the mute is group-scoped; a global mute waits
+// for a global admin identity in a later batch.
 type SetGroupMuteRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	TargetUserId  string                 `protobuf:"bytes,2,opt,name=target_user_id,json=targetUserId,proto3" json:"target_user_id,omitempty"`
-	DurationSec   int64                  `protobuf:"varint,3,opt,name=duration_sec,json=durationSec,proto3" json:"duration_sec,omitempty"` // 0 = 解禁；>0 = 禁言时长；上限 30 天
+	DurationSec   int64                  `protobuf:"varint,3,opt,name=duration_sec,json=durationSec,proto3" json:"duration_sec,omitempty"` // 0 = unmute; >0 = mute duration; cap 30 days
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1861,12 +1873,13 @@ func (x *SetGroupMuteRequest) GetDurationSec() int64 {
 
 type SetGroupMuteResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED（操作者无 MODERATOR+ 权限
-	// 或未登录）/ USER_NOT_FOUND（群不存在或目标
-	// 不是成员）/ INVALID_PARAM（垃圾 body / 超上限）
+	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED (operator lacks MODERATOR+
+	// or not logged in) / USER_NOT_FOUND (group does not
+	// exist or target is not a member) / INVALID_PARAM
+	// (malformed body / over cap)
 	GroupId       string `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	UserId        string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`                      // 被禁言/解禁的成员
-	MutedUntilTs  int64  `protobuf:"varint,4,opt,name=muted_until_ts,json=mutedUntilTs,proto3" json:"muted_until_ts,omitempty"` // 生效后的截止时刻；0 = 未禁言（回显）
+	UserId        string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`                      // member muted / unmuted
+	MutedUntilTs  int64  `protobuf:"varint,4,opt,name=muted_until_ts,json=mutedUntilTs,proto3" json:"muted_until_ts,omitempty"` // effective deadline; 0 = not muted (echo)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1929,14 +1942,16 @@ func (x *SetGroupMuteResponse) GetMutedUntilTs() int64 {
 	return 0
 }
 
-// 2252：禁言态变更后推给全群在线成员（含操作者自身，多端同步）。sequence 0、
-// 客户端只读、不要求 ACK。消费：成员列表行徽章 + 群聊发送被拒时的提示态。
+// 2252: pushed to all online members of the group after a mute-state change
+// (including the operator themselves, for multi-device sync). sequence 0,
+// client read-only, no ACK required. Consumed by: the member list row badge
+// and the refusal notice when a group send is rejected.
 type GroupMemberMutedNotify struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`                      // 被禁言/解禁的成员
-	MutedUntilTs  int64                  `protobuf:"varint,3,opt,name=muted_until_ts,json=mutedUntilTs,proto3" json:"muted_until_ts,omitempty"` // 新的截止时刻；0 = 已解禁
-	OperatorId    string                 `protobuf:"bytes,4,opt,name=operator_id,json=operatorId,proto3" json:"operator_id,omitempty"`          // 执行禁言/解禁的操作者
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`                      // member muted / unmuted
+	MutedUntilTs  int64                  `protobuf:"varint,3,opt,name=muted_until_ts,json=mutedUntilTs,proto3" json:"muted_until_ts,omitempty"` // new deadline; 0 = unmuted
+	OperatorId    string                 `protobuf:"bytes,4,opt,name=operator_id,json=operatorId,proto3" json:"operator_id,omitempty"`          // operator who muted / unmuted
 	Timestamp     int64                  `protobuf:"varint,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2007,16 +2022,21 @@ func (x *GroupMemberMutedNotify) GetTimestamp() int64 {
 	return 0
 }
 
-// 举报（2253）：玩家举报一条消息。服务端内存台账按 (message_id, reporter_id)
-// 去重幂等——同一玩家重复举报同一消息不重复计数，响应回显去重后的累计数。
-// 被举报消息必须在本进程编辑台账里（即本实例实际投递过的消息），台账外回
-// USER_NOT_FOUND：与撤回的「台账外消息」同一语义，也挡住垃圾 message_id 刷
-// 台账的内存增长。管理后台审核队列待全局管理员面另批（同群域禁言范围裁决），
-// 台账按时间留痕（每消息封顶 100 条理由）供其消费。
+// Report (2253): a player reports one message. The server's in-memory ledger
+// de-duplicates by (message_id, reporter_id) idempotently — repeat reports of
+// the same message by the same player do not add to the count, and the response
+// echoes the de-duplicated total. The reported message must be in this
+// process's ledger (i.e. actually delivered by this instance); a message
+// outside the ledger returns USER_NOT_FOUND: the same semantics as the
+// "message outside ledger" rule for recalls, and it also blocks memory growth
+// from junk message_ids flooding the ledger. The moderation backend review
+// queue is a later batch pending global-admin scope (same ruling as
+// group-scoped mute); the ledger keeps a time-based trail (capped at 100
+// reasons per message) for it to consume.
 type ReportMessageRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MessageId     string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"` // 可选；上限 500 码点（服务端校验，超限
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"` // optional; capped at 500 code points (server-validated, over-cap INVALID_PARAM)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2067,11 +2087,11 @@ func (x *ReportMessageRequest) GetReason() string {
 
 type ReportMessageResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED（未登录）/ USER_NOT_FOUND
-	// （消息不在本进程台账）/ INVALID_PARAM（垃圾
-	// body / 空 message_id / 理由超长）
+	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED (not logged in) / USER_NOT_FOUND
+	// (message not in this process's ledger) / INVALID_PARAM
+	// (malformed body / empty message_id / over-long reason)
 	MessageId     string `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	ReportCount   int32  `protobuf:"varint,3,opt,name=report_count,json=reportCount,proto3" json:"report_count,omitempty"` // 去重后的累计举报数（重复举报幂等回显）
+	ReportCount   int32  `protobuf:"varint,3,opt,name=report_count,json=reportCount,proto3" json:"report_count,omitempty"` // de-duplicated report count (idempotent echo for repeat reports)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2127,13 +2147,17 @@ func (x *ReportMessageResponse) GetReportCount() int32 {
 	return 0
 }
 
-// 防骚扰私聊限制（2255-2258，game_chat_features P2）：接收方开关，开启后
-// 陌生人（非好友且无任何共同群）发给本用户的私聊被拒（DM_RESTRICTED，
-// 消息不落任何存储）；好友、同群成员、本人会话与 NPC 接收方不受影响。
-// 缺省关——既有部署零行为变化。好友判定读 social 平面持久化的好友快照
-// （chirp:social:friends:<receiver>，services/social 落盘，快照无 TTL）；
-// 无共享 Redis 时好友半边不可判定，仅同群半边生效（friend_graph.h 边界
-// 注记）。开关态与黑名单同一 io 线程内存生命周期（进程重启回缺省关）。
+// Anti-harassment DM restriction (2255-2258, game_chat_features P2): a
+// receiver-side switch; when on, DMs from strangers (not a friend and no
+// shared group) to this user are refused (DM_RESTRICTED, the message touches
+// no store); friends, co-members, self-sessions and NPC receivers are
+// unaffected. Default off — existing deployments see zero behavior change.
+// Friend determination reads the social plane's persistent friend snapshot
+// (chirp:social:friends:<receiver>, stored by services/social, no TTL on the
+// snapshot); without a shared Redis the friend side cannot be determined and
+// only the shared-group side takes effect (friend_graph.h boundary note). The
+// switch's lifecycle is the same in-memory lifecycle as the blacklist on the
+// io thread (process restart returns to default off).
 type SetDmRestrictionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
@@ -2180,9 +2204,9 @@ func (x *SetDmRestrictionRequest) GetEnabled() bool {
 
 type SetDmRestrictionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED（未登录）/ INVALID_PARAM
-	// （垃圾 body）
-	Enabled       bool `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"` // 生效后的开关态（回显）
+	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED (not logged in) / INVALID_PARAM
+	// (malformed body)
+	Enabled       bool `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"` // effective switch state (echo)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2269,8 +2293,8 @@ func (*GetDmRestrictionRequest) Descriptor() ([]byte, []int) {
 
 type GetDmRestrictionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Code          common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED（未登录）
-	Enabled       bool                   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`                       // 当前开关态
+	Code          common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED (not logged in)
+	Enabled       bool                   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`                       // current switch state
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3954,9 +3978,11 @@ type MessageAck struct {
 	MessageId  string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	UserId     string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	ReceivedAt int64                  `protobuf:"varint,3,opt,name=received_at,json=receivedAt,proto3" json:"received_at,omitempty"`
-	// 单次投递主语（Communication Core P1-5）：客户端确认的是哪一次投递。
-	// 空 = 旧客户端/首投场景，服务端按 message_id 兼容匹配首投的在途投递；
-	// 非空时精确匹配（同一 message_id 的多笔投递互不干扰）。
+	// Single-delivery subject (Communication Core P1-5): which delivery the
+	// client acknowledges. Empty = legacy client / first-delivery case, the
+	// server matches an in-flight first delivery by message_id for
+	// compatibility; when non-empty it is matched exactly (multiple deliveries
+	// of the same message_id do not interfere).
 	DeliveryId    string `protobuf:"bytes,4,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4028,7 +4054,8 @@ type MessageNack struct {
 	ErrorCode    common.ErrorCode       `protobuf:"varint,3,opt,name=error_code,json=errorCode,proto3,enum=chirp.common.ErrorCode" json:"error_code,omitempty"`
 	ErrorMessage string                 `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
 	FailedAt     int64                  `protobuf:"varint,5,opt,name=failed_at,json=failedAt,proto3" json:"failed_at,omitempty"`
-	// 同 MessageAck.delivery_id：负确认携带投递主语，服务端据此定位失败投递。
+	// Same as MessageAck.delivery_id: the NACK carries the delivery subject so
+	// the server can locate the failed delivery.
 	DeliveryId    string `protobuf:"bytes,6,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4479,7 +4506,7 @@ func (x *TrackMessageRequest) GetExpiresAt() int64 {
 type TrackMessageResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"`
-	TrackingId    string                 `protobuf:"bytes,2,opt,name=tracking_id,json=trackingId,proto3" json:"tracking_id,omitempty"` // 投递跟踪主语（delivery 跟踪 id，Communication Core P1-5 口径）
+	TrackingId    string                 `protobuf:"bytes,2,opt,name=tracking_id,json=trackingId,proto3" json:"tracking_id,omitempty"` // delivery tracking subject (delivery trace id, Communication Core P1-5 convention)
 	ServerTime    int64                  `protobuf:"varint,3,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -8299,15 +8326,15 @@ func (x *FileMessage) GetAttachments() []*FileAttachment {
 	return nil
 }
 
-// 物品链接（msg_type = ITEM_LINK 时，metadata 序列化为此消息）
+// Item link (when msg_type = ITEM_LINK, metadata is serialized as this message)
 type ItemMetadata struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	ItemName      string                 `protobuf:"bytes,2,opt,name=item_name,json=itemName,proto3" json:"item_name,omitempty"`
-	Quality       int32                  `protobuf:"varint,3,opt,name=quality,proto3" json:"quality,omitempty"` // 品质（决定颜色：白/绿/蓝/紫/橙）
+	Quality       int32                  `protobuf:"varint,3,opt,name=quality,proto3" json:"quality,omitempty"` // quality (decides color: white / green / blue / purple / orange)
 	IconUrl       string                 `protobuf:"bytes,4,opt,name=icon_url,json=iconUrl,proto3" json:"icon_url,omitempty"`
-	Count         int32                  `protobuf:"varint,5,opt,name=count,proto3" json:"count,omitempty"`                                                                          // 数量
-	Attrs         map[string]string      `protobuf:"bytes,6,rep,name=attrs,proto3" json:"attrs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 额外属性（攻击力、防御力等）
+	Count         int32                  `protobuf:"varint,5,opt,name=count,proto3" json:"count,omitempty"`                                                                          // quantity
+	Attrs         map[string]string      `protobuf:"bytes,6,rep,name=attrs,proto3" json:"attrs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // extra attributes (attack power, defense, etc.)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8384,7 +8411,7 @@ func (x *ItemMetadata) GetAttrs() map[string]string {
 	return nil
 }
 
-// 技能链接（msg_type = SKILL_LINK 时）
+// Skill link (when msg_type = SKILL_LINK)
 type SkillMetadata struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SkillId       string                 `protobuf:"bytes,1,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
@@ -8461,14 +8488,14 @@ func (x *SkillMetadata) GetDescription() string {
 	return ""
 }
 
-// 成就分享（msg_type = ACHIEVEMENT 时）
+// Achievement share (when msg_type = ACHIEVEMENT)
 type AchievementMetadata struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	AchievementId   string                 `protobuf:"bytes,1,opt,name=achievement_id,json=achievementId,proto3" json:"achievement_id,omitempty"`
 	AchievementName string                 `protobuf:"bytes,2,opt,name=achievement_name,json=achievementName,proto3" json:"achievement_name,omitempty"`
 	Description     string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
 	IconUrl         string                 `protobuf:"bytes,4,opt,name=icon_url,json=iconUrl,proto3" json:"icon_url,omitempty"`
-	Rarity          int32                  `protobuf:"varint,5,opt,name=rarity,proto3" json:"rarity,omitempty"` // 稀有度
+	Rarity          int32                  `protobuf:"varint,5,opt,name=rarity,proto3" json:"rarity,omitempty"` // rarity
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -8538,12 +8565,12 @@ func (x *AchievementMetadata) GetRarity() int32 {
 	return 0
 }
 
-// 交易状态（msg_type = TRADE_STATUS 时）
+// Trade status (when msg_type = TRADE_STATUS)
 type TradeMetadata struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TradeId       string                 `protobuf:"bytes,1,opt,name=trade_id,json=tradeId,proto3" json:"trade_id,omitempty"`
 	Status        string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`  // CREATED / ACCEPTED / COMPLETED / CANCELLED
-	Amount        int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"` // 交易金额
+	Amount        int64                  `protobuf:"varint,3,opt,name=amount,proto3" json:"amount,omitempty"` // trade amount
 	ItemName      string                 `protobuf:"bytes,4,opt,name=item_name,json=itemName,proto3" json:"item_name,omitempty"`
 	ItemCount     int32                  `protobuf:"varint,5,opt,name=item_count,json=itemCount,proto3" json:"item_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -8615,17 +8642,18 @@ func (x *TradeMetadata) GetItemCount() int32 {
 	return 0
 }
 
-// 公会招募卡片（msg_type = GUILD_RECRUIT 时；game_chat_features P1「公会招募」）。
-// 伴侣面无公会加入动作面（一键加入待公会申请协议），渲染为展示性卡片；
-// 游戏内客户端的加入自渲染走 SDK 侧。
+// Guild recruitment card (when msg_type = GUILD_RECRUIT; game_chat_features P1
+// "guild recruitment"). The companion plane has no join action (one-click join
+// waits for a guild application protocol) and renders a display-only card; the
+// in-game client's own join rendering goes through the SDK side.
 type GuildRecruitMetadata struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	GuildId       string                 `protobuf:"bytes,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"` // 公会唯一 id（校验落点：空拒绝）
+	GuildId       string                 `protobuf:"bytes,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"` // unique guild id (validation point: empty is rejected)
 	GuildName     string                 `protobuf:"bytes,2,opt,name=guild_name,json=guildName,proto3" json:"guild_name,omitempty"`
-	Level         int32                  `protobuf:"varint,3,opt,name=level,proto3" json:"level,omitempty"`                                // 公会等级
-	MemberCount   int32                  `protobuf:"varint,4,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"` // 当前人数
-	MaxMembers    int32                  `protobuf:"varint,5,opt,name=max_members,json=maxMembers,proto3" json:"max_members,omitempty"`    // 人数上限（0 = 不展示）
-	Description   string                 `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`                     // 招募语（可选）
+	Level         int32                  `protobuf:"varint,3,opt,name=level,proto3" json:"level,omitempty"`                                // guild level
+	MemberCount   int32                  `protobuf:"varint,4,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"` // current headcount
+	MaxMembers    int32                  `protobuf:"varint,5,opt,name=max_members,json=maxMembers,proto3" json:"max_members,omitempty"`    // headcount cap (0 = not displayed)
+	Description   string                 `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`                     // recruitment blurb (optional)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8702,16 +8730,17 @@ func (x *GuildRecruitMetadata) GetDescription() string {
 	return ""
 }
 
-// 组队招募卡片（msg_type = PARTY_RECRUIT 时；game_chat_features P1「组队招募」）。
-// 伴侣面无申请动作面（一键申请待队伍申请协议），渲染为展示性卡片；
-// 游戏内客户端的申请自渲染走 SDK 侧。
+// Party recruitment card (when msg_type = PARTY_RECRUIT; game_chat_features P1
+// "party recruitment"). The companion plane has no apply action (one-click
+// apply waits for a party application protocol) and renders a display-only
+// card; the in-game client's own apply rendering goes through the SDK side.
 type PartyRecruitMetadata struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	PartyId       string                 `protobuf:"bytes,1,opt,name=party_id,json=partyId,proto3" json:"party_id,omitempty"`             // 队伍唯一 id（校验落点：空拒绝）
-	DungeonName   string                 `protobuf:"bytes,2,opt,name=dungeon_name,json=dungeonName,proto3" json:"dungeon_name,omitempty"` // 副本名
-	Needed        int32                  `protobuf:"varint,3,opt,name=needed,proto3" json:"needed,omitempty"`                             // 人数需求
-	Current       int32                  `protobuf:"varint,4,opt,name=current,proto3" json:"current,omitempty"`                           // 当前已组人数（0 = 不展示）
-	LeaderName    string                 `protobuf:"bytes,5,opt,name=leader_name,json=leaderName,proto3" json:"leader_name,omitempty"`    // 队长名（可选）
+	PartyId       string                 `protobuf:"bytes,1,opt,name=party_id,json=partyId,proto3" json:"party_id,omitempty"`             // unique party id (validation point: empty is rejected)
+	DungeonName   string                 `protobuf:"bytes,2,opt,name=dungeon_name,json=dungeonName,proto3" json:"dungeon_name,omitempty"` // dungeon name
+	Needed        int32                  `protobuf:"varint,3,opt,name=needed,proto3" json:"needed,omitempty"`                             // headcount needed
+	Current       int32                  `protobuf:"varint,4,opt,name=current,proto3" json:"current,omitempty"`                           // already filled (0 = not displayed)
+	LeaderName    string                 `protobuf:"bytes,5,opt,name=leader_name,json=leaderName,proto3" json:"leader_name,omitempty"`    // leader name (optional)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8781,13 +8810,13 @@ func (x *PartyRecruitMetadata) GetLeaderName() string {
 	return ""
 }
 
-// NPC 对话（msg_type = NPC_DIALOG 时）
+// NPC dialog (when msg_type = NPC_DIALOG)
 type NpcDialogMetadata struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NpcId         string                 `protobuf:"bytes,1,opt,name=npc_id,json=npcId,proto3" json:"npc_id,omitempty"`
 	NpcName       string                 `protobuf:"bytes,2,opt,name=npc_name,json=npcName,proto3" json:"npc_name,omitempty"`
-	DialogId      string                 `protobuf:"bytes,3,opt,name=dialog_id,json=dialogId,proto3" json:"dialog_id,omitempty"` // 对话树节点 ID
-	Options       []string               `protobuf:"bytes,4,rep,name=options,proto3" json:"options,omitempty"`                   // 玩家可选的回复选项
+	DialogId      string                 `protobuf:"bytes,3,opt,name=dialog_id,json=dialogId,proto3" json:"dialog_id,omitempty"` // dialog tree node ID
+	Options       []string               `protobuf:"bytes,4,rep,name=options,proto3" json:"options,omitempty"`                   // reply options the player can choose
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8850,18 +8879,21 @@ func (x *NpcDialogMetadata) GetOptions() []string {
 	return nil
 }
 
-// 坐标链接（msg_type = COORD_LINK 时，metadata 序列化为此消息；game_chat_features
-// P1「坐标链接」）：游戏客户端点击后自动寻路到 (x, y, z)。坐标是地图格坐标
-// (int32，米/格由游戏约定)；伴侣面（web/desktop）无寻路引擎，渲染为坐标卡片、
-// 点击复制。服务端在发送门校验 metadata 能按 CoordMetadata 解析且 map_id 非空，
-// 拒悬空坐标回 INVALID_PARAM（与 reply_to 校验同一档）。
+// Coordinate link (when msg_type = COORD_LINK, metadata is serialized as this
+// message; game_chat_features P1 "coordinate link"): the game client
+// auto-pathfinds to (x, y, z) on click. Coordinates are map-grid coordinates
+// (int32; meters per grid is the game's convention); the companion plane
+// (web / desktop) has no pathfinding engine and renders a coordinate card with
+// copy-on-click. At the send gate the server validates that metadata parses as
+// CoordMetadata and map_id is non-empty, rejecting dangling coordinates with
+// INVALID_PARAM (same tier as the reply_to check).
 type CoordMetadata struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	MapId         string                 `protobuf:"bytes,1,opt,name=map_id,json=mapId,proto3" json:"map_id,omitempty"` // 地图/区域 ID
+	MapId         string                 `protobuf:"bytes,1,opt,name=map_id,json=mapId,proto3" json:"map_id,omitempty"` // map / region ID
 	X             int32                  `protobuf:"varint,2,opt,name=x,proto3" json:"x,omitempty"`
 	Y             int32                  `protobuf:"varint,3,opt,name=y,proto3" json:"y,omitempty"`
-	Z             int32                  `protobuf:"varint,4,opt,name=z,proto3" json:"z,omitempty"`        // 高度，缺省 0
-	Label         string                 `protobuf:"bytes,5,opt,name=label,proto3" json:"label,omitempty"` // 展示标签（如「BOSS 刷新点」）；渲染标题
+	Z             int32                  `protobuf:"varint,4,opt,name=z,proto3" json:"z,omitempty"`        // height, default 0
+	Label         string                 `protobuf:"bytes,5,opt,name=label,proto3" json:"label,omitempty"` // display label (e.g. "BOSS spawn point"); render title
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8931,12 +8963,15 @@ func (x *CoordMetadata) GetLabel() string {
 	return ""
 }
 
-// ---- 频道屏蔽（玩家级推送过滤） ----
+// ---- Channel mute (player-level push filtering) ----
 //
-// 玩家可关闭特定频道的推送（如关闭世界频道）。屏蔽只挡推送：历史仍可
-// 拉取（屏蔽不是抹除），屏蔽生效后的频道消息也不再进入离线队列。
-// 可屏蔽范围：WORLD / GUILD / TEAM——MARQUEE 与 SYSTEM_CHANNEL 是服务
-// 广播不可关；「不想收到某人的私聊」归黑名单特性，不在此处。
+// A player can turn off pushes for a specific channel (e.g. mute the world
+// channel). The mute only blocks pushes: history stays fetchable (muting is
+// not erasure), and channel messages arriving after the mute takes effect no
+// longer enter the offline queue. Mutable range: WORLD / GUILD / TEAM —
+// MARQUEE and SYSTEM_CHANNEL are server broadcasts and cannot be muted;
+// "I do not want this person's DMs" belongs to the blacklist feature, not
+// here.
 type SetChannelMuteRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ChannelType   ChannelType            `protobuf:"varint,1,opt,name=channel_type,json=channelType,proto3,enum=chirp.chat.ChannelType" json:"channel_type,omitempty"`
@@ -8992,8 +9027,8 @@ func (x *SetChannelMuteRequest) GetMuted() bool {
 type SetChannelMuteResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"`
-	ChannelType   ChannelType            `protobuf:"varint,2,opt,name=channel_type,json=channelType,proto3,enum=chirp.chat.ChannelType" json:"channel_type,omitempty"` // 回显请求值
-	Muted         bool                   `protobuf:"varint,3,opt,name=muted,proto3" json:"muted,omitempty"`                                                            // 回显生效后的状态
+	ChannelType   ChannelType            `protobuf:"varint,2,opt,name=channel_type,json=channelType,proto3,enum=chirp.chat.ChannelType" json:"channel_type,omitempty"` // echo of the request value
+	Muted         bool                   `protobuf:"varint,3,opt,name=muted,proto3" json:"muted,omitempty"`                                                            // echo of the effective state
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9140,7 +9175,7 @@ func (*GetChannelMutesRequest) Descriptor() ([]byte, []int) {
 type GetChannelMutesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"`
-	// 固定含全部三个可屏蔽频道（含未屏蔽的），顺序稳定（WORLD/GUILD/TEAM）。
+	// Always contains all three mutable channels (including unmuted ones), in a stable order (WORLD/GUILD/TEAM).
 	States        []*ChannelMuteState `protobuf:"bytes,2,rep,name=states,proto3" json:"states,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -9190,10 +9225,13 @@ func (x *GetChannelMutesResponse) GetStates() []*ChannelMuteState {
 	return nil
 }
 
-// 黑名单（game_chat_features P0）：拉黑某人后，对方发给自己的世界/公会/
-// 队伍频道消息与私聊都不再投递——私聊对发送方静默成功（code=0，不暴露
-// 拉黑态），频道消息按成员逐个过滤；拉黑前已入离线队列的消息照常补投。
-// 与社交面的 BLOCK_USER（好友关系）互相独立，只影响消息投递。
+// Blacklist (game_chat_features P0): after blocking someone, their world /
+// guild / team channel messages and DMs to this user are no longer delivered —
+// DMs silently succeed for the sender (code=0, the block state is not exposed),
+// channel messages are filtered member by member; messages already in the
+// offline queue before the block are still redelivered as usual. Independent
+// of the social plane's BLOCK_USER (friend relationship); only affects
+// message delivery.
 type BlockMessageSenderRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TargetUserId  string                 `protobuf:"bytes,1,opt,name=target_user_id,json=targetUserId,proto3" json:"target_user_id,omitempty"`
@@ -9241,7 +9279,7 @@ func (x *BlockMessageSenderRequest) GetTargetUserId() string {
 type BlockMessageSenderResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"`
-	TargetUserId  string                 `protobuf:"bytes,2,opt,name=target_user_id,json=targetUserId,proto3" json:"target_user_id,omitempty"` // 回显请求值
+	TargetUserId  string                 `protobuf:"bytes,2,opt,name=target_user_id,json=targetUserId,proto3" json:"target_user_id,omitempty"` // echo of the request value
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9337,7 +9375,7 @@ func (x *UnblockMessageSenderRequest) GetTargetUserId() string {
 type UnblockMessageSenderResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"`
-	TargetUserId  string                 `protobuf:"bytes,2,opt,name=target_user_id,json=targetUserId,proto3" json:"target_user_id,omitempty"` // 回显请求值
+	TargetUserId  string                 `protobuf:"bytes,2,opt,name=target_user_id,json=targetUserId,proto3" json:"target_user_id,omitempty"` // echo of the request value
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9476,7 +9514,7 @@ func (x *GetBlockedSendersResponse) GetTargetUserIds() []string {
 
 type WordFilterFetchRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 客户端当前词库版本；0 = 客户端还没有词库。
+	// Client's current lexicon version; 0 = the client has no lexicon yet.
 	KnownVersion  int64 `protobuf:"varint,1,opt,name=known_version,json=knownVersion,proto3" json:"known_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -9519,14 +9557,14 @@ func (x *WordFilterFetchRequest) GetKnownVersion() int64 {
 	return 0
 }
 
-// FETCH_RESP 与 UPDATE_NOTIFY 共用的词库载荷。
+// Lexicon payload shared by FETCH_RESP and UPDATE_NOTIFY.
 type WordFilterLexicon struct {
 	state       protoimpl.MessageState   `protogen:"open.v1"`
-	Version     int64                    `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 服务端当前版本；0 = 服务端未启用词库
-	Enabled     bool                     `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"` // 服务端过滤是否生效（词库非空）
+	Version     int64                    `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // server's current version; 0 = server has no lexicon enabled
+	Enabled     bool                     `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"` // whether server-side filtering is active (non-empty lexicon)
 	Policy      WordFilterDeliveryPolicy `protobuf:"varint,3,opt,name=policy,proto3,enum=chirp.chat.WordFilterDeliveryPolicy" json:"policy,omitempty"`
-	Replacement string                   `protobuf:"bytes,4,opt,name=replacement,proto3" json:"replacement,omitempty"` // replace 策略的替换文本（服务端默认 "**"）
-	// 规范化词库文本；条件 GET 命中（known_version == version）时为空。
+	Replacement string                   `protobuf:"bytes,4,opt,name=replacement,proto3" json:"replacement,omitempty"` // replacement text for the replace policy (server default "**")
+	// Normalized lexicon text; empty when the conditional GET hits (known_version == version).
 	Lexicon       string `protobuf:"bytes,5,opt,name=lexicon,proto3" json:"lexicon,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -9599,7 +9637,7 @@ func (x *WordFilterLexicon) GetLexicon() string {
 
 type WordFilterFetchResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Code          common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED（未登录） / INVALID_PARAM（垃圾 body）
+	Code          common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED (not logged in) / INVALID_PARAM (malformed body)
 	Lexicon       *WordFilterLexicon     `protobuf:"bytes,2,opt,name=lexicon,proto3" json:"lexicon,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -9651,7 +9689,7 @@ func (x *WordFilterFetchResponse) GetLexicon() *WordFilterLexicon {
 
 type WordFilterUpdateNotify struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Lexicon       *WordFilterLexicon     `protobuf:"bytes,1,opt,name=lexicon,proto3" json:"lexicon,omitempty"` // 恒带全量新词库
+	Lexicon       *WordFilterLexicon     `protobuf:"bytes,1,opt,name=lexicon,proto3" json:"lexicon,omitempty"` // always carries the complete new lexicon
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9695,18 +9733,21 @@ func (x *WordFilterUpdateNotify) GetLexicon() *WordFilterLexicon {
 
 type SearchMessageRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 关键词，必填；UTF-8，服务端按「CJK 单字成 token + 拉丁按词」两侧一致
-	// 地分词后做 FTS5 短语匹配（中文子串命中、拉丁按词命中）。
+	// Keyword, required; UTF-8. The server tokenizes it consistently on both
+	// sides ("one token per CJK character + per-word for Latin") and performs
+	// FTS5 phrase matching (CJK substring hits, Latin whole-word hits).
 	Keyword string `protobuf:"bytes,1,opt,name=keyword,proto3" json:"keyword,omitempty"`
-	// 会话范围；空 = 请求者全可见面（与 GET_HISTORY 现行基线一致的频道集）。
+	// Session scope; empty = the requester's full visible surface (the channel
+	// set matching the current GET_HISTORY baseline).
 	ChannelId string `protobuf:"bytes,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	// 内容类型过滤（chat.MsgType 值）；空 = 全部类型。
+	// Content type filter (chat.MsgType values); empty = all types.
 	ContentTypes []int32 `protobuf:"varint,3,rep,packed,name=content_types,json=contentTypes,proto3" json:"content_types,omitempty"`
-	// 复合游标：返回 (timestamp, message_id) 严格小于该键的更早消息，首页
-	// 两者都留零值。排序 timestamp DESC, message_id DESC。
+	// Compound cursor: return earlier messages whose (timestamp, message_id) is
+	// strictly less than this key; leave both at zero for the first page.
+	// Ordered timestamp DESC, message_id DESC.
 	BeforeTimestamp int64  `protobuf:"varint,4,opt,name=before_timestamp,json=beforeTimestamp,proto3" json:"before_timestamp,omitempty"`
 	BeforeMessageId string `protobuf:"bytes,5,opt,name=before_message_id,json=beforeMessageId,proto3" json:"before_message_id,omitempty"`
-	// 单页上限；0/缺省 = 20，服务端钳到 [1,50]。
+	// Per-page cap; 0/default = 20, server clamps to [1,50].
 	Limit         int32 `protobuf:"varint,6,opt,name=limit,proto3" json:"limit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -9793,7 +9834,7 @@ type SearchMessageMatch struct {
 	SenderKind    int32                  `protobuf:"varint,5,opt,name=sender_kind,json=senderKind,proto3" json:"sender_kind,omitempty"` // chat.SenderKind
 	MsgType       int32                  `protobuf:"varint,6,opt,name=msg_type,json=msgType,proto3" json:"msg_type,omitempty"`          // chat.MsgType
 	Timestamp     int64                  `protobuf:"varint,7,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	Content       string                 `protobuf:"bytes,8,opt,name=content,proto3" json:"content,omitempty"` // 原文；高亮由客户端做，服务端不回 snippet
+	Content       string                 `protobuf:"bytes,8,opt,name=content,proto3" json:"content,omitempty"` // original text; highlight is done by the client, the server returns no snippet
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9886,11 +9927,11 @@ func (x *SearchMessageMatch) GetContent() string {
 
 type SearchMessageResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED（未登录）/ INVALID_PARAM
-	// （空 keyword）/ INTERNAL_ERROR（索引或
-	// MySQL 核对不可用，失败关闭不降级）
+	Code  common.ErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=chirp.common.ErrorCode" json:"code,omitempty"` // OK / AUTH_FAILED (not logged in) / INVALID_PARAM
+	// (empty keyword) / INTERNAL_ERROR (index or
+	// MySQL check unavailable; fail closed, no fallback)
 	Matches       []*SearchMessageMatch `protobuf:"bytes,2,rep,name=matches,proto3" json:"matches,omitempty"`
-	HasMore       bool                  `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"` // 以本页最后一条的 (timestamp, message_id)
+	HasMore       bool                  `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"` // use the last entry's (timestamp, message_id) on this page as the next-page cursor
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

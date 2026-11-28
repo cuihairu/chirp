@@ -1,5 +1,5 @@
 // gzip round-trip and guard tests (libs/common/gzip.{h,cc}) - the
-// history-readback compression primitive (game_chat_features P2 消息压缩):
+// history-readback compression primitive (game_chat_features P2 message compression):
 // gzip container on compress, auto-detect on decompress, plus the empty /
 // corrupt / truncated / bomb-cap guards.
 

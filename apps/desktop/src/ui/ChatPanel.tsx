@@ -51,10 +51,12 @@ const fmtTime = (ts: number): string => {
   return `${hh}:${mm}`;
 };
 
-// P0 消息展示：气泡底色按 sender_kind 区分——系统黄、NPC 绿、服务橙（交易）；
-// 玩家走纸色。自己的消息不受类别影响，恒走主色（客户端结构上只能以玩家
-// 身份发送，故按 mine 收口而非按类别）。tag 落在 data-sender-kind 上供测试
-// 断言解析结果。与 web_companion 的 MessageBubble 同款口径。
+// P0 message display: bubble background by sender_kind — system yellow, NPC green,
+// service orange (trades); players use the paper color. Own messages ignore the
+// category and always use the primary color (the client can only send as a
+// player structurally, so this is keyed off mine rather than the category). The
+// tag lands on data-sender-kind for test assertions. Same contract as
+// web_companion's MessageBubble.
 // Partial: a wire value outside the known enum (UNRECOGNIZED) falls back to
 // the player face rather than rendering an undefined bubble color.
 const KIND_FACE: Partial<Record<SenderKind, { tag: string; bgcolor: string }>> = {
@@ -66,8 +68,8 @@ const KIND_FACE: Partial<Record<SenderKind, { tag: string; bgcolor: string }>> =
 
 const USER_FACE = { tag: 'user', bgcolor: 'background.paper' };
 
-// 品质/稀有度色阶抽到 ./rich_colors（UI 审计 P2：色值收口一处，同 web_companion
-// 同文模块）；稀有度文案留在本文件。
+// Quality/rarity color tiers live in ./rich_colors (UI audit P2: color values
+// closed out in one place, same module as web_companion); rarity labels stay here.
 const RARITY_FACES: Record<number, string> = {
   0: '普通',
   1: '优秀',
@@ -83,16 +85,16 @@ const faceOf = (props: { mine: boolean; senderKind?: SenderKind }): { tag: strin
   return KIND_FACE[props.senderKind as SenderKind] ?? USER_FACE;
 };
 
-/** 单条消息行：发送者 + 时间 + 正文 + 本地状态标记 + 引用块/回复入口。
- * memo 化（UI 审计 P3）：stores 里未被改动的消息对象引用稳定，配合父级
- * 稳定回调与引用块缓存，无关 store 变化（未读/在线/presence）不再重算
- * 整条列表。 */
+/** A single message row: sender + time + body + local status marker + quote block/reply entry.
+ * Memoized (UI audit P3): unchanged message object references from the stores stay
+ * stable, and with stable parent callbacks and cached quote blocks, unrelated store
+ * changes (unread/online/presence) no longer recompute the whole list. */
 const MessageRow = memo(function MessageRow(props: {
-  /** 消息 id：卡片/操作的 testid 锚点。 */
+  /** Message id: testid anchor for cards/actions. */
   messageId: string;
   mine: boolean;
   senderId: string;
-  /** 群聊归属名（群昵称优先，回退本名）；私聊不传。 */
+  /** Display name for group chats (group nickname first, then real name); omitted for DMs. */
   senderName?: string;
   content: string;
   timestamp: number;
@@ -102,28 +104,28 @@ const MessageRow = memo(function MessageRow(props: {
   queuedOffline?: boolean;
   edited?: boolean;
   readByPeer: boolean;
-  /** 被引用父消息的展示面（ChatPanel 解析 id）；null = 引用目标不可见。 */
+  /** Display view of the quoted parent message (ChatPanel parses the id); null = quoted target not visible. */
   quoted?: { senderName: string; content: string } | null;
   replyToMessageId?: string;
-  /** 坐标卡片（P1 COORD_LINK）；缺省 = 纯文本气泡。点击复制坐标。 */
+  /** Coordinate card (P1 COORD_LINK); absent = plain text bubble. Click copies the coordinates. */
   coord?: CoordView;
-  /** 物品卡片（P0 ITEM_LINK）；缺省 = 纯文本气泡。点击打开详情弹窗。 */
+  /** Item card (P0 ITEM_LINK); absent = plain text bubble. Click opens the detail dialog. */
   item?: ItemView;
-  /** 成就卡片（P1 ACHIEVEMENT）；缺省 = 纯文本气泡。图标+名称+稀有度+描述。 */
+  /** Achievement card (P1 ACHIEVEMENT); absent = plain text bubble. Icon + name + rarity + description. */
   achievement?: AchievementView;
-  /** 技能卡片（P1 SKILL_LINK）；缺省 = 纯文本气泡。图标+名称+等级+描述。 */
+  /** Skill card (P1 SKILL_LINK); absent = plain text bubble. Icon + name + level + description. */
   skill?: SkillView;
-  /** 交易卡片（P1 TRADE_STATUS）；缺省 = 纯文本气泡。状态徽章+物品摘要+金额。 */
+  /** Trade card (P1 TRADE_STATUS); absent = plain text bubble. Status badge + item summary + amount. */
   trade?: TradeView;
-  /** 公会招募卡片（P1 GUILD_RECRUIT）；缺省 = 纯文本气泡。展示性卡片。 */
+  /** Guild recruit card (P1 GUILD_RECRUIT); absent = plain text bubble. Display-only card. */
   guildRecruit?: GuildRecruitView;
-  /** 组队招募卡片（P1 PARTY_RECRUIT）；缺省 = 纯文本气泡。展示性卡片。 */
+  /** Party recruit card (P1 PARTY_RECRUIT); absent = plain text bubble. Display-only card. */
   partyRecruit?: PartyRecruitView;
-  /** 发送者类别（P0 消息展示）：决定气泡底色，自己的消息恒走主色。 */
+  /** Sender category (P0 message display): determines the bubble background; own messages always use the primary color. */
   senderKind?: SenderKind;
-  /** 请求回复该行（带 messageId；父级用稳定引用，配合 memo 跳过无关重渲染）。 */
+  /** Request a reply to this row (with messageId; parent uses a stable reference so memo skips unrelated re-renders). */
   onReply?: (messageId: string) => void;
-  /** 举报对方消息（REPORT_MESSAGE 2253）；自己的消息不可举报。 */
+  /** Report the other party's message (REPORT_MESSAGE 2253); own messages cannot be reported. */
   onReport?: (messageId: string) => void;
 }) {
   const [itemOpen, setItemOpen] = useState(false);
@@ -182,8 +184,9 @@ const MessageRow = memo(function MessageRow(props: {
             sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
             data-testid={`msg-text-${props.messageId}`}
           >
-            {/* P1 富文本：**粗体** 与 *斜体* 先切样式串，表情码再在每个串内
-                展开（串级样式天然覆盖其中的表情）。 */}
+            {/* P1 rich text: split into styled runs for **bold** and *italic* first,
+                then expand emoji codes within each run (run-level styling naturally
+                covers any emoji inside). */}
             {parseRichText(props.content).map((run, r) => (
               <Typography
                 key={`run-${r}`}
@@ -590,8 +593,9 @@ const MessageRow = memo(function MessageRow(props: {
 });
 
 /**
- * 聊天主面板：历史（分页加载）+ 实时收发 + 已读回执 + 正在输入 +
- * 离线队列提示。stores 经 services 注入（与 web_companion 同构）。
+ * Main chat panel: history (paged loading) + live send/receive + read receipts +
+ * typing indicators + offline queue notices. Stores are injected via services
+ * (same shape as web_companion).
  */
 export default function ChatPanel(props: {
   api: ChatApi;
@@ -611,14 +615,16 @@ export default function ChatPanel(props: {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [replying, setReplying] = useState<ChatMessageView | null>(null);
-  /** 待二次确认的举报目标 messageId（应用内弹窗，替代原生 window.confirm）。 */
+  /** Report target messageId awaiting second confirmation (in-app dialog, replaces native window.confirm). */
   const [reportTarget, setReportTarget] = useState<string | null>(null);
   const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const cursors = messages.readCursors[conversation.key] ?? {};
 
-  // 打开会话即拉历史并标读（要带最新消息 id，对端的「已读」才能对上号）；
-  // 离开会话时清 activeChannel（免得本会话外的消息再涨本地未读红点）。
+  // Pull history and mark read as soon as the conversation opens (must carry the
+  // latest message id so the peer's read cursor matches); leaving a conversation
+  // clears activeChannel (so messages outside this conversation don't inflate the
+  // local unread dot).
   useEffect(() => {
     setError(null);
     setReplying(null);
@@ -631,14 +637,15 @@ export default function ChatPanel(props: {
     return () => api.setActiveChannel(null);
   }, [api, channel, conversation.key]);
 
-  // 会话保持打开期间，每条新到的消息都即时标读。
+  // While the conversation stays open, mark every newly arriving message as read immediately.
   useEffect(() => {
     const newest = list[list.length - 1];
     if (!newest || newest.senderId === selfId) return;
     void api.markRead(channel, newest.messageId);
   }, [api, channel, selfId, list]);
 
-  // 群会话：名册随群打开拉一次（昵称快照由此建立）；2124/名册刷新即重渲发送者名。
+  // Group conversations: fetch the roster once on group open (that builds the
+  // nickname snapshot); a 2124/roster refresh re-renders sender names.
   const [, bumpAlias] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     if (channel.kind !== 'group') return;
@@ -647,12 +654,12 @@ export default function ChatPanel(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channel.kind, channel.channelId]);
 
-  // 新消息自动滚底（v1 从简：总是滚）。
+  // Auto-scroll to the bottom on new messages (v1 keeps it simple: always scroll).
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' });
   }, [list.length]);
 
-  /** 回复条/引用块的归属名：群聊昵称优先；私聊自己显示「我」。 */
+  /** Attribution name for reply bars/quote blocks: group nickname first; in DMs, self shows as "me". */
   const displayName = (uid: string): string =>
     channel.kind === 'group'
       ? api.groupAliasOf(channel.channelId, uid) || uid
@@ -660,10 +667,11 @@ export default function ChatPanel(props: {
         ? '我'
         : uid;
 
-  // 引用块展示面按父消息 id 缓存（memo 依赖）：list/channel/api/selfId 不变时
-  // 结果对象引用稳定，MessageRow 的 memo 才能跳过无关重渲染。不存在或已撤回
-  // → null（显示不可见兜底）。displayName 读的是 channel/selfId/api 三个面，
-  // 已全部列入依赖。
+  // Quote-block views cached by parent message id (memo deps): when
+  // list/channel/api/selfId are unchanged the result object references stay
+  // stable, so MessageRow's memo can skip unrelated re-renders. Missing or
+  // retracted → null (invisible backstop). displayName reads the three faces
+  // channel/selfId/api, all already in the dep list.
   const quotedById = useMemo(() => {
     const map = new Map<string, { senderName: string; content: string } | null>();
     for (const m of list) {
@@ -693,8 +701,9 @@ export default function ChatPanel(props: {
     }
   };
 
-  // 稳定回调（配合 MessageRow 的 memo）：行内按钮带 messageId 回调上来，
-  // 这里经 listRef 解析当前消息，函数引用不随渲染重建。
+  // Stable callbacks (complementing MessageRow's memo): inline buttons call
+  // back with the messageId; we resolve the current message via listRef here so
+  // the function references aren't rebuilt on each render.
   const listRef = useRef(list);
   listRef.current = list;
   const handleReply = useCallback((messageId: string) => {
@@ -716,14 +725,15 @@ export default function ChatPanel(props: {
 
   const lastMessage = list[list.length - 1];
 
-  // 已读回执：对方已读游标追平最新一条时，我发的行标「已读」（与
-  // web_companion 同一语义；群聊暂无成员游标，不显示）。
+  // Read receipts: when the peer's read cursor catches up to the latest
+  // message, my outgoing rows are marked read (same semantics as
+  // web_companion; group member cursors aren't available yet, so not shown).
   const peerRead =
     conversation.kind === 'private' && list.length > 0
       ? cursors[conversation.peerId] === lastMessage?.messageId
       : false;
 
-  // 正在输入：TTL 内的用户，排除自己。
+  // Typing: users within the TTL window, excluding self.
   const now = Date.now();
   const typingUsers = Object.entries(typing.byChannel[conversation.key] ?? {})
     .filter(([uid, at]) => uid !== selfId && now - at < TYPING_TTL_MS)
@@ -820,8 +830,9 @@ export default function ChatPanel(props: {
         </Typography>
       ) : null}
 
-      {/* 举报二次确认（UI 审计 P3）：应用内弹窗替代原生 window.confirm，
-          视觉与自研对话框一致，Webview 行为不再因平台而异。 */}
+      {/* Report second confirmation (UI audit P3): an in-app dialog replaces
+          native window.confirm, matching our own dialogs visually so WebView
+          behavior no longer varies by platform. */}
       <Dialog
         open={reportTarget !== null}
         onClose={() => setReportTarget(null)}

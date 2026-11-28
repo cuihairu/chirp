@@ -40,7 +40,7 @@ namespace Chirp.Sdk
             SnapshotStore()?.Cleanup(olderThanTimestamp);
         }
 
-        /// <summary>LOGIN round-trip (协议层便捷方法). Token resolution:
+        /// <summary>LOGIN round-trip (protocol-level convenience method). Token resolution:
         /// explicit <paramref name="token"/> → AuthProvider.GetToken() →
         /// userId (scaffold gateways take the userId as the token). On
         /// AUTH_FAILED with a provider registered, RenewTokenAsync gets
@@ -93,7 +93,7 @@ namespace Chirp.Sdk
             return resp;
         }
 
-        /// <summary>Chat send through the full pipeline (对齐 C++ 参考实现的
+        /// <summary>Chat send through the full pipeline (aligned with the C++ reference implementation's
         /// SendMessage):validation → '/'-command routing → OnBeforeSend
         /// (rewrite or block) → local archive → wire → OnAfterSend. Private
         /// sends normalize channel_id to the sorted "a|b" pair; every other
@@ -112,7 +112,7 @@ namespace Chirp.Sdk
             }
             if (Status != ConnStatus.Connected)
             {
-                // 状态检查先于参数校验(C++ 参考实现顺序)。
+                // State check precedes argument validation (C++ reference implementation order).
                 throw new RequestError(RequestErrorKind.Closed);
             }
             if (string.IsNullOrEmpty(content))
@@ -190,10 +190,10 @@ namespace Chirp.Sdk
             return resp;
         }
 
-        /// <summary>消息搜索(SEARCH_MESSAGE_REQ/RESP 2248/2249):keyword 必填,
-        /// 其余可选。返回 SearchMessageResponse{Code, Matches[], HasMore}。
-        /// 与 C++ 参考实现对齐:连接态检查先于参数校验,keyword 为空抛
-        /// ArgumentException;非连接态抛 RequestError(Closed)。</summary>
+        /// <summary>Message search (SEARCH_MESSAGE_REQ/RESP 2248/2249): keyword is required,
+        /// everything else optional. Returns SearchMessageResponse{Code, Matches[], HasMore}.
+        /// aligned with the C++ reference implementation: the connection-state check precedes argument validation; an empty keyword throws
+        /// ArgumentException; a non-connected state throws RequestError(Closed).</summary>
         public async Task<Chirp.Chat.SearchMessageResponse> SearchMessagesAsync(string keyword,
             string channelId = "", int[]? contentTypes = null, long beforeTimestamp = 0,
             string beforeMessageId = "", int limit = 20, int? timeoutMs = null)
@@ -221,9 +221,9 @@ namespace Chirp.Sdk
             return await RequestAsync(Specs.SearchMessage, request, timeoutMs).ConfigureAwait(false);
         }
 
-        /// <summary>设置群昵称(SET_MEMBER_ALIAS_REQ/RESP 2122/2123):operator
-        /// 设置 target 在 group 内的显示别名。alias 空串 = 清除。返回
-        /// SetMemberAliasResponse。连接态检查先于参数校验,非连接态抛
+        /// <summary>Set group nickname (SET_MEMBER_ALIAS_REQ/RESP 2122/2123): operator
+        /// sets target's display alias within group. An empty alias string = clear. Returns
+        /// SetMemberAliasResponse. The connection-state check precedes argument validation; a non-connected state throws
         /// RequestError(Closed)。</summary>
         public async Task<Chirp.Chat.SetMemberAliasResponse> SetMemberAliasAsync(string groupId,
             string targetUserId, string alias, int? timeoutMs = null)
@@ -241,9 +241,9 @@ namespace Chirp.Sdk
             return await RequestAsync(Specs.SetMemberAlias, request, timeoutMs).ConfigureAwait(false);
         }
 
-        /// <summary>群管理员禁言(SET_GROUP_MUTE_REQ/RESP 2250/2251):MODERATOR+
-        /// 禁言/解禁 target。durationSec=0 解禁,上限 30 天。返回
-        /// SetGroupMuteResponse。连接态检查先于参数校验,非连接态抛
+        /// <summary>Admin group mute (SET_GROUP_MUTE_REQ/RESP 2250/2251): a MODERATOR+
+        /// mutes/unmutes target. durationSec=0 unmutes; cap of 30 days. Returns
+        /// SetGroupMuteResponse. The connection-state check precedes argument validation; a non-connected state throws
         /// RequestError(Closed)。</summary>
         public async Task<Chirp.Chat.SetGroupMuteResponse> SetGroupMuteAsync(string groupId,
             string targetUserId, long durationSec, int? timeoutMs = null)
@@ -261,10 +261,10 @@ namespace Chirp.Sdk
             return await RequestAsync(Specs.SetGroupMute, request, timeoutMs).ConfigureAwait(false);
         }
 
-        /// <summary>举报消息(REPORT_MESSAGE_REQ/RESP 2253/2254):服务端内存台账
-        /// 按 (message_id, reporter_id) 去重幂等,响应回显累计举报数。reason 可选
-        /// (上限 500 码点,服务端校验)。返回 ReportMessageResponse。连接态检查先于
-        /// 参数校验,非连接态抛 RequestError(Closed)。</summary>
+        /// <summary>Report a message (REPORT_MESSAGE_REQ/RESP 2253/2254): the server's in-memory ledger
+        /// deduplicates by (message_id, reporter_id) for idempotence; the response echoes the cumulative report count. reason is optional
+        /// (cap of 500 code points, server-validated). Returns ReportMessageResponse. The connection-state check precedes
+        /// argument validation; a non-connected state throws RequestError(Closed).</summary>
         public async Task<Chirp.Chat.ReportMessageResponse> ReportMessageAsync(string messageId,
             string reason = "", int? timeoutMs = null)
         {
@@ -280,10 +280,10 @@ namespace Chirp.Sdk
             return await RequestAsync(Specs.ReportMessage, request, timeoutMs).ConfigureAwait(false);
         }
 
-        /// <summary>防骚扰私聊限制(SET_DM_RESTRICTION_REQ/RESP 2255/2256):
-        /// 接收方开关,缺省关。开启后陌生人的私聊被拒 DM_RESTRICTED(消息不落
-        /// 任何存储)。开关是服务端 io 线程内存态,进程重启即复位。连接态检查
-        /// 先于参数校验,非连接态抛 RequestError(Closed)。</summary>
+        /// <summary>Anti-harassment DM restriction (SET_DM_RESTRICTION_REQ/RESP 2255/2256):
+        /// a receiver-side switch, off by default. When enabled, strangers' direct messages are rejected with DM_RESTRICTED (the message is not
+        /// persisted anywhere). The switch is in-memory server io-thread state and resets on process restart. The connection-state check
+        /// precedes argument validation; a non-connected state throws RequestError(Closed).</summary>
         public async Task<Chirp.Chat.SetDmRestrictionResponse> SetDmRestrictionAsync(bool enabled,
             int? timeoutMs = null)
         {
@@ -298,8 +298,8 @@ namespace Chirp.Sdk
             return await RequestAsync(Specs.SetDmRestriction, request, timeoutMs).ConfigureAwait(false);
         }
 
-        /// <summary>读取防骚扰私聊限制开关态(GET_DM_RESTRICTION_REQ/RESP
-        /// 2257/2258)。返回 GetDmRestrictionResponse{code, enabled}。</summary>
+        /// <summary>Read the anti-harassment DM restriction switch state (GET_DM_RESTRICTION_REQ/RESP
+        /// 2257/2258). Returns GetDmRestrictionResponse{code, enabled}.</summary>
         public async Task<Chirp.Chat.GetDmRestrictionResponse> GetDmRestrictionAsync(
             int? timeoutMs = null)
         {
@@ -325,7 +325,7 @@ namespace Chirp.Sdk
                 DeviceId = deviceId,
                 Platform = "unity",
                 SupportsMessageAck = true,
-                // 消息压缩消费面：GET_HISTORY 解码侧会拆封 messages_gzip。
+                // Message compression consumer surface: the GET_HISTORY decode side unwraps messages_gzip.
                 SupportsGzip = true,
                 Level = level,
             }, timeoutMs);
@@ -337,7 +337,7 @@ namespace Chirp.Sdk
             string channelId;
             if (options.ChannelType == Chirp.Chat.ChannelType.Private)
             {
-                // 私聊归一化:双方 id 字典序小者在前(服务端同款)。
+                // DM normalization: the lexicographically smaller of the two ids goes first (same as the server).
                 channelId = string.CompareOrdinal(senderId, options.ReceiverId) <= 0
                     ? senderId + "|" + options.ReceiverId
                     : options.ReceiverId + "|" + senderId;
@@ -361,8 +361,8 @@ namespace Chirp.Sdk
             };
         }
 
-        /// <summary>发送侧存档:字段与线上请求等价,MessageId 留空(fire-and-
-        /// forget 拿不到服务端 id;要 id 读 resp.MessageId——C++ 参考实现行为)。</summary>
+        /// <summary>Send-side archive: fields equivalent to the wire request, MessageId left empty (fire-and-
+        /// forget never receives the server id; read resp.MessageId when the id is needed—C++ reference implementation behavior).</summary>
         private static Chirp.Chat.ChatMessage StoredCopyOf(Chirp.Chat.SendMessageRequest request)
         {
             return new Chirp.Chat.ChatMessage
@@ -379,7 +379,7 @@ namespace Chirp.Sdk
             };
         }
 
-        /// <summary>'/'-command routing (C++ 契约):zero handlers → pass
+        /// <summary>'/'-command routing (C++ contract): zero handlers → pass
         /// through (returns false). With any handler registered the message
         /// is consumed locally either way — returns true with
         /// <paramref name="handled"/> telling hit from miss.</summary>

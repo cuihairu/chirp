@@ -93,8 +93,10 @@ void DeliveryAckManager::ForgetSession(const network::Session* session) {
 }
 
 namespace {
-// 投递主语：显式 delivery_id（补投/重投）用之，空 = 首投、主语即 message_id。
-// ack 侧同规则（旧客户端不带 delivery_id → 按 message_id 匹配首投）。
+// Delivery subject: use the explicit delivery_id (refills/redeliveries);
+// empty = first delivery, in which case the subject is message_id.
+// The ack side follows the same rule (a legacy client without delivery_id
+// matches the first delivery by message_id).
 std::string DeliverySubject(const std::string& message_id,
                             const std::string& delivery_id) {
   return delivery_id.empty() ? message_id : delivery_id;
@@ -168,7 +170,7 @@ void DeliveryAckManager::RunCheck() {
   const int64_t now = NowMs();
 
   struct Expired {
-    std::string subject;  // 投递主语（delivery_id 或首投的 message_id）
+    std::string subject;  // delivery subject (delivery_id or first delivery's message_id)
     std::string receiver_id;
     std::string slot;
     std::string payload;

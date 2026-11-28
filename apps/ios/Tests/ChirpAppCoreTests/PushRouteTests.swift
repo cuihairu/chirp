@@ -1,10 +1,10 @@
 import XCTest
 @testable import ChirpAppCore
 
-/// APNs 接收面(P5):payload → 会话键路由与前台呈现裁决。载荷形状逆读自
-/// 服务端 `BuildAPNsPayload`(chirp_data 平铺、click_action 不进载荷)。
+/// APNs receive surface (P5): payload → session-key routing and foreground presentation verdict. The payload shape is reverse-read from
+/// the server's `BuildAPNsPayload` (chirp_data flattened, click_action not in the payload).
 final class PushRouteTests: XCTestCase {
-    /// 拼一个 APNs userInfo:aps 壳 + chirp_data 键表(缺省字段即「不带」)。
+    /// Build an APNs userInfo: aps shell + chirp_data key table (an omitted field means absent).
     private func payload(
         type: String? = nil,
         channelId: String? = nil,
@@ -21,7 +21,7 @@ final class PushRouteTests: XCTestCase {
         ]
     }
 
-    // ---- 路由:正例 ------------------------------------------------------------
+    // ---- Routing: positive cases ----------------------------------------------
 
     func testMessageAndMentionRouteToConversationKeys() {
         let dm = PushRouteParser.route(
@@ -34,7 +34,7 @@ final class PushRouteTests: XCTestCase {
         XCTAssertEqual(guild?.kind, .message)
         XCTAssertEqual(guild?.channelKey, "g:group_1700000000000_1", "群键 = 'g:' + 群 id")
 
-        // mention 与 message 同路由面,只是类别不同(渲染/未读策略无关导航)。
+        // mention and message share the routing surface; only the category differs (rendering/unread policy is irrelevant to navigation).
         let mention = PushRouteParser.route(
             from: payload(type: "mention", channelId: "alice|bob", channelType: "private"))
         XCTAssertEqual(mention?.kind, .mention)
@@ -42,22 +42,22 @@ final class PushRouteTests: XCTestCase {
     }
 
     func testMissingChannelTypeDerivesDmFromPairMarker() {
-        // 通知服务自有 emitter(NotifyNewMessage/NotifyMention)只带 type +
-        // channel_id 不带 channel_type:DM 键恒含 '|',据此反推。
+        // The notification service's own emitters (NotifyNewMessage/NotifyMention) carry only type +
+        // channel_id but no channel_type: DM keys always contain '|', so infer from that.
         let dm = PushRouteParser.route(from: payload(type: "message", channelId: "alice|bob"))
         XCTAssertEqual(dm?.channelKey, "p:alice|bob")
 
-        // 群 id(group_<ms>_<n>)不含 '|':拿不准就不跳,不按前缀猜 'g:'。
+        // Group ids (group_<ms>_<n>) contain no '|': when uncertain, do not navigate and do not guess 'g:' from a prefix.
         let bare = PushRouteParser.route(
             from: payload(type: "message", channelId: "group_1700000000000_1"))
         XCTAssertNil(bare, "缺 channel_type 且无对拼接标记,保守不路由")
     }
 
-    // ---- 路由:类型面拒收 ------------------------------------------------------
+    // ---- Routing: type-surface rejections -------------------------------------
 
     func testNonConversationTypesNotRouted() {
-        // call/badge_update 即便带足频道字段也不路由(点了没有会话面);
-        // badge_update 是通知服务的角标同步(type+badge 键),更不能当消息跳。
+        // call/badge_update are not routed even with full channel fields (no session surface to open on tap);
+        // badge_update is the notification service's badge sync (type+badge keys) and must never be navigated to as a message.
         let call = PushRouteParser.route(
             from: payload(type: "call", channelId: "alice|bob", channelType: "private"))
         XCTAssertNil(call, "来电推送不导航")
@@ -76,7 +76,7 @@ final class PushRouteTests: XCTestCase {
     }
 
     func testUnsupportedChannelTypesNotRouted() {
-        // 游戏平面频道(team/world)在伴侣面没有会话行,跳过去只会开空面。
+        // Game-plane channels (team/world) have no session row on the companion surface; navigating there would only open an empty surface.
         XCTAssertNil(PushRouteParser.route(
             from: payload(type: "message", channelId: "t1", channelType: "team")))
         XCTAssertNil(PushRouteParser.route(
@@ -101,7 +101,7 @@ final class PushRouteTests: XCTestCase {
     }
 
     func testMalformedChannelIdNotRouted() {
-        // 键形态过 SessionChannel 结构门:三段对与空段对进导航栈只会开空聊天面。
+        // The key shape passes the SessionChannel structural gate: three-part pairs and empty-part pairs pushed onto the navigation stack would only open an empty chat surface.
         XCTAssertNil(PushRouteParser.route(
             from: payload(type: "message", channelId: "a|b|c", channelType: "private")),
             "三段不是对")
@@ -111,7 +111,7 @@ final class PushRouteTests: XCTestCase {
     }
 
     func testRouteFromNestedApnsPayloadShape() {
-        // 真实 userInfo 是嵌套字典(aps 壳 + chirp_data 平面),钉死跨层取值。
+        // A real userInfo is a nested dictionary (aps shell + chirp_data flat table); this pins cross-layer value extraction.
         let userInfo: [AnyHashable: Any] = [
             "aps": [
                 "alert": ["title": "alice", "body": "hi"],
@@ -131,19 +131,19 @@ final class PushRouteTests: XCTestCase {
         XCTAssertEqual(route?.channelKey, "p:alice|bob")
     }
 
-    // ---- 前台呈现裁决 ----------------------------------------------------------
+    // ---- Foreground presentation verdict --------------------------------------
 
     func testPolicySuppressesOnlyWhileViewingThatConversation() {
-        // 正在看这条消息所属会话 → 抑制横幅(web ChatPage 同款)。
+        // Currently viewing the session this message belongs to → suppress the banner (same as web ChatPage).
         XCTAssertFalse(PushForegroundPolicy.shouldPresent(
             activeChannelKey: "p:alice|bob", routeChannelKey: "p:alice|bob"))
-        // 正在看别的会话 → 照常呈现。
+        // Viewing a different session → present normally.
         XCTAssertTrue(PushForegroundPolicy.shouldPresent(
             activeChannelKey: "p:alice|carol", routeChannelKey: "p:alice|bob"))
-        // 不在会话里(会话列表/登录面)→ 照常呈现。
+        // Not in a session (session list / login surface) → present normally.
         XCTAssertTrue(PushForegroundPolicy.shouldPresent(
             activeChannelKey: nil, routeChannelKey: "p:alice|bob"))
-        // 路由不出(call/badge_update 等)→ 照常呈现,只不导航。
+        // No route (call/badge_update etc.) → present normally, just do not navigate.
         XCTAssertTrue(PushForegroundPolicy.shouldPresent(
             activeChannelKey: "p:alice|bob", routeChannelKey: nil))
         XCTAssertTrue(PushForegroundPolicy.shouldPresent(

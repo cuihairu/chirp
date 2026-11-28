@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""生成「本仓全部开关」清单表（docs 配置效果页的清单段）。
+"""Generate the inventory table of all switches in this repo (inventory section of the docs config-effects page).
 
-枚举口径（2026-11-21 定）：「开启后有效果」的**离散**开关——GUI 上的开关控件，以及
-服务端 CLI 里取值是离散枚举（on/off、0/1、logging|http、replace|reject|record）的旗标。
-不在此口径内、因此在表里明确排除的：数值调优旋钮（限流/TTL/上限/超时/重试次数）、
-连接端点（host/port）、凭据类（secret/token/password/key）、编译期与仅测试用的开关。
+Enumeration contract (set 2026-11-21): **discrete** switches that have an effect when enabled —
+GUI toggle controls, plus server CLI flags whose values form a discrete enum
+(on/off, 0/1, logging|http, replace|reject|record).
+Explicitly out of scope, and therefore excluded from the table: numeric tuning knobs
+(rate limits / TTL / caps / timeouts / retry counts), connection endpoints (host/port),
+credentials (secret/token/password/key), and build-time or test-only switches.
 
-脚本的职责是**防止清单漂移**：每一行都回源码核对——GUI 行核对 data-testid 仍在，
-CLI 行核对旗标串仍在、且缺省值与源码写的一致。核对不过就非零退出、不写文件。
+The script's job is to **prevent inventory drift**: every row is checked against the source —
+GUI rows verify the data-testid is still present, CLI rows verify the flag string is still
+present and the default matches what the source says. A failed check exits non-zero without writing files.
 
-用法：
-  python3 scripts/build_config_switch_inventory.py            # 只打印 markdown
-  python3 scripts/build_config_switch_inventory.py --write    # 同时写回两页文档
+Usage:
+  python3 scripts/build_config_switch_inventory.py            # print markdown only
+  python3 scripts/build_config_switch_inventory.py --write    # also write back to both docs pages
 """
 
 import argparse
@@ -25,15 +28,16 @@ DOCS = [(REPO / "docs/guide/config-effects.md", False),
 BEGIN = "<!-- switch-inventory:begin -->"
 END = "<!-- switch-inventory:end -->"
 
-# (ref, 名称, 所在服务/面, 源码相对路径, 缺省值, 分类, 未覆盖原因, 缺省值原文探针)
-# GUI 行的 ref 是 data-testid；CLI 行的 ref 是旗标名（不带 --）。
-# 第八/九项分别是中文/英文的未覆盖原因；最后一项给「缺省值不是 ParseArg 形参、而是独立赋值语句」的旗标用。
+# (ref, name, service / plane, source-relative path, default, class, non-coverage reason, default probe)
+# For GUI rows the ref is the data-testid; for CLI rows the ref is the flag name (without --).
+# The eighth and ninth entries are the Chinese/English non-coverage reasons; the last entry is for
+# flags whose default comes from a standalone assignment statement rather than a ParseArg parameter.
 SWITCHES = [
-    # ---- GUI：桌面端 ----
+    # ---- GUI: desktop app ----
     ("desktop-notify", "桌面通知", "桌面端", "apps/desktop/src/ui/MainWindow.tsx", "—", "gui", "", "", ""),
     ("friend-online-notify", "好友上线通知", "桌面端", "apps/desktop/src/ui/MainWindow.tsx", "—", "gui", "", "", ""),
     ("dm-restriction", "私聊限制", "桌面端", "apps/desktop/src/ui/MainWindow.tsx", "—", "gui", "", "", ""),
-    # ---- GUI：web 端 ----
+    # ---- GUI: web companion ----
     ("notify-enable", "桌面通知（文案从「开启桌面通知」翻成「桌面通知已开启」）", "web 端",
      "apps/web_companion/src/pages/ChatPage.tsx", "—", "gui", "", "", ""),
     ("friend-online-notify-switch", "好友上线通知", "web 端",
@@ -42,7 +46,7 @@ SWITCHES = [
      "apps/web_companion/src/components/FriendsDialog.tsx", "—", "gui", "", "", ""),
     ("game-presence-toggle", "游戏在线状态", "web 端",
      "apps/web_companion/src/components/OnlineDevicesDialog.tsx", "—", "gui", "", "", ""),
-    # ---- CLI：离散枚举旗标 ----
+    # ---- CLI: discrete-enum flags ----
     ("metrics_port", "指标端点（0=不监听，给端口则监听）", "chirp_chat 等 10 个长驻服务",
      "services/shared/chat/src/main_enhanced.cc", "0", "covered", "", "", ""),
     ("allow_unknown_peers", "白名单外的 peer 注册是否放行（开放注册）", "chirp_chat",
@@ -74,7 +78,8 @@ SWITCHES = [
      "台账 L25：缺 .p8 / Team ID / Key ID / Bundle ID", "ledger L25: missing the .p8 / Team ID / Key ID / Bundle ID", ""),
 ]
 
-# 「所在服务/面」列只有几个值是中文的，这里给英文页换成英文；其余（服务名本身）两种语言通用。
+# Only a few values of the "service / plane" column are Chinese; those are swapped to English for
+# the English page. The rest (service names themselves) are shared by both languages.
 WHERE_EN = {
     "桌面端": "desktop app",
     "web 端": "web companion",
@@ -104,11 +109,11 @@ def check_cli(flag, rel, default, probe):
     text = (REPO / rel).read_text(encoding="utf-8")
     if f'"--{flag}"' not in text:
         return f"旗标 --{flag} 不在 {rel}"
-    if default.startswith("("):        # 语义缺省（presence 旗标），不核对字面值
+    if default.startswith("("):        # semantic default (presence flag); do not check the literal value
         return None
-    if probe:                          # 缺省值写在独立赋值语句里
+    if probe:                          # default is written as a standalone assignment statement
         return None if probe in text else f"{probe!r} 不在 {rel}（--{flag} 缺省值漂移？）"
-    # 源码形态：ParseIntArg(..., "--flag", 0) / GetArg(..., "--flag", "replace")。
+    # Source shapes: ParseIntArg(..., "--flag", 0) / GetArg(..., "--flag", "replace").
     pat = re.compile(r'"--' + re.escape(flag) + r'"\s*,\s*("([^"]*)"|(\d+))\s*\)')
     found = {m.group(2) if m.group(2) is not None else m.group(3)
              for m in pat.finditer(text)}

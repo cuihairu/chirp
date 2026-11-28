@@ -8,15 +8,17 @@ namespace search {
 
 namespace {
 
-// 4 MiB 与其余内部面单帧上限一致；单条消息正文远小于该值，这里只是防止
-// 病态数据撑爆语句内存。
+// 4 MiB matches the single-frame cap on the other internal surface; a single
+// message body is far smaller, so this only prevents pathological data from
+// blowing up statement memory.
 constexpr int kMaxContentBytes = 4 * 1024 * 1024;
 
 std::string SqlTextError(sqlite3* db, const char* what) {
   return std::string(what) + ": " + (sqlite3_errmsg(db) ? sqlite3_errmsg(db) : "unknown");
 }
 
-// 便捷 RAII 语句：析构 finalize，构造失败由调用方查 rc。
+// Convenience RAII statement: finalize on destruction; on construction
+// failure the caller checks rc.
 class Stmt {
  public:
   Stmt(sqlite3* db, const char* sql) {
@@ -34,7 +36,8 @@ class Stmt {
   int prepare_rc() const { return rc_; }
   sqlite3_stmt* get() const { return stmt_; }
 
-  // step 到完成；SQLITE_DONE/ROW 都算执行成功（SELECT 由调用方自行取行）。
+  // Step to completion; both SQLITE_DONE and SQLITE_ROW count as success
+  // (the caller pulls rows itself for SELECT).
   bool Run(std::string* err) {
     const int rc = sqlite3_step(stmt_);
     if (rc != SQLITE_DONE && rc != SQLITE_ROW) {
@@ -77,8 +80,9 @@ bool MessageSearchIndex::Open(const std::string& db_path, std::string* err) {
     }
     return false;
   }
-  // WAL + NORMAL 同步：单写者场景下足够，崩溃只丢最近一次检查点之后的
-  // 索引写入——索引可由 MySQL 全量重建，不值得为它加 fsync 开销。
+  // WAL + NORMAL sync: enough for a single-writer scenario; a crash only
+  // loses index writes since the last checkpoint -- the index can be fully
+  // rebuilt from MySQL, so it is not worth the fsync overhead.
   Stmt wal(db_, "PRAGMA journal_mode=WAL");
   if (wal.ok()) {
     (void)wal.Run(nullptr);
@@ -87,8 +91,9 @@ bool MessageSearchIndex::Open(const std::string& db_path, std::string* err) {
   if (sync.ok()) {
     (void)sync.Run(nullptr);
   }
-  // 两条建表语句分开 prepare：sqlite3_prepare_v2 只编译首条语句，拼在一起
-  // 的尾段（FTS5 虚表）永远不会执行。
+  // Prepare the two CREATE statements separately: sqlite3_prepare_v2 only
+  // compiles the first statement, so a trailing segment concatenated onto it
+  // (the FTS5 virtual table) would never execute.
   const char* kSchemaMap =
       "CREATE TABLE IF NOT EXISTS message_map("
       "  message_id TEXT PRIMARY KEY,"
@@ -133,11 +138,13 @@ bool MessageSearchIndex::IndexMessage(const Input& msg, std::string* err) {
     return false;
   }
   if (msg.content.size() > static_cast<size_t>(kMaxContentBytes)) {
-    // 超限正文不入索引（历史里也发不出来，chat_validation 有更小的长度帽）；
-    // 视为成功，避免一条病态行卡死 tail 泵。
+    // Oversized bodies are not indexed (they cannot be sent in the first
+    // place, and chat_validation has a smaller length cap); treat it as
+    // success so one pathological row cannot stall the tail pump.
     return true;
   }
-  // 事务内：删旧行（幂等覆写）-> 插 FTS 行 -> 记 rowid 映射。
+  // Inside a transaction: delete the old rows (idempotent overwrite) ->
+  // insert the FTS row -> record the rowid mapping.
   Stmt begin(db_, "BEGIN");
   if (!begin.Run(err)) {
     return false;
@@ -164,8 +171,9 @@ bool MessageSearchIndex::IndexMessage(const Input& msg, std::string* err) {
     }
   }
   {
-    // content 列存分段后的文本（unicode61 之下「每字一 token」），其余列
-    // 是纯存储的过滤镜像。
+    // The content column stores segmented text (under unicode61, one token
+    // per character); the other columns are storage-only mirrors for
+    // filtering.
     const std::string segmented = SegmentForIndex(msg.content);
     Stmt ins_fts(db_,
                  "INSERT INTO message_fts(content, message_id, channel_id,"
@@ -230,7 +238,8 @@ bool MessageSearchIndex::DeleteMessage(const std::string& message_id, std::strin
   }
   BindText(del_fts.get(), 1, message_id);
   BindText(del_map.get(), 1, message_id);
-  // 子查询不命中时 DELETE 影响 0 行，按成功处理（自愈路径的重复删除）。
+  // When the subquery finds nothing the DELETE affects 0 rows; treat that
+  // as success (a duplicate delete on a self-healing path).
   return del_fts.Run(err) && del_map.Run(err);
 }
 
@@ -251,8 +260,11 @@ MessageSearchIndex::QueryResult MessageSearchIndex::Search(const Query& q,
     return result;
   }
 
-  // 可选子句按出现顺序占参数槽（MATCH=1 恒在），绑定段保持同一顺序。
-  // 基础句拆成单行语句拼接（多字面量同行拼接会被 gcov 归并出伪 0 计数行）。
+  // Optional clauses take parameter slots in the order they appear (MATCH=1
+  // is always present); the binding section keeps the same order.
+  // The base statement is split into one-line pieces and concatenated
+  // (concatenating multiple literals on one line gets merged by gcov into
+  // spurious 0-count lines).
   std::string sql = "SELECT message_id, channel_id, channel_type,";
   sql += " msg_type, timestamp";
   sql += " FROM message_fts WHERE message_fts MATCH ?";
@@ -275,8 +287,9 @@ MessageSearchIndex::QueryResult MessageSearchIndex::Search(const Query& q,
     sql += " AND (timestamp < ? OR (timestamp = ? AND message_id < ?))";
   }
   sql += " ORDER BY timestamp DESC, message_id DESC LIMIT ";
-  // 多捞一条判定 has_more；多出的那条不进结果。字面量拼接（非参数），
-  // 避免 "?" 撞上后续数字变成显式参数号。
+  // Fetch one extra row to decide has_more; the extra row is not kept in
+  // the results. Concatenate the literal (not a parameter) so a "?" does not
+  // combine with the following digits into an explicit parameter number.
   sql += std::to_string(q.limit + 1);
 
   Stmt stmt(db_, sql.c_str());
@@ -324,10 +337,13 @@ MessageSearchIndex::QueryResult MessageSearchIndex::Search(const Query& q,
     hit.timestamp = sqlite3_column_int64(stmt.get(), 4);
     result.hits.push_back(std::move(hit));
   }
-  // has_more 置位时不裁剪：hits 可含第 limit+1 条（边界样本）。游标翻页的
-  // 调用方用它推进 (timestamp, message_id)——若在这里截掉，服务端的内部翻页
-  // 会以第 limit 条为游标，下一页与本页重叠、重复候选还会触发错误的陈旧自
-  // 愈删除。单次取页的调用方自行只取前 limit 条。
+  // Do not trim when has_more is set: hits may contain the limit+1-th row
+  // (a boundary sample). Callers that page with a cursor use it to advance
+  // (timestamp, message_id) -- trimming it here would make the server's
+  // internal paging use the limit-th row as the cursor, so the next page
+  // would overlap this one and duplicate candidates would trigger spurious
+  // stale self-healing deletes. Callers fetching a single page simply take
+  // the first limit rows themselves.
   if (static_cast<int32_t>(result.hits.size()) > q.limit) {
     result.has_more = true;
   }

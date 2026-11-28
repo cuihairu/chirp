@@ -29,7 +29,7 @@ import java.util.concurrent.CompletableFuture
 /**
  * Friends tab (design 03): friends + pending requests from the social
  * plane, presence from GET_PRESENCE (batched over the roster), a
- * 好友/游戏好友 segment, and the same action set as the web FriendsDialog
+ * friends/game-friends segment, and the same action set as the web FriendsDialog
  * (add / accept / decline / message).
  *
  * Game-source labels from the prototype stay out: the protocol has no
