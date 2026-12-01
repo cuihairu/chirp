@@ -49,7 +49,7 @@ jobs:
         git diff --exit-code -- proto/csharp \
           || (echo "::error::proto/csharp is stale — run gen_proto.sh and commit" && exit 1)
 
-    - uses: actions/setup-dotnet@v6.0.0
+    - uses: actions/setup-dotnet@v6.1.0
       with:
         dotnet-version: 10.x
 

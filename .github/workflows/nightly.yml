@@ -175,7 +175,7 @@ jobs:
 
     - name: Setup Go
       if: matrix.host_sdks
-      uses: actions/setup-go@v7.0.0
+      uses: actions/setup-go@v7.1.0
       with:
         go-version: 'stable'
 
@@ -185,7 +185,7 @@ jobs:
         go vet ./sdks/go/... ./proto/go/...
         go build ./sdks/go/...
 
-    - uses: pnpm/action-setup@v6.1.0
+    - uses: pnpm/action-setup@v6.1.1
       with:
         # Same major as local and docs.yml; the lockfile is v9 format.
         version: 12
