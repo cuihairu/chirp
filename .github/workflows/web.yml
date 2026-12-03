@@ -46,7 +46,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7.0.1
 
-    - uses: pnpm/action-setup@v6.1.0
+    - uses: pnpm/action-setup@v6.1.1
       with:
         # Same major as local and docs.yml; the lockfile is v9 format.
         version: 12
@@ -110,7 +110,7 @@ jobs:
         timeout 900 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update || true
         timeout 300 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y protobuf-compiler
 
-    - uses: pnpm/action-setup@v6.1.0
+    - uses: pnpm/action-setup@v6.1.1
       with:
         version: 12
 
