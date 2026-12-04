@@ -56,7 +56,7 @@ struct HostPage {
         .fontSize(16)
         .fontColor(C.text)
         .backgroundColor(C.accent)
-        .borderRadius(999)
+        .borderRadius(R.pill)
         .height(44)
         .width('100%')
         .margin({ top: 20 })

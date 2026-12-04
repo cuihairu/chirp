@@ -206,7 +206,9 @@ struct ChatPage {
                 .lineHeight(21)
             }
             .backgroundColor(m.senderId === this.selfId ? C.accentStrong : C.surface2)
-            .borderRadius(R.row)
+            .borderRadius(m.senderId === this.selfId
+              ? { topLeft: R.bubble, topRight: R.bubble, bottomLeft: R.bubble, bottomRight: R.bubbleTail }
+              : { topLeft: R.bubble, topRight: R.bubble, bottomLeft: R.bubbleTail, bottomRight: R.bubble })
             .padding({ left: 12, right: 12, top: 8, bottom: 8 })
             .constraintSize({ maxWidth: '78%' })
             if ((m.reactions !== undefined && Object.keys(m.reactions).length > 0)) {

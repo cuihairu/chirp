@@ -296,7 +296,7 @@ struct SessionsPage {
           Text(tier.label)
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
-            .fontColor(this.ttlSelection === idx ? '#ffffff' : C.text2)
+            .fontColor(this.ttlSelection === idx ? C.contrastText : C.text2)
             .backgroundColor(this.ttlSelection === idx ? C.accent : Color.Transparent)
             .borderRadius(R.pill)
             .padding({ left: 12, right: 12, top: 6, bottom: 6 })

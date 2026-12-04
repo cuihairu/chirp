@@ -321,7 +321,7 @@ struct GroupPage {
           Text(tier.label)
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
-            .fontColor(this.ttlSelection === idx ? '#ffffff' : C.text2)
+            .fontColor(this.ttlSelection === idx ? C.contrastText : C.text2)
             .backgroundColor(this.ttlSelection === idx ? C.accent : Color.Transparent)
             .borderRadius(R.pill)
             .padding({ left: 12, right: 12, top: 6, bottom: 6 })
@@ -409,10 +409,10 @@ struct GroupPage {
         // 禁言中徽章:mutedUntilTs 随名册下发,过期后重拉即灭。
         Text('禁言')
           .fontSize(11)
-          .fontColor(C.danger)
+          .fontColor(C.warn)
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
           .borderRadius(R.pill)
-          .backgroundColor(C.dangerDim)
+          .backgroundColor(C.warnDim)
       }
       if (m.userId === this.selfId) {
         Text('我')

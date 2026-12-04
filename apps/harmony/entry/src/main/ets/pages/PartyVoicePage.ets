@@ -357,6 +357,7 @@ struct PartyVoicePage {
       let tagColor = C.text2;
       if (p.state === ParticipantState.DEAFENED) {
         tag = '拒听';
+        tagColor = C.warn;
       } else if (p.state === ParticipantState.MUTED) {
         tag = '已静音';
       } else if (p.state === ParticipantState.CONNECTED) {

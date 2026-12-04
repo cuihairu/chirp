@@ -26,18 +26,23 @@ export const C = {
   accentSoft: '#a5b4fc',
   /** Muted accent background (badges, selected chips) */
   accentDim: 'rgba(99,102,241,0.14)',
+  /** Text on accent fills (selected segments, unread badge): same white the
+   * desktop/web pin as primary contrastText. */
+  contrastText: '#ffffff',
   online: '#34d399',
   danger: '#f87171',
-  /** Muted danger background (mute badge) */
-  dangerDim: 'rgba(248,113,113,0.14)',
   warn: '#fbbf24',
+  /** Muted warn background (restricted-state chips: mute/deafen), the mockup .chip.warn tint. */
+  warnDim: 'rgba(251,191,36,0.12)',
 } as const;
 
-/** Corner radii: cards 16 / rows and inputs 12 / pills 999 */
+/** Corner radii: cards 16 / rows and inputs 12 / pills 999 / bubbles 18 (tail 6) */
 export const R = {
   card: 16,
   row: 12,
   pill: 999,
+  bubble: 18,
+  bubbleTail: 6,
 } as const;
 
 /** Sizes: top bar 56 / bottom tabs 64 / avatars in three tiers */
