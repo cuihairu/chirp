@@ -164,11 +164,11 @@ class SessionsFragment : Fragment() {
                 binding.convPreview.text = conv.lastPreview
                 binding.convAvatar.bind(conv.title)
                 val zone = ZoneId.systemDefault()
-                val day = Instant.ofEpochMilli(conv.lastTimestamp).atZone(zone).toLocalDate()
-                binding.convTime.text = if (day == LocalDate.now(zone)) {
-                    todayFormat.format(day)
+                val time = Instant.ofEpochMilli(conv.lastTimestamp).atZone(zone)
+                binding.convTime.text = if (time.toLocalDate() == LocalDate.now(zone)) {
+                    todayFormat.format(time) // HH:mm needs the time of day
                 } else {
-                    otherDayFormat.format(day)
+                    otherDayFormat.format(time.toLocalDate())
                 }
                 if (conv.unread > 0) {
                     binding.convUnread.visibility = View.VISIBLE
