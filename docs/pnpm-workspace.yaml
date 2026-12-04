@@ -12,8 +12,9 @@ overrides:
   # 6.4.4 又有 moderate GHSA（server.fs.deny 被查询串绕过，修复线 6.4.5，
   # 2026-11-25 抬钉）。
   vite: 6.4.5
-  # dompurify <3.4.17 有漏洞（8b762b5 的 patch 线；vitepress/mermaid 传递引入）。
-  'dompurify@<3.4.17': 3.4.17
+  # dompurify <3.4.18 有漏洞（2026-12-03 新公告修复线 3.4.18；vitepress/mermaid
+  # 传递引入）。上一行 3.4.17 本身又落入新公告受影响域（<3.4.18），故抬钉上界。
+  'dompurify@<3.4.18': 3.4.18
   # source-map-js <1.2.2 有 high GHSA-68fv-2mgg-jv7q/CVE-2026-93749
   # （indexed source map 的分节偏移行值未校验，巨值同步阻塞事件循环 DoS，
   # 修复 1.2.2）。postcss/magicast(vitest 覆盖链) 传递声明 ^1.2.1。
