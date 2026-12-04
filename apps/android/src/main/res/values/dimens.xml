@@ -9,6 +9,8 @@
     <!-- Radii -->
     <dimen name="radius_card">16dp</dimen>
     <dimen name="radius_row">12dp</dimen>
+    <dimen name="radius_bubble">18dp</dimen>
+    <dimen name="radius_bubble_tail">6dp</dimen>
 
     <!-- Spacing ladder (base 4) -->
     <dimen name="space_xs">4dp</dimen>

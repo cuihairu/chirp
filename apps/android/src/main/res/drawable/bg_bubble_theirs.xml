@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Peer-message bubble (design 02): surface-2, radius_card 16. -->
+<!-- Peer-message bubble (design 02): surface-2, 18dp with the bottom-left tail
+     tightened to 6dp (docs/ux/design-spec.md §2.3, §3). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="@color/chirp_surface2" />
-    <corners android:radius="@dimen/radius_card" />
+    <corners
+        android:topLeftRadius="@dimen/radius_bubble"
+        android:topRightRadius="@dimen/radius_bubble"
+        android:bottomLeftRadius="@dimen/radius_bubble_tail"
+        android:bottomRightRadius="@dimen/radius_bubble" />
 </shape>
