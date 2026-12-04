@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import chirp.chat.Chat
 import chirp.common.Common
+import chirp.gateway.Gateway
 import chirp.mobile.protocol.ChatConnection
 import chirp.mobile.protocol.ChatEventListener
 import chirp.mobile.protocol.ChatPipeline

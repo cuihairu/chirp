@@ -47,6 +47,10 @@ class GroupSettingsActivity : AppCompatActivity() {
     private var myRole: Chat.GroupMemberRole = Chat.GroupMemberRole.MEMBER
     private var myAlias: String = ""
 
+    private fun toast(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityGroupSettingsBinding.inflate(layoutInflater)

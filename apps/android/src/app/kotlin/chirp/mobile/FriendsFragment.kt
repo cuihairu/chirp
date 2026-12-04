@@ -205,7 +205,7 @@ class FriendsFragment : Fragment() {
             background = ContextCompat.getDrawable(context, R.drawable.bg_input)
             val pad = (12 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, pad)
-            singleLine = true
+            setSingleLine(true)
         }
         val frame = FrameLayout(requireContext()).apply {
             val pad = (20 * resources.displayMetrics.density).toInt()

@@ -525,6 +525,11 @@ class PartyVoiceFragment : Fragment() {
 
     // ---- misc -------------------------------------------------------------
 
+    /** Fragments have no runOnUiThread; hop through the host activity. */
+    private fun runOnUiThread(block: () -> Unit) {
+        requireActivity().runOnUiThread(block)
+    }
+
     private fun toastFailed(err: Throwable?, code: Common.ErrorCode?) {
         Toast.makeText(
             requireContext(),

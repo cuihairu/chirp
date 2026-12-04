@@ -14,5 +14,5 @@ fun textField(context: Context, hint: String, value: String): EditText =
         background = ContextCompat.getDrawable(context, R.drawable.bg_input)
         val pad = (12 * context.resources.displayMetrics.density).toInt()
         setPadding(pad, pad, pad, pad)
-        singleLine = true
+        setSingleLine(true)
     }

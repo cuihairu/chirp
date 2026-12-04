@@ -54,6 +54,16 @@ android {
                 "../../proto/java",
                 if (pushEnabled) "src/push/kotlin" else "src/nopush/kotlin",
             )
+            // AGP 9 built-in Kotlin only compiles .kt from the kotlin source
+            // set (defaults to src/main/kotlin); .kt registered under extra
+            // java.srcDirs above is silently skipped, and the APK ships
+            // without the whole shell — verified as ClassNotFoundException:
+            // chirp.mobile.ChirpApp on first real install. Mirror the
+            // non-default .kt roots here.
+            kotlin.srcDirs(
+                "src/app/kotlin",
+                if (pushEnabled) "src/push/kotlin" else "src/nopush/kotlin",
+            )
         }
     }
 
