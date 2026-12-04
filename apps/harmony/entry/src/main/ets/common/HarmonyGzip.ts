@@ -44,9 +44,15 @@ export async function harmonyGzipDecompress(bytes: Uint8Array): Promise<Uint8Arr
   }
   const zip = zlib.createZipSync();
   const dest = new ArrayBuffer(MAX_DECOMPRESSED_BYTES);
+  // The shared core hands the messagesGzip field in as a view over the wire
+  // buffer (the protobuf reader returns buf.subarray(start, end) — a nonzero
+  // byteOffset), while the zlib stream wants a buffer whose base is the view's
+  // own first byte. Copy the exact span first — the same fresh-buffer move the
+  // web decoder makes when enqueueing its source.
+  const span = bytes.slice();
   const strm: zlib.ZStream = {
-    nextIn: bytes.buffer as ArrayBuffer,
-    availableIn: bytes.byteLength,
+    nextIn: span.buffer as ArrayBuffer,
+    availableIn: span.byteLength,
     nextOut: dest,
     availableOut: MAX_DECOMPRESSED_BYTES,
   };
