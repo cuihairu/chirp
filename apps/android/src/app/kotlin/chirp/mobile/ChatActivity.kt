@@ -39,6 +39,7 @@ class ChatActivity : AppCompatActivity() {
     private val adapter = MessageAdapter()
     private var removeListener: (() -> Unit)? = null
     private var historyFetchGeneration = 0
+    private var historyFetchInFlight = false
 
     private val channelId: String by lazy { intent.getStringExtra(EXTRA_CHANNEL_ID) ?: "" }
     private val isGroup: Boolean by lazy { intent.getBooleanExtra(EXTRA_IS_GROUP, false) }
@@ -74,6 +75,16 @@ class ChatActivity : AppCompatActivity() {
         layout.stackFromEnd = true // newest at the bottom, list opens scrolled
         binding.messagesList.layoutManager = layout
         binding.messagesList.adapter = adapter
+        binding.messagesList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) {
+                // Scrolling toward the oldest rows: within a few rows of the
+                // top, ask the server for the page above what is rendered.
+                if (dy >= 0) return
+                val manager = binding.messagesList.layoutManager as LinearLayoutManager
+                val first = manager.findFirstVisibleItemPosition()
+                if (first <= PAGE_EDGE) fetchMissingHistory(keepViewport = true)
+            }
+        })
 
         binding.sendBtn.setOnClickListener { send() }
 
@@ -114,17 +125,20 @@ class ChatActivity : AppCompatActivity() {
     private fun reload() {
         messages.clear()
         historyFetchGeneration++
+        // A stale in-flight page belongs to the dropped generation; the flag
+        // is this generation's now.
+        historyFetchInFlight = false
         // Store loads are newest-first; the list renders oldest→newest.
         val loaded = session.pipeline?.loadHistory(channelType, channelId, HISTORY_LIMIT)
             .orEmpty()
             .reversed()
         messages.addAll(loaded)
         adapter.notifyDataSetChanged()
-        if (messages.isNotEmpty()) {
-            binding.messagesList.scrollToPosition(messages.size - 1)
-        }
+        // stackFromEnd anchors the layout at the newest row on its own; a
+        // manual scrollToPosition here races the pending anchor and can leave
+        // the list wedged short of the bottom.
         markNewestRead()
-        fetchMissingHistory()
+        fetchMissingHistory(keepViewport = false)
     }
 
     /**
@@ -135,17 +149,37 @@ class ChatActivity : AppCompatActivity() {
      * exact — live-received rows carry the server timestamp natively and sent
      * rows adopt it on the send ack (MessageStore.reconcileSent) — so the
      * server page cannot contain a row the archive already renders.
+     *
+     * keepViewport=false is the conversation-open fill (land on the newest
+     * row); keepViewport=true is the scroll-to-top page load (anchor the
+     * first visible row so the content grows above, not under the thumb).
+     * The in-flight flag keeps the scroll listener from stacking requests;
+     * a reload() meanwhile bumps the generation and the stale callback
+     * drops without touching either flag.
      */
-    private fun fetchMissingHistory() {
+    private fun fetchMissingHistory(keepViewport: Boolean) {
+        if (historyFetchInFlight) return
         val before = messages.firstOrNull()?.timestamp ?: 0L
         val generation = historyFetchGeneration
+        historyFetchInFlight = true
         session.fetchHistory(channelType, channelId, HISTORY_LIMIT, before)?.whenComplete { page, err ->
             runOnUiThread {
-                if (isFinishing || generation != historyFetchGeneration) return@runOnUiThread
-                if (err != null || page.isEmpty()) return@runOnUiThread
-                messages.addAll(0, page.asReversed()) // server page is newest-first
+                if (generation != historyFetchGeneration) return@runOnUiThread
+                historyFetchInFlight = false
+                if (isFinishing || err != null || page.isEmpty()) return@runOnUiThread
+                val anchor = (binding.messagesList.layoutManager as LinearLayoutManager)
+                    .findFirstVisibleItemPosition()
+                // The gateway hands the page oldest-first; prepend in place.
+                messages.addAll(0, page)
                 adapter.notifyDataSetChanged()
-                binding.messagesList.scrollToPosition(messages.size - 1)
+                if (keepViewport && anchor != RecyclerView.NO_POSITION) {
+                    // Same content back under the same viewport spot; without
+                    // this the prepend shoves the rows under the thumb down.
+                    (binding.messagesList.layoutManager as LinearLayoutManager)
+                        .scrollToPositionWithOffset(anchor + page.size, 0)
+                }
+                // keepViewport=false (conversation open): stackFromEnd already
+                // lands the layout on the newest row.
                 markNewestRead()
             }
         }
@@ -261,5 +295,8 @@ class ChatActivity : AppCompatActivity() {
         const val EXTRA_IS_GROUP = "isGroup"
         const val EXTRA_TITLE = "title"
         private const val HISTORY_LIMIT = 50
+
+        /** Start pulling the page above while the oldest rows are this close. */
+        private const val PAGE_EDGE = 4
     }
 }

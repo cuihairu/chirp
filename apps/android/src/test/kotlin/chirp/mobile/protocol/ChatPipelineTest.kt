@@ -784,8 +784,9 @@ class ChatPipelineTest {
                 Chat.GetHistoryResponse.newBuilder()
                     .setCode(Common.ErrorCode.OK)
                     .setHasMore(false)
-                    // The server page is newest-first (ORDER BY timestamp DESC);
-                    // the pipeline hands it through untouched, callers reverse.
+                    // The live gateway pages oldest-first (verified against the
+                    // dev stack wire: first row is the page's oldest); the
+                    // pipeline hands whatever order arrives through untouched.
                     .addMessages(newer)
                     .addMessages(older)
                     .build(),
