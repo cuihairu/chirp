@@ -68,6 +68,12 @@ sg hub 三条路由，源码无 social/party 转发（`services/app/sdk_gateway/
 - 结果：与桌面端（本地持久 store+同步）不同，移动端当前「重登即失忆」。store seam 已
   留好（MessageStore 接口），补持久 store 与/或服务端历史拉取是明确待办。
 
+  【2026-12-05 傍晚复核修正：上条「离线投递 0」的说法不准确——当日 e2e 实证**首次登录会
+  投递**（登录后 3 条 CHAT_MESSAGE_NOTIFY 先于 GET_HISTORY 应答到达，bell badge 同步
+  置 1，聊天窗首开 3 行即通知喂数）；「Delivering 0」是已投递过之后的第二次登录（服务端
+  按投递标记不重投）。两项待办均已落地：GET_HISTORY 拉取 `aaf721543`、持久 store+会话
+  列表播种 `c1117166`，e2e 证据 app-11～app-14，详见 todo.md MOBILE-PLANE 两勾选行。】
+
 ### 环境旁记
 
 - 语音服务在本轮 stack-up 里 `bind: Address already in use` 启动失败（9001 被占），
