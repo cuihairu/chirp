@@ -255,6 +255,16 @@ class ChirpSession(private val context: Context) {
     fun send(options: SendOptions, content: String): CompletableFuture<Chat.SendMessageResponse>? =
         pipeline?.send(options, content)
 
+    /** Server-side history page (GET_HISTORY); null when logged out/offline. */
+    fun fetchHistory(
+        channelType: Chat.ChannelType,
+        channelId: String,
+        limit: Int,
+    ): CompletableFuture<List<Chat.ChatMessage>>? {
+        val self = selfId ?: return null
+        return pipeline?.fetchHistory(self, channelType, channelId, limit)
+    }
+
     // ---- sessions list ---------------------------------------------------
 
     fun conversations(): List<Conversation> = synchronized(registry) {

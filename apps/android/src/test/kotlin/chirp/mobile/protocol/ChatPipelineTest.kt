@@ -762,6 +762,71 @@ class ChatPipelineTest {
         pipeline.cleanup(olderThanMs = 60_000)
     }
 
+    // ---- server history (GET_HISTORY) ---------------------------------------
+
+    @Test
+    fun fetchHistorySendsSelfIdentifiedPageRequestAndKeepsServerOrder() {
+        val (pipeline, transport) = connectedPipeline()
+        val older = textMessage("peer", "older", timestamp = 4_000)
+        val newer = textMessage("peer", "newer", timestamp = 5_000)
+        val future = pipeline.fetchHistory("self", Chat.ChannelType.PRIVATE, "peer|self", 50)
+        val sent = Gateway.Packet.parseFrom(transport.lastSentPayload())
+        assertEquals(Gateway.MsgID.GET_HISTORY_REQ, sent.msgId)
+        val request = Chat.GetHistoryRequest.parseFrom(sent.body)
+        // Server validation rejects any user_id but the authenticated one.
+        assertEquals("self", request.userId)
+        assertEquals(Chat.ChannelType.PRIVATE, request.channelType)
+        assertEquals("peer|self", request.channelId)
+        assertEquals(50, request.limit)
+        transport.deliverWsMessage(
+            wsMessage(
+                Gateway.MsgID.GET_HISTORY_RESP, sent.sequence,
+                Chat.GetHistoryResponse.newBuilder()
+                    .setCode(Common.ErrorCode.OK)
+                    .setHasMore(false)
+                    // The server page is newest-first (ORDER BY timestamp DESC);
+                    // the pipeline hands it through untouched, callers reverse.
+                    .addMessages(newer)
+                    .addMessages(older)
+                    .build(),
+            ),
+        )
+        assertEquals(listOf(newer, older), unwrapped(future))
+    }
+
+    @Test
+    fun fetchHistoryRefusalCompletesWithEmptyPage() {
+        val (pipeline, transport) = connectedPipeline()
+        val future = pipeline.fetchHistory("self", Chat.ChannelType.PRIVATE, "peer|self", 50)
+        val sent = Gateway.Packet.parseFrom(transport.lastSentPayload())
+        transport.deliverWsMessage(
+            wsMessage(
+                Gateway.MsgID.GET_HISTORY_RESP, sent.sequence,
+                Chat.GetHistoryResponse.newBuilder()
+                    .setCode(Common.ErrorCode.AUTH_FAILED)
+                    .setHasMore(false)
+                    .build(),
+            ),
+        )
+        assertEquals(emptyList(), unwrapped(future))
+    }
+
+    @Test
+    fun fetchHistoryFailsClosedWhenNotConnected() {
+        val connection = ChatConnection(
+            url = "ws://test",
+            transportFactory = { FakeWsTransport() },
+            scheduler = scheduler,
+        )
+        // Never connected.
+        val pipeline = ChatPipeline(connection, { "self" }, { "dev" })
+        val err = assertExecutionError(
+            pipeline.fetchHistory("self", Chat.ChannelType.PRIVATE, "peer|self", 50),
+        )
+        assertIs<RequestError>(err)
+        assertEquals(RequestError.Kind.CLOSED, err.kind)
+    }
+
     // ---- helpers ------------------------------------------------------------
 
     private fun assertExecutionError(future: java.util.concurrent.CompletableFuture<*>): Throwable =

@@ -38,6 +38,7 @@ class ChatActivity : AppCompatActivity() {
     private val messages = ArrayList<Chat.ChatMessage>()
     private val adapter = MessageAdapter()
     private var removeListener: (() -> Unit)? = null
+    private var historyFetchGeneration = 0
 
     private val channelId: String by lazy { intent.getStringExtra(EXTRA_CHANNEL_ID) ?: "" }
     private val isGroup: Boolean by lazy { intent.getBooleanExtra(EXTRA_IS_GROUP, false) }
@@ -112,6 +113,7 @@ class ChatActivity : AppCompatActivity() {
 
     private fun reload() {
         messages.clear()
+        historyFetchGeneration++
         // Store loads are newest-first; the list renders oldest→newest.
         val loaded = session.pipeline?.loadHistory(channelType, channelId, HISTORY_LIMIT)
             .orEmpty()
@@ -122,6 +124,31 @@ class ChatActivity : AppCompatActivity() {
             binding.messagesList.scrollToPosition(messages.size - 1)
         }
         markNewestRead()
+        fetchServerHistoryWhenArchiveEmpty()
+    }
+
+    /**
+     * Every login starts with a fresh in-memory archive, so a reopened
+     * conversation renders empty even though the server kept the channel
+     * history (GET_HISTORY). Backfill exactly that gap: fetch one page when
+     * the local archive has nothing for this channel. A mid-session archive
+     * always holds the live traffic, so skipping the fetch there also avoids
+     * near-duplicate rows — stored client copies carry no server-assigned
+     * message id and their own timestamp, indistinguishable from server rows.
+     */
+    private fun fetchServerHistoryWhenArchiveEmpty() {
+        if (messages.isNotEmpty()) return
+        val generation = historyFetchGeneration
+        session.fetchHistory(channelType, channelId, HISTORY_LIMIT)?.whenComplete { page, err ->
+            runOnUiThread {
+                if (isFinishing || generation != historyFetchGeneration) return@runOnUiThread
+                if (err != null || page.isEmpty()) return@runOnUiThread
+                messages.addAll(page.asReversed()) // server page is newest-first
+                adapter.notifyDataSetChanged()
+                binding.messagesList.scrollToPosition(messages.size - 1)
+                markNewestRead()
+            }
+        }
     }
 
     private fun markNewestRead() {

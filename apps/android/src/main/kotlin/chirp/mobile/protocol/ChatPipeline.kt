@@ -197,6 +197,39 @@ class ChatPipeline(
     ): List<Chat.ChatMessage> =
         store?.load(channelType, channelId, limit, beforeTimestamp) ?: emptyList()
 
+    /**
+     * Server-side history page (GET_HISTORY): the counterpart of the local
+     * archive for channels the in-memory store cannot remember. The server
+     * sends newest-first (ORDER BY timestamp DESC, same slice order the
+     * archive serves), so callers reverse before rendering; the page may
+     * come back gzip-shaped for sessions that declared supports_gzip at
+     * login — MsgSpecs.getHistory already unwraps that on the decode side.
+     * Fails with [RequestError.Kind.CLOSED] when not connected; a refusal
+     * code (auth/validation) completes normally with an empty page, so a
+     * read failure degrades to "nothing to show" like an offline archive.
+     */
+    fun fetchHistory(
+        selfId: String,
+        channelType: Chat.ChannelType,
+        channelId: String,
+        limit: Int,
+        beforeTimestamp: Long = 0,
+    ): CompletableFuture<List<Chat.ChatMessage>> {
+        if (conn.state != ConnState.CONNECTED) {
+            return failed(RequestError(RequestError.Kind.CLOSED))
+        }
+        val request = Chat.GetHistoryRequest.newBuilder()
+            .setUserId(selfId)
+            .setChannelType(channelType)
+            .setChannelId(channelId)
+            .setBeforeTimestamp(beforeTimestamp)
+            .setLimit(limit)
+            .build()
+        return conn.request(MsgSpecs.getHistory, request).thenApply { resp ->
+            if (resp.code != Common.ErrorCode.OK) emptyList() else resp.messagesList
+        }
+    }
+
     fun markRead(channelType: Chat.ChannelType, channelId: String, messageId: String) {
         store?.markRead(channelType, channelId, messageId)
     }
