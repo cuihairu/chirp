@@ -124,26 +124,26 @@ class ChatActivity : AppCompatActivity() {
             binding.messagesList.scrollToPosition(messages.size - 1)
         }
         markNewestRead()
-        fetchServerHistoryWhenArchiveEmpty()
+        fetchMissingHistory()
     }
 
     /**
-     * Every login starts with a fresh in-memory archive, so a reopened
-     * conversation renders empty even though the server kept the channel
-     * history (GET_HISTORY). Backfill exactly that gap: fetch one page when
-     * the local archive has nothing for this channel. A mid-session archive
-     * always holds the live traffic, so skipping the fetch there also avoids
-     * near-duplicate rows — stored client copies carry no server-assigned
-     * message id and their own timestamp, indistinguishable from server rows.
+     * The local archive never holds the channel's whole history (fresh
+     * install, cap eviction, another device's traffic), so fill the missing
+     * part from the server: nothing local → the newest page; otherwise only
+     * rows strictly older than the archive's oldest row. That boundary is
+     * exact — live-received rows carry the server timestamp natively and sent
+     * rows adopt it on the send ack (MessageStore.reconcileSent) — so the
+     * server page cannot contain a row the archive already renders.
      */
-    private fun fetchServerHistoryWhenArchiveEmpty() {
-        if (messages.isNotEmpty()) return
+    private fun fetchMissingHistory() {
+        val before = messages.firstOrNull()?.timestamp ?: 0L
         val generation = historyFetchGeneration
-        session.fetchHistory(channelType, channelId, HISTORY_LIMIT)?.whenComplete { page, err ->
+        session.fetchHistory(channelType, channelId, HISTORY_LIMIT, before)?.whenComplete { page, err ->
             runOnUiThread {
                 if (isFinishing || generation != historyFetchGeneration) return@runOnUiThread
                 if (err != null || page.isEmpty()) return@runOnUiThread
-                messages.addAll(page.asReversed()) // server page is newest-first
+                messages.addAll(0, page.asReversed()) // server page is newest-first
                 adapter.notifyDataSetChanged()
                 binding.messagesList.scrollToPosition(messages.size - 1)
                 markNewestRead()

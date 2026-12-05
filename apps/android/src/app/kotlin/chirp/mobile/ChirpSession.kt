@@ -267,9 +267,10 @@ class ChirpSession(private val context: Context) {
         channelType: Chat.ChannelType,
         channelId: String,
         limit: Int,
+        beforeTimestamp: Long = 0,
     ): CompletableFuture<List<Chat.ChatMessage>>? {
         val self = selfId ?: return null
-        return pipeline?.fetchHistory(self, channelType, channelId, limit)
+        return pipeline?.fetchHistory(self, channelType, channelId, limit, beforeTimestamp)
     }
 
     // ---- sessions list ---------------------------------------------------

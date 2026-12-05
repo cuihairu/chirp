@@ -181,6 +181,23 @@ class ChatPipeline(
 
         return conn.request(MsgSpecs.sendMessage, effective).thenApply { resp ->
             runCatching { interceptor?.onAfterSend(effective) }
+            // Adopt the server's identity on the stored copy: without this the
+            // archive orders a sent message on the client clock and a later
+            // older-page fetch (bounded by that client timestamp) can return
+            // the server's copy of the same message - a near-duplicate. The
+            // boundary becomes exact once both sides share the server ts.
+            if (resp.code == Common.ErrorCode.OK && resp.serverTimestamp > 0) {
+                runCatching {
+                    store?.reconcileSent(
+                        effective.channelType,
+                        effective.channelId,
+                        effective.senderId,
+                        effective.clientTimestamp,
+                        resp.serverTimestamp,
+                    )
+                }
+                // Reconciliation failures must not break the send.
+            }
             // Audit hooks must not break the caller.
             resp
         }

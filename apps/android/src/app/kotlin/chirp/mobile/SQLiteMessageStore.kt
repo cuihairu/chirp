@@ -141,6 +141,29 @@ class SQLiteMessageStore(
         }
     }
 
+    override fun reconcileSent(
+        channelType: Chat.ChannelType,
+        channelId: String,
+        senderId: String,
+        clientTimestamp: Long,
+        serverTimestamp: Long,
+    ) {
+        if (clientTimestamp <= 0 || serverTimestamp <= 0 || clientTimestamp == serverTimestamp) return
+        synchronized(lock) {
+            helper.writableDatabase.execSQL(
+                "UPDATE messages SET timestamp=? WHERE channel_type=? AND channel_id=? " +
+                    "AND sender_id=? AND timestamp=?",
+                arrayOf(
+                    serverTimestamp.toString(),
+                    channelType.number.toString(),
+                    channelId,
+                    senderId,
+                    clientTimestamp.toString(),
+                ),
+            )
+        }
+    }
+
     /** Oldest-first eviction beyond the cap, same shape as the memory store. */
     private fun evictBeyondCap(channelType: Int, channelId: String) {
         if (maxPerChannel <= 0) return

@@ -827,7 +827,95 @@ class ChatPipelineTest {
         assertEquals(RequestError.Kind.CLOSED, err.kind)
     }
 
+    // ---- send reconciliation ------------------------------------------------
+
+    @Test
+    fun sendAckReconcilesStoredCopyWithServerTimestamp() {
+        val (pipeline, transport) = connectedPipeline()
+        val store = RecordingStore()
+        pipeline.store = store
+
+        val future = pipeline.send(SendOptions(Chat.ChannelType.PRIVATE, receiverId = "peer"), "hi")
+        val sent = Gateway.Packet.parseFrom(transport.lastSentPayload())
+        val request = Chat.SendMessageRequest.parseFrom(sent.body)
+        transport.deliverWsMessage(
+            wsMessage(
+                Gateway.MsgID.SEND_MESSAGE_RESP, sent.sequence,
+                Chat.SendMessageResponse.newBuilder()
+                    .setCode(Common.ErrorCode.OK)
+                    .setMessageId("m-1")
+                    .setServerTimestamp(12_345)
+                    .build(),
+            ),
+        )
+        assertEquals(Common.ErrorCode.OK, unwrapped(future).code)
+
+        // The pre-wire save carried the client clock; the ack must adopt the
+        // server's timestamp so a later history fetch bounded by that row's
+        // timestamp cannot return the server copy of the same message.
+        assertEquals(listOf(request.clientTimestamp to 12_345L), store.reconciled)
+    }
+
+    @Test
+    fun refusedSendOrMissingServerClockDoesNotReconcile() {
+        val (pipeline, transport) = connectedPipeline()
+        val store = RecordingStore()
+        pipeline.store = store
+
+        val refused = pipeline.send(SendOptions(Chat.ChannelType.PRIVATE, receiverId = "peer"), "no")
+        var sent = Gateway.Packet.parseFrom(transport.lastSentPayload())
+        transport.deliverWsMessage(
+            wsMessage(
+                Gateway.MsgID.SEND_MESSAGE_RESP, sent.sequence,
+                Chat.SendMessageResponse.newBuilder()
+                    .setCode(Common.ErrorCode.RATE_LIMITED)
+                    .setServerTimestamp(99_999)
+                    .build(),
+            ),
+        )
+        assertEquals(Common.ErrorCode.RATE_LIMITED, unwrapped(refused).code)
+
+        // OK but no server clock: nothing trustworthy to adopt.
+        val clockless = pipeline.send(SendOptions(Chat.ChannelType.PRIVATE, receiverId = "peer"), "?")
+        sent = Gateway.Packet.parseFrom(transport.lastSentPayload())
+        transport.deliverWsMessage(
+            wsMessage(
+                Gateway.MsgID.SEND_MESSAGE_RESP, sent.sequence,
+                Chat.SendMessageResponse.newBuilder()
+                    .setCode(Common.ErrorCode.OK)
+                    .setMessageId("m-2")
+                    .build(),
+            ),
+        )
+        assertEquals(Common.ErrorCode.OK, unwrapped(clockless).code)
+        assertEquals(emptyList(), store.reconciled)
+    }
+
     // ---- helpers ------------------------------------------------------------
+
+    /** Records archive interactions; loads stay empty like a fresh store. */
+    private class RecordingStore : MessageStore {
+        val reconciled = ArrayList<Pair<Long, Long>>()
+
+        override fun save(message: Chat.ChatMessage) {}
+
+        override fun load(
+            channelType: Chat.ChannelType,
+            channelId: String,
+            limit: Int,
+            beforeTimestamp: Long,
+        ): List<Chat.ChatMessage> = emptyList()
+
+        override fun reconcileSent(
+            channelType: Chat.ChannelType,
+            channelId: String,
+            senderId: String,
+            clientTimestamp: Long,
+            serverTimestamp: Long,
+        ) {
+            reconciled.add(clientTimestamp to serverTimestamp)
+        }
+    }
 
     private fun assertExecutionError(future: java.util.concurrent.CompletableFuture<*>): Throwable =
         try {
