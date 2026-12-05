@@ -16,12 +16,15 @@ import com.google.protobuf.ByteString
  * pair-scoped so other accounts' rows never surface in this device's reads;
  * guild ids are group-scoped on purpose (one group, one history).
  *
- * Semantics mirror the memory store exactly: newest-first loads, per-channel
- * cap eviction, no read tracking (unread reports 0 via the interface
- * default) — persistence is the only delta, nothing else shifts. save() is
- * idempotent on the full-row signature, so a redelivery of an identical
- * message cannot double the rows; the server-fetched GET_HISTORY page is
- * read-only UI material and deliberately never lands here.
+ * Read tracking is real here (unlike the memory store): markRead is the
+ * server's "read up to this message" shape — everything at or below the
+ * target row flips to read, getUnreadCount counts the rest. This is local
+ * state only (the wire markRead is a separate pipeline concern; no receipts
+ * are claimed).
+ *
+ * save() is idempotent on the full-row signature, so a redelivery of an
+ * identical message cannot double the rows; the server-fetched GET_HISTORY
+ * page is read-only UI material and deliberately never lands here.
  *
  * Lives in the app shell (not the protocol module) because it needs
  * android.database; the protocol module stays pure JVM.
@@ -35,6 +38,7 @@ class SQLiteMessageStore(
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE messages (" +
+                    "message_id TEXT NOT NULL DEFAULT '', " +
                     "channel_type INTEGER NOT NULL, " +
                     "channel_id TEXT NOT NULL, " +
                     "sender_id TEXT NOT NULL, " +
@@ -43,6 +47,7 @@ class SQLiteMessageStore(
                     "content BLOB NOT NULL, " +
                     "timestamp INTEGER NOT NULL, " +
                     "reply_to TEXT NOT NULL DEFAULT '', " +
+                    "read INTEGER NOT NULL DEFAULT 0, " +
                     "UNIQUE(channel_type, channel_id, sender_id, timestamp, msg_type, content))",
             )
             db.execSQL(
@@ -65,6 +70,7 @@ class SQLiteMessageStore(
                 "messages",
                 null,
                 ContentValues().apply {
+                    put("message_id", message.messageId)
                     put("channel_type", message.channelTypeValue)
                     put("channel_id", message.channelId)
                     put("sender_id", message.senderId)
@@ -146,21 +152,53 @@ class SQLiteMessageStore(
         channelId: String,
         senderId: String,
         clientTimestamp: Long,
+        messageId: String,
         serverTimestamp: Long,
     ) {
         if (clientTimestamp <= 0 || serverTimestamp <= 0 || clientTimestamp == serverTimestamp) return
         synchronized(lock) {
             helper.writableDatabase.execSQL(
-                "UPDATE messages SET timestamp=? WHERE channel_type=? AND channel_id=? " +
+                "UPDATE messages SET timestamp=?, message_id=? WHERE channel_type=? AND channel_id=? " +
                     "AND sender_id=? AND timestamp=?",
                 arrayOf(
                     serverTimestamp.toString(),
+                    messageId,
                     channelType.number.toString(),
                     channelId,
                     senderId,
                     clientTimestamp.toString(),
                 ),
             )
+        }
+    }
+
+    /** Local read state only; no receipts are sent or claimed. */
+    override fun markRead(channelType: Chat.ChannelType, channelId: String, messageId: String) {
+        if (messageId.isEmpty()) return
+        synchronized(lock) {
+            helper.writableDatabase.execSQL(
+                "UPDATE messages SET read=1 WHERE channel_type=? AND channel_id=? AND timestamp<=" +
+                    "(SELECT MAX(timestamp) FROM messages WHERE channel_type=? AND channel_id=? " +
+                    "AND message_id=?)",
+                arrayOf(
+                    channelType.number.toString(),
+                    channelId,
+                    channelType.number.toString(),
+                    channelId,
+                    messageId,
+                ),
+            )
+        }
+    }
+
+    override fun getUnreadCount(channelType: Chat.ChannelType, channelId: String): Int {
+        synchronized(lock) {
+            return helper.writableDatabase.compileStatement(
+                "SELECT COUNT(*) FROM messages WHERE channel_type=? AND channel_id=? AND read=0",
+            ).also { stmt ->
+                stmt.bindLong(1, channelType.number.toLong())
+                stmt.bindString(2, channelId)
+            }.simpleQueryForLong().toInt()
         }
     }
 
@@ -185,6 +223,7 @@ class SQLiteMessageStore(
 
     private fun rowToMessage(cursor: android.database.Cursor): Chat.ChatMessage =
         Chat.ChatMessage.newBuilder()
+            .setMessageId(cursor.getString(COL_MESSAGE_ID))
             .setSenderId(cursor.getString(COL_SENDER_ID))
             .setReceiverId(cursor.getString(COL_RECEIVER_ID))
             .setChannelType(Chat.ChannelType.forNumber(cursor.getInt(COL_CHANNEL_TYPE))
@@ -198,22 +237,23 @@ class SQLiteMessageStore(
 
     companion object {
         private const val DB_NAME = "chirp_messages.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
 
-        // Wire ChatMessage has no stable id on locally stored copies (the
-        // server assigns it), so the archive keeps no id column and loads
-        // render without one — same as the memory store.
+        // message_id stays empty on pre-ack stored copies and is adopted with
+        // the server clock by reconcileSent; loads hand back whatever the row
+        // carries.
         private val PROJECTION = arrayOf(
-            "sender_id", "receiver_id", "channel_type", "channel_id",
+            "message_id", "sender_id", "receiver_id", "channel_type", "channel_id",
             "msg_type", "content", "timestamp", "reply_to",
         )
-        private const val COL_SENDER_ID = 0
-        private const val COL_RECEIVER_ID = 1
-        private const val COL_CHANNEL_TYPE = 2
-        private const val COL_CHANNEL_ID = 3
-        private const val COL_MSG_TYPE = 4
-        private const val COL_CONTENT = 5
-        private const val COL_TIMESTAMP = 6
-        private const val COL_REPLY_TO = 7
+        private const val COL_MESSAGE_ID = 0
+        private const val COL_SENDER_ID = 1
+        private const val COL_RECEIVER_ID = 2
+        private const val COL_CHANNEL_TYPE = 3
+        private const val COL_CHANNEL_ID = 4
+        private const val COL_MSG_TYPE = 5
+        private const val COL_CONTENT = 6
+        private const val COL_TIMESTAMP = 7
+        private const val COL_REPLY_TO = 8
     }
 }

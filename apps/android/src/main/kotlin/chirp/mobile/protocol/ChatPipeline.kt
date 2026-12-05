@@ -193,6 +193,7 @@ class ChatPipeline(
                         effective.channelId,
                         effective.senderId,
                         effective.clientTimestamp,
+                        resp.messageId,
                         resp.serverTimestamp,
                     )
                 }

@@ -850,10 +850,13 @@ class ChatPipelineTest {
         )
         assertEquals(Common.ErrorCode.OK, unwrapped(future).code)
 
-        // The pre-wire save carried the client clock; the ack must adopt the
-        // server's timestamp so a later history fetch bounded by that row's
-        // timestamp cannot return the server copy of the same message.
-        assertEquals(listOf(request.clientTimestamp to 12_345L), store.reconciled)
+        // The pre-wire save carried the client clock and no id; the ack must
+        // adopt both so a later history fetch bounded by that row's timestamp
+        // cannot return the server copy of the same message.
+        assertEquals(
+            listOf(Triple(request.clientTimestamp, "m-1", 12_345L)),
+            store.reconciled,
+        )
     }
 
     @Test
@@ -895,7 +898,7 @@ class ChatPipelineTest {
 
     /** Records archive interactions; loads stay empty like a fresh store. */
     private class RecordingStore : MessageStore {
-        val reconciled = ArrayList<Pair<Long, Long>>()
+        val reconciled = ArrayList<Triple<Long, String, Long>>()
 
         override fun save(message: Chat.ChatMessage) {}
 
@@ -911,9 +914,10 @@ class ChatPipelineTest {
             channelId: String,
             senderId: String,
             clientTimestamp: Long,
+            messageId: String,
             serverTimestamp: Long,
         ) {
-            reconciled.add(clientTimestamp to serverTimestamp)
+            reconciled.add(Triple(clientTimestamp, messageId, serverTimestamp))
         }
     }
 

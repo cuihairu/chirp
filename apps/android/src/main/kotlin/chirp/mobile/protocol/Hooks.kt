@@ -93,16 +93,17 @@ interface MessageStore {
      * Sent-copy reconciliation: the archive saved the send before the wire
      * (no server id, client clock). On an OK SendMessageResponse the server
      * returns the assigned id and receipt timestamp; stores that can should
-     * rewrite the matching client copy's timestamp to the server's, so the
-     * archive orders and paginates on the same clock the history page uses
-     * (an exact server-timestamp boundary then cannot double-count a sent
-     * message). Default no-op for stores without an identity to reconcile.
+     * adopt both on the matching client copy, so the archive orders and
+     * paginates on the same identity the history page uses (an exact
+     * server-timestamp boundary then cannot double-count a sent message).
+     * Default no-op for stores without an identity to reconcile.
      */
     fun reconcileSent(
         channelType: Chat.ChannelType,
         channelId: String,
         senderId: String,
         clientTimestamp: Long,
+        messageId: String,
         serverTimestamp: Long,
     ) {
     }
