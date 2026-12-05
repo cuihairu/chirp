@@ -12,7 +12,6 @@ import chirp.mobile.protocol.ChatPipeline
 import chirp.mobile.protocol.ConnState
 import chirp.mobile.protocol.DeviceRegistrar
 import chirp.mobile.protocol.MessageSpec
-import chirp.mobile.protocol.MemoryMessageStore
 import chirp.mobile.protocol.OkHttpTransport
 import chirp.mobile.protocol.OfflineSendQueue
 import chirp.mobile.protocol.PushTokenHub
@@ -70,9 +69,10 @@ data class NotifItem(
  * (dev token = user id), mandatory MESSAGE_ACK before rendering, offline
  * replay on reconnect, send-side word filter (delivered lexicon with the
  * filesDir fallback), device registration with FCM-token refresh fan-out.
- * New here: the conversation registry feeding the sessions list — built from
- * live traffic only (no server-side conversation index exists on this
- * protocol; same fidelity bar as the desktop/web v1).
+ * New here: the conversation registry feeding the sessions list — rebuilt on
+ * login from the persisted archive's newest rows, then fed by live traffic
+ * (no server-side conversation index exists on this protocol; same fidelity
+ * bar as the desktop/web v1).
  */
 class ChirpSession(private val context: Context) {
 
@@ -103,6 +103,12 @@ class ChirpSession(private val context: Context) {
     private var flushWired = false
 
     private val registry = HashMap<String, Conversation>()
+
+    /** Process-wide archive (SQLite): survives logout, process death and
+     *  reboots, unlike the reference in-memory store. logout deliberately
+     *  does not close it — history belonging to this install's device
+     *  storage is what makes the next login start populated. */
+    private val persistentStore by lazy { SQLiteMessageStore(context) }
 
     /** Notification center feed (design 04): newest first, capped, dies with
      *  the session (no server-side history on this protocol). */
@@ -185,7 +191,7 @@ class ChirpSession(private val context: Context) {
             deviceId = ::deviceId,
         )
         pipeline = freshPipeline
-        freshPipeline.store = MemoryMessageStore()
+        freshPipeline.store = persistentStore
         val sync = freshWordFilterSync(fresh)
         wordFilterSync = sync
         freshPipeline.interceptor = sync
@@ -211,6 +217,7 @@ class ChirpSession(private val context: Context) {
                         // Delivered lexicon: one fetch right after login;
                         // failures fall back to the local file silently.
                         wordFilterSync?.fetch()
+                        seedRegistryFromStore()
                     }
                 }
                 code
@@ -321,6 +328,26 @@ class ChirpSession(private val context: Context) {
     private fun notifyConversationsChanged() = emit { it.onConversationsChanged() }
 
     // ---- registry internals ----------------------------------------------
+
+    /**
+     * The archive outlives the registry: a fresh login rebuilds the sessions
+     * list from the persisted newest rows. The registry itself stays
+     * memory-only (it is derived state — previews/unread — rebuilt cheaply
+     * from the same source every login).
+     */
+    private fun seedRegistryFromStore() {
+        val store = pipeline?.store as? SQLiteMessageStore ?: return
+        for (message in store.latestPerChannel()) {
+            val type = Chat.ChannelType.forNumber(message.channelTypeValue) ?: continue
+            upsert(
+                type,
+                message.channelId,
+                message.senderId,
+                message.content.toStringUtf8(),
+                message.timestamp,
+            )
+        }
+    }
 
     private fun conversationKey(channelType: Chat.ChannelType, channelId: String): String? =
         when (channelType) {
