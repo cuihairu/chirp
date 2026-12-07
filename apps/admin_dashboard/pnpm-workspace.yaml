@@ -1,7 +1,22 @@
-# apps/admin_dashboard 是独立项目(不在根 pnpm-workspace.yaml 的 packages 里),
-# 自带一把锁文件。packages: ['.'] 把 workspace 根钉在本目录,pnpm 向上找
-# workspace 根时在这里停下,不会并进仓库根那把锁——缺这个文件时 CI 的
-# pnpm 会挂到根 workspace,装根的依赖,admin 自己的 vitest 等于没装
-# (apps/desktop 同款文件同款理由)。
+# apps/admin_dashboard is a standalone project (not part of the root
+# pnpm-workspace.yaml's packages) and carries its own lockfile. packages:
+# ['.'] pins the workspace root here, so pnpm stops looking upward and does
+# not fold this into the repo-root lock -- without it CI's pnpm climbs to
+# the root workspace and installs the root dependencies, leaving admin's own
+# vitest missing entirely (apps/desktop has the same file for the same
+# reason).
 packages:
   - '.'
+
+# Security floor pin (same mechanism as docs/ and the root
+# pnpm-workspace.yaml): ws <8.23.0 has a published advisory (fixed on the
+# 8.23.0 line), but ws here is a transitive dependency
+# socket.io-client -> engine.io-client@6.6.7, which declares ws "~8.21.0"
+# and pins the resolvable maximum at 8.21.3. Dependabot's security leg
+# therefore reports security_update_not_possible and has been red for
+# days on end. An override hard-lifts it to 8.23.1 (latest patch of the
+# 8.23.x line). admin's tests run under jsdom and socket.io-client's
+# browser path goes through xmlhttprequest-ssl, not ws, so the exposure
+# surface is nil; gate is vitest + node:test + build all green.
+overrides:
+  'ws@<8.23.0': 8.23.1
