@@ -216,7 +216,7 @@ sequenceDiagram
     C->>G: Packet(LOGIN_REQ, LoginRequest)
     G-->>C: Packet(LOGIN_RESP, LoginResponse)
     G->>S: ServiceBridge 重放 LOGIN_REQ(chat 侧 token_secret 本地验签)
-    Note over C,G: 登录后 2xxx 消息经 ServiceBridge 转发到 game_chat;chat 侧验签拒绝则随后 KICK(chat session rejected)
+    Note over C,G: 登录后 2xxx 消息经 ServiceBridge 转发到 game_chat，chat 侧验签拒绝则随后 KICK(chat session rejected)
 ```
 
 同 `(user_id, platform)` 重复登录会顶掉旧会话:旧连接收到 `KICK_NOTIFY`,新连接的 `LOGIN_RESP.kick_previous = true`;跨 platform 多端共存并互发上下线事件。

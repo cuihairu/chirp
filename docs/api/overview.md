@@ -216,7 +216,7 @@ sequenceDiagram
     C->>G: Packet(LOGIN_REQ, LoginRequest)
     G-->>C: Packet(LOGIN_RESP, LoginResponse)
     G->>S: ServiceBridge replays LOGIN_REQ (chat verifies the signature locally with token_secret)
-    Note over C,G: After login, 2xxx messages are forwarded by ServiceBridge to game_chat; if chat-side signature verification rejects, a KICK follows (chat session rejected)
+    Note over C,G: After login, 2xxx messages are forwarded by ServiceBridge to game_chat. If chat-side signature verification rejects, a KICK follows (chat session rejected)
 ```
 
 A repeat login with the same `(user_id, platform)` tops off the old session: the old connection receives `KICK_NOTIFY`, and the new connection's `LOGIN_RESP.kick_previous = true`; across platforms, multiple devices coexist and exchange come-online/offline events.

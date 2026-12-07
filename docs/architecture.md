@@ -38,7 +38,8 @@ flowchart TB
       SG -->|注入| GCHAT
       GCHAT -->|事件| SG
       GG1 & GG2 -->|LOGIN_REQ| GCHAT
-      Note right of GCHAT: 本地验证 token（--token_secret）<br/>不依赖外部认证服务
+      GNOTE["Note：本地验证 token（--token_secret）<br/>不依赖外部认证服务"]
+      GCHAT -.- GNOTE
     end
 
     subgraph app_plane["App 平面（可选附加）"]
