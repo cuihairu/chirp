@@ -61,11 +61,19 @@ jobs:
 
       - name: Login GHCR
         timeout-minutes: 3
-        uses: docker/login-action@v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Native `docker login` rather than docker/login-action: this
+          # self-hosted runner has repeatedly failed to download that action's
+          # archive from codeload.github.com, and the failure lands in
+          # "Set up job" -- before any deploy step runs (run 47486434372:
+          # three 100s timeouts). The Docker CLI is already on the runner, so
+          # the login needs no third-party archive at all. The token goes in via
+          # env + --password-stdin, so it never appears in argv / `ps`.
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io \
+            --username "${GITHUB_ACTOR}" --password-stdin
 
       - name: Prepare deploy directory
         timeout-minutes: 3
