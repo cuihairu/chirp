@@ -12,9 +12,15 @@ overrides:
   # 6.4.4 又有 moderate GHSA（server.fs.deny 被查询串绕过，修复线 6.4.5，
   # 2026-11-25 抬钉）。
   vite: 6.4.5
-  # dompurify <3.4.18 有漏洞（2026-12-03 新公告修复线 3.4.18；vitepress/mermaid
-  # 传递引入）。上一行 3.4.17 本身又落入新公告受影响域（<3.4.18），故抬钉上界。
-  'dompurify@<3.4.18': 3.4.18
+  # dompurify <3.5.0 has GHSA-hrxw-jjj6-2g2j / CVE-2026-144292 (high): a nested
+  # <form> lets a SAFE_FOR_TEMPLATES template expression reassemble when the
+  # sanitized output is reparsed. It arrives transitively
+  # vitepress-plugin-mermaid -> mermaid@11.17.2, which declares ^3.3.3 and never
+  # appears in package.json, so dependabot cannot reach it -- hence the floor.
+  # The earlier 3.4.18 floor itself fell into this new advisory's affected
+  # range, which is why the bound moves with each publication. mermaid's range
+  # already admits 3.5.1, so this is a lift, not a force. Gate: the docs build.
+  'dompurify@<3.5.0': 3.5.1
   # source-map-js <1.2.2 有 high GHSA-68fv-2mgg-jv7q/CVE-2026-93749
   # （indexed source map 的分节偏移行值未校验，巨值同步阻塞事件循环 DoS，
   # 修复 1.2.2）。postcss/magicast(vitest 覆盖链) 传递声明 ^1.2.1。
