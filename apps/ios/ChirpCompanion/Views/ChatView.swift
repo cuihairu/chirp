@@ -183,10 +183,10 @@ struct ChatView: View {
     private func bubbleShape(mine: Bool) -> some Shape {
         UnevenRoundedRectangle(
             cornerRadii: RectangleCornerRadii(
-                topLeading: 18,
-                bottomLeading: mine ? 18 : 6,
-                bottomTrailing: mine ? 6 : 18,
-                topTrailing: 18
+                topLeading: Theme.radiusBubble,
+                bottomLeading: mine ? Theme.radiusBubble : Theme.radiusBubbleTail,
+                bottomTrailing: mine ? Theme.radiusBubbleTail : Theme.radiusBubble,
+                topTrailing: Theme.radiusBubble
             ),
             style: .continuous
         )
@@ -363,7 +363,7 @@ struct ChatView: View {
                 Image(systemName: "paperplane.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
+                    .frame(width: Theme.sendButton, height: Theme.sendButton)
                     .background(Circle().fill(Theme.accent))
             }
             .disabled(!canSend)

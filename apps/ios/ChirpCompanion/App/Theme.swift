@@ -33,6 +33,16 @@ enum Theme {
 
     static let radiusCard: CGFloat = 16
     static let radiusRow: CGFloat = 12
+    /// Chat bubble 18 with a 6 tail on the bottom corner (§2.3); same values
+    /// as the Android `radius_bubble`/`radius_bubble_tail` and Harmony
+    /// `R.bubble`/`R.bubbleTail`.
+    static let radiusBubble: CGFloat = 18
+    static let radiusBubbleTail: CGFloat = 6
+
+    // MARK: sizes (§2.4)
+
+    /// Round send button of the chat input dock (mockup .send-btn).
+    static let sendButton: CGFloat = 40
 
     // MARK: avatars
 
