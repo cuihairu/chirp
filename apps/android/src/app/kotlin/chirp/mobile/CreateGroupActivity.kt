@@ -26,6 +26,12 @@ import chirp.mobile.protocol.MsgSpecs
  * initial members by user id as removable chips. The 30-day ceiling is a
  * protocol rule (the server rejects beyond it with INVALID_PARAM).
  *
+ * At least one initial member is required: groups are invitation-only and
+ * there is no social-plane add API yet, so a creator-only group could never
+ * grow. The members are already chips on screen and go out as
+ * initial_members in CREATE_GROUP itself, so they are in the group the
+ * moment it exists.
+ *
  * On success the new group id lands on the clipboard and the group chat
  * opens directly — the sessions registry is traffic-fed, so without this
  * the fresh group would be invisible until the first message.
@@ -119,6 +125,11 @@ class CreateGroupActivity : AppCompatActivity() {
         val name = binding.groupName.text.toString().trim()
         if (name.isEmpty()) {
             binding.groupError.text = getString(R.string.group_error_name)
+            binding.groupError.visibility = View.VISIBLE
+            return
+        }
+        if (members.isEmpty()) {
+            binding.groupError.text = getString(R.string.group_error_members)
             binding.groupError.visibility = View.VISIBLE
             return
         }

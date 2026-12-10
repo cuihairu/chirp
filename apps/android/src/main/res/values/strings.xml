@@ -12,7 +12,7 @@
     <string name="login_title">登录到 Chirp</string>
     <string name="login_subtitle">游戏好友与聊天,一个账号通行</string>
     <string name="login_label_server">服务器</string>
-    <string name="login_server_hint">聊天/好友/组队/语音/设备五个平面按基址拼 /ws/{chat,social,party,voice,device}</string>
+    <string name="login_server_hint">单连接 app 网关 app_gateway（默认 5201）：聊天、好友、组队、语音、设备五个平面共用这一条连接；填反代基址时由反代在 /ws/chat 等路径转给各后端</string>
     <string name="login_label_user">用户 ID</string>
     <string name="login_error_host">地址需以 ws:// 或 wss:// 开头</string>
     <string name="login_error_user">先填写用户 ID</string>
@@ -90,6 +90,7 @@
     <string name="group_create_btn">创建群组</string>
     <string name="group_error_name">先填写群名称</string>
     <string name="group_error_create">创建失败 (%1$s)</string>
+    <string name="group_error_members">至少添加一位成员:群组邀请制,没有成员的新群将无法被他人加入</string>
     <string name="group_created">群组已创建,ID 已复制 (%1$s)</string>
 
     <!-- Group settings (design 10) -->

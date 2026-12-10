@@ -23,6 +23,7 @@ struct SessionsPage {
   @State showNewGroup: boolean = false;
   @State peerIdInput: string = '';
   @State groupNameInput: string = '';
+  @State groupMemberInput: string = '';
   @State ttlSelection: number = 0;
   @State sheetError: string = '';
   @State busy: boolean = false;
@@ -143,6 +144,10 @@ struct SessionsPage {
               this.groupNameInput = v;
               this.sheetError = '';
             })
+            this.SheetInput('成员用户 ID(必填)', this.groupMemberInput, (v: string) => {
+              this.groupMemberInput = v;
+              this.sheetError = '';
+            })
             this.TtlSegment()
             if (this.sheetError !== '') {
               Text(this.sheetError)
@@ -155,7 +160,7 @@ struct SessionsPage {
             Column({ space: 10 }) {
               PillButton({
                 label: this.busy ? '创建中…' : '创建',
-                enabled: !this.busy && this.groupNameInput.trim() !== '',
+                enabled: !this.busy && this.groupNameInput.trim() !== '' && this.groupMemberInput.trim() !== '',
                 onTap: () => void this.confirmNewGroup(),
               })
               PillButton({ label: '取消', enabled: true, onTap: () => this.closeSheets() })
@@ -386,6 +391,7 @@ struct SessionsPage {
     this.sheetError = '';
     this.peerIdInput = '';
     this.groupNameInput = '';
+    this.groupMemberInput = '';
     this.ttlSelection = 0;
     if (kind === 'newChat') this.showNewChat = true;
     else this.showNewGroup = true;
@@ -420,12 +426,15 @@ struct SessionsPage {
 
   private async confirmNewGroup(): Promise<void> {
     const name = this.groupNameInput.trim();
+    const member = this.groupMemberInput.trim();
     const services = appServices.services;
-    if (this.busy || name === '' || !services) return;
+    // Groups are invitation-only and there is no social-plane add API yet,
+    // so a creator-only group could never grow: the first member is required.
+    if (this.busy || name === '' || member === '' || !services) return;
     this.busy = true;
     try {
       const ttl = SessionsPage.TTL_TIERS[this.ttlSelection].seconds;
-      const groupId = await services.api.createGroup(name, '', ttl);
+      const groupId = await services.api.createGroup(name, '', ttl, [member]);
       if (groupId) {
         this.closeSheets();
         this.openConversation(groupKey(groupId));
