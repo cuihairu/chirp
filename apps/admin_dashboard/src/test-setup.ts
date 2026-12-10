@@ -8,6 +8,22 @@ if (!Element.prototype.scrollIntoView) {
 // recharts' ResponsiveContainer measures its parent through ResizeObserver;
 // jsdom has neither, so the charts would never mount. The stub reports a
 // fixed viewport on the next macrotask (fake timers advance it in tests).
+// recharts >=3.11.3 ignores the entry and re-reads clientWidth/clientHeight
+// on every notification, and jsdom keeps those at 0, so the stub also fakes
+// the layout size for observed elements.
+const LAYOUT_WIDTH = 600;
+const LAYOUT_HEIGHT = 300;
+const layoutSize = { width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT };
+Object.defineProperties(Element.prototype, {
+  clientWidth: { configurable: true, get() { return LAYOUT_WIDTH; } },
+  clientHeight: { configurable: true, get() { return LAYOUT_HEIGHT; } },
+  offsetWidth: { configurable: true, get() { return LAYOUT_WIDTH; } },
+  offsetHeight: { configurable: true, get() { return LAYOUT_HEIGHT; } },
+});
+Element.prototype.getClientRects = function () {
+  return [{ ...layoutSize, x: 0, y: 0, top: 0, left: 0, right: LAYOUT_WIDTH, bottom: LAYOUT_HEIGHT, toJSON() { return this; } }] as unknown as DOMRectList;
+};
+
 class ResizeObserverStub {
   private callback: ResizeObserverCallback;
   constructor(callback: ResizeObserverCallback) {
