@@ -56,8 +56,9 @@ describe('Dashboard', () => {
 
     await screen.findByText('Total Users'); // intro gate opened
     await waitFor(() => {
-      // jsdom cannot lay out the charts, but the svg surfaces must mount.
-      expect(container.querySelectorAll('.recharts-surface').length).toBeGreaterThan(0);
+      // jsdom cannot lay out the charts, but each of the four chart cards
+      // must mount its svg surface (a single surface is a silent blank).
+      expect(container.querySelectorAll('.recharts-surface').length).toBeGreaterThanOrEqual(4);
     });
 
     for (const title of ['Messages per Minute', 'Channel Types', 'User Activity (24h)', 'API Latency (ms)']) {
