@@ -13,6 +13,7 @@ struct GroupSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     let groupId: String
     @State private var inviteTarget = ""
+    @State private var aliasNameInput = ""
     @State private var confirmLeave = false
     @State private var aliasTarget: String?
     @State private var aliasInput = ""
@@ -46,6 +47,7 @@ struct GroupSettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                groupSection
                 inviteSection
                 membersSection
                 leaveSection
@@ -118,7 +120,48 @@ struct GroupSettingsView: View {
             } message: {
                 Text("到期自动解禁;填 0 之外的超上限值将被拒绝。")
             }
-            .onAppear { model.openGroupPanel(groupId: groupId) }
+            .onAppear {
+                model.openGroupPanel(groupId: groupId)
+                // Seed the read-only name field whenever the panel opens or
+                // a group switch lands (no server rename RPC exists).
+                aliasNameInput = model.groupName(groupId)
+            }
+        }
+    }
+
+    // ---- Group name -----------------------------------------------------------
+
+    /// `chat.proto` has no rename RPC and CreateGroup carries no group id, so
+    /// the name is fixed at creation. The field shows the current name
+    /// read-only, the button stays disabled, and the caption names the gap
+    /// (no fake local rename).
+    private var groupSection: some View {
+        Section {
+            HStack(spacing: 8) {
+                TextField("群组名称", text: $aliasNameInput)
+                    .font(Theme.fontBody)
+                    .foregroundStyle(Theme.textPrimary)
+                    .disabled(true)
+                    .chirpField()
+                Button {
+                    // Disabled: kept as the visible affordance for the
+                    // protocol gap (the caption below explains it).
+                } label: {
+                    Text("修改")
+                        .frame(width: 64)
+                }
+                .buttonStyle(ChirpButtonStyle(kind: .ghost))
+                .disabled(true)
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            Text("群名在创建时确定;服务端暂无改名协议,此处只读,待协议补齐后开放。")
+                .font(Theme.fontCaption)
+                .foregroundStyle(Theme.textTertiary)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        } header: {
+            sectionHeader("群组名称")
         }
     }
 

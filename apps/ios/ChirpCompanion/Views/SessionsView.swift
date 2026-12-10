@@ -14,6 +14,7 @@ struct SessionsView: View {
     @EnvironmentObject var model: AppModel
     @State private var newPeer = ""
     @State private var newGroupName = ""
+    @State private var newGroupInvite = ""
     @State private var showNewPeerDialog = false
     @State private var showNewGroupDialog = false
     @State private var showDevices = false
@@ -131,16 +132,28 @@ struct SessionsView: View {
                 Button("取消", role: .cancel) { newPeer = "" }
             }
             .alert("新建群组", isPresented: $showNewGroupDialog) {
+                // The first member is required: there is no social-plane add
+                // API yet, and a creator-only group could never grow (the
+                // creator adds the member in the group settings sheet right
+                // after creation).
                 TextField("群组名称", text: $newGroupName)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("成员用户 ID", text: $newGroupInvite)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 Button("创建") {
                     let name = newGroupName
+                    let invite = newGroupInvite.trimmingCharacters(in: .whitespaces)
                     newGroupName = ""
-                    guard !name.isEmpty else { return }
-                    model.createGroupTapped(name: name)
+                    newGroupInvite = ""
+                    guard !name.isEmpty, !invite.isEmpty else { return }
+                    model.createGroupTapped(name: name, invite: invite)
                 }
-                Button("取消", role: .cancel) { newGroupName = "" }
+                Button("取消", role: .cancel) {
+                    newGroupName = ""
+                    newGroupInvite = ""
+                }
             }
         }
         .onAppear {

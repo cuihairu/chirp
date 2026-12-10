@@ -180,17 +180,21 @@ extension AppModel {
         }
     }
 
-    /// Create a group; on success jump straight into the new group's chat
-    /// surface (same as the web entering the channel after creation).
-    func createGroupTapped(name: String) {
+    /// Create a group and show its chat surface (same as the web entering the
+    /// channel after creation). A first invite is required because group
+    /// creation is invite-only here: no social-plane add API exists yet, and
+    /// a creator-only group could never grow. The creator is the only one
+    /// who can open a freshly created group's settings sheet, so it is also
+    /// the only place left where a first member can be added.
+    func createGroupTapped(name: String, invite: String) {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, let service = service else { return }
+        guard !trimmed.isEmpty, !invite.isEmpty, let service = service else { return }
         service.createGroup(name: trimmed).onComplete { [weak self] outcome in
             Task { @MainActor in
                 guard let self = self else { return }
                 switch outcome {
                 case .success(let groupId) where !groupId.isEmpty:
-                    self.toast = "群已创建"
+                    self.toast = "群已创建 · 在群设置里添加首位成员 \(invite)"
                     self.refreshSessions()
                     self.refreshGroupsRoster()
                     self.requestGroupChat(groupId: groupId)
