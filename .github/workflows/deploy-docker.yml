@@ -54,10 +54,39 @@ jobs:
       DEMO_PASSWORD_PINNED: Demo-58610c42c9950348d2234db2
     steps:
       - name: Checkout
-        timeout-minutes: 3
-        uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+        timeout-minutes: 10
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          # Native git rather than actions/checkout: this self-hosted runner
+          # repeatedly loses its TLS session to github.com mid-clone
+          # ("GnuTLS recv error (-110)" / "HTTP2 framing layer"; runs
+          # 48605051710 and 48619389305), and actions/checkout aborts on the
+          # first failure. A shallow, retried native fetch rides out the
+          # flakiness. Only the deploy files are needed, so no submodules,
+          # LFS or full history; the git dir lives outside the workspace so
+          # later steps and the post-job cleanup see a clean tree.
+          dest="${GITHUB_WORKSPACE}"
+          gitdir="${RUNNER_TEMP}/chirp-deploy.git"
+          url="https://github.com/${GITHUB_REPOSITORY}.git"
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d "\n")"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          rm -rf "$gitdir"
+          git init -q --separate-git-dir "$gitdir" "$dest"
+          git -C "$dest" remote add origin "$url"
+          for attempt in 1 2 3 4 5; do
+            if git -C "$dest" fetch -q --depth=1 origin "$SHA" &&
+              git -C "$dest" checkout -q --detach FETCH_HEAD; then
+              exit 0
+            fi
+            echo "fetch attempt $attempt failed; retrying in $((attempt * 10))s"
+            sleep $((attempt * 10))
+          done
+          echo "fetch of $SHA failed after 5 attempts" >&2
+          exit 1
 
       - name: Login GHCR
         timeout-minutes: 3
