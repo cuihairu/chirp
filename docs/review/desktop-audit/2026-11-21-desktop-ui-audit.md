@@ -48,6 +48,18 @@ Tauri 在 Linux 走 WebKitGTK、在 macOS 走 WKWebView，两者都不暴露 CDP
 | `16-dialog-party` / `17-dialog-voice` / `18-dialog-devices` | 组队、语音房、我的在线设备 |
 | `19-narrow-1024` | 1024×640 窄窗口 |
 
+## 修订（2026-12-11，主题对齐后复核，源码口径）
+
+审计后桌面端已切到 indigo 主题（`7defdb0b`，CHIRP-UX-001 步骤三），台账里两条残余需按现状重判：
+
+1. **P2 失败描边 `error.main` 取值变了（未修，待裁决）**：11-27 把失败描边改挂 `error.main`，当时的依据是「dark 缺省 `#f44336`」——未覆盖 `error` 时成立；`7defdb0b` 主题对齐后 §2.1 danger 是 `#f87171`，
+   `apps/desktop/src/theme.ts` 的 `palette.error.main` 仍是 MUI 缺省 `#f44336`，与 web/harmony `error`/
+   `C.danger` `#f87171` 不再同值。本轮不改码也不动 theme.ts：改哪个值牵动 `color="error"`
+   的全部语义面（举报按钮等），属主题裁决。
+2. **P1 回退风险复核为否**：点号写法 `color="text.secondary"` 在 `apps/desktop/src` 与
+   `apps/web_companion/src` 现行均为 0 处；web_companion 两处 sx 里的 `color: 'text.primary'`
+   （MarqueeStrip.tsx、MessageBubble.tsx）经 sx 读取主题键，不是失效的 Typography 点号写法，保留。
+
 ## 详细发现（按严重度）
 
 ### P0
