@@ -22,7 +22,7 @@ CHIRP-UX-001 步骤三「每屏截图 vs mockup 对照」的 iOS 半边。androi
 | 02 聊天窗 | 02-chat.png | ChatView | 对齐（气泡几何实证） | `UnevenRoundedRectangle` 18 / 尾角 6（mine 右下、theirs 左下）；输入坞 40pt 胶囊 + 40pt 圆形 accent 发送键；回应 chip 挂下缘 |
 | 02b 群聊天窗 | — | ChatView | 对齐 | 他人消息带发送者行（meta 字阶） |
 | 03 好友 | 03-friends.png / 03-friends-game.png | FriendsView | 对齐 | 好友/游戏好友分段；游戏在线状态三态 chip（未绑定/已开启/已关闭）；状态面不可用如实注记 |
-| 04 通知中心 | 04-notifications.png | NotificationsView | 对齐 | 实时 feed；chip 语义按 kind（含 danger 变体，见未修项 1）；「服务端没有通知历史,登出即清」如实注记在说明节（NotificationsView.swift:136） |
+| 04 通知中心 | 04-notifications.png | NotificationsView | 对齐 | 实时 feed；chip 语义按 kind（消息=game/好友=live/组队=warn/系统=neutral）；「服务端没有通知历史,登出即清」如实注记在说明节（NotificationsView.swift:136） |
 | 05 我的 | 05-profile.png | ProfileView | 对齐 | 72 头像 + accent 环；ID 复制、设备、通知、词库、深色、关于、退出登录 |
 | 06 登录 | 06-login.png | LoginView | 对齐 | 基址提示文案与 `HostConfig` 实际行为一致（五平面按固定端口派生） |
 | 07 建群 | 07-group-create.png | SessionsView（alert） | **本轮修复** | 原只收群名；现必填「成员用户 ID」（群邀请制、无加好友 API，见 todo P1 平面路由缺口） |
@@ -32,7 +32,7 @@ CHIRP-UX-001 步骤三「每屏截图 vs mockup 对照」的 iOS 半边。androi
 
 ## 如实记录的未修项
 
-1. `ChipText.Tone` 含 `danger` 变体，§2.5 chip 语义表未定义（禁言/拒听应为 warn）；当前引用点少，未改待规范侧拍板。
+1. ~~`ChipText.Tone` 含 `danger` 变体，§2.5 chip 语义表未定义~~ 已修（`dc3bb19a`）：无任何调用点使用，删除该变体，受限态（禁言/拒听）统一 warn；按钮面的 danger 变体（§2.5 danger-ghost）保留。
 2. `ChatView.inputRow` 的 40pt 发送键/胶囊高、以及部分嵌套气泡形状为硬编码值，未收进 Theme token。
 3. `Theme.surface3` 已定义但无视图引用——§2.1「开关未开」底色在 iOS 端暂无对应屏。
 4. 截图口径缺口：本报告无实拍；用户真机目验时可按上表逐屏核对。
