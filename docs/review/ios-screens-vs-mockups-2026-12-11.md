@@ -33,11 +33,11 @@ CHIRP-UX-001 步骤三「每屏截图 vs mockup 对照」的 iOS 半边。androi
 ## 如实记录的未修项
 
 1. ~~`ChipText.Tone` 含 `danger` 变体，§2.5 chip 语义表未定义~~ 已修（`dc3bb19a`）：无任何调用点使用，删除该变体，受限态（禁言/拒听）统一 warn；按钮面的 danger 变体（§2.5 danger-ghost）保留。
-2. ~~气泡圆角 18/尾角 6 与 40pt 发送键为 ChatView 内硬编码值~~ 已修（提交见 todo 本单行）：Theme 新增
+2. ~~气泡圆角 18/尾角 6 与 40pt 发送键为 ChatView 内硬编码值~~ 已修（`8e36b2b2`）：Theme 新增
    `radiusBubble`/`radiusBubbleTail`（与 Android `radius_bubble`/`radius_bubble_tail`、Harmony `R.bubble`/`R.bubbleTail` 同值）
    与 `sendButton`，`bubbleShape`/`inputRow` 改引用；引导竖线宽、引用块最大宽、内边距等间距值仍为硬编码（§2.3 未给竖线/间距 token）。
 3. `Theme.surface3` 已定义但无视图引用——§2.1「开关未开」底色在 iOS 端暂无对应屏。iOS 端目前没有 `Toggle` 控件（android 的
-   game-presence 开关、harmony 通知页开关在 iOS 都没有对应开关）；iOS 使用系统原生开关时无法改「关」态底色，要落地需要自绘开关，属设计裁决，未擅动。
+   game-presence 开关、harmony 通知页开关在 iOS 都没有对应开关）；iOS 使用系统原生开关时无法改「关」态底色，要落地需要自绘开关，属设计裁决，未擅动（已记 todo 待裁决，`2612b518`）。
 4. 截图口径缺口：本报告无实拍；用户真机目验时可按上表逐屏核对。
 
 编译门禁：`.github/workflows/ios-app.yml`（run 48593699621 @ `8e55a5cf`：xcodegen + Simulator 构建 + `swift test`）。
