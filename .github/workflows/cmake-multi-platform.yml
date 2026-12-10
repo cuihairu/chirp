@@ -69,8 +69,23 @@ jobs:
       if: runner.os == 'Linux'
       # 限时+重试防卡死;update 容忍个别镜像源不可达(azure.archive 实证整段 Ign
       # 卡死,主源列表拿到即可装包,真缺列表 install 会快速失败)
+      # update must not be fatal, so a broken third-party mirror cannot wedge it;
+      # but if the main sources failed to load, install alone fails with
+      # "Unable to locate package" (run 149466037445, ubuntu-26.04). Retry update
+      # once when the package lists are empty, then fail with a clear error.
       run: |
-        timeout 900 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update || true
+        apt_update() {
+          timeout 900 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update || true
+          if ! apt-cache show ninja-build >/dev/null 2>&1; then
+            echo "apt lists empty after update; retrying with default retry policy"
+            timeout 900 sudo apt-get -o Acquire::Retries=3 update || true
+          fi
+          apt-cache show ninja-build >/dev/null 2>&1 || {
+            echo "ninja-build not in apt lists after retry; apt sources unavailable" >&2
+            exit 1
+          }
+        }
+        apt_update
         timeout 900 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y ninja-build protobuf-compiler pkg-config autoconf automake libtool libtool-bin autoconf-archive libtirpc-dev
 
     # macOS 镜像自带 cmake/ninja/pkg-config;C++ 依赖全走 vcpkg,brew 只补

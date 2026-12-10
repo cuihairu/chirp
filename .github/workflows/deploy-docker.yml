@@ -65,29 +65,39 @@ jobs:
           # ("GnuTLS recv error (-110)" / "HTTP2 framing layer"; runs
           # 48605051710 and 48619389305), and actions/checkout aborts on the
           # first failure. A shallow, retried native fetch rides out the
-          # flakiness. Only the deploy files are needed, so no submodules,
-          # LFS or full history; the git dir lives outside the workspace so
-          # later steps and the post-job cleanup see a clean tree.
+          # flakiness. Only deployments/docker/ is consumed downstream, so the
+          # fetch goes into a throwaway repo under RUNNER_TEMP (the runner
+          # pre-initializes GITHUB_WORKSPACE itself, so it is never touched)
+          # and only that directory is copied out. The first attempt runs
+          # immediately; the later delays stay well inside the step timeout.
           dest="${GITHUB_WORKSPACE}"
-          gitdir="${RUNNER_TEMP}/chirp-deploy.git"
+          src="${RUNNER_TEMP}/chirp-deploy-src"
           url="https://github.com/${GITHUB_REPOSITORY}.git"
           auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d "\n")"
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
-          rm -rf "$gitdir"
-          git init -q --separate-git-dir "$gitdir" "$dest"
-          git -C "$dest" remote add origin "$url"
+          rm -rf "$src"
+          git init -q "$src"
+          git -C "$src" remote add origin "$url"
+          ok=0
           for attempt in 1 2 3 4 5; do
-            if git -C "$dest" fetch -q --depth=1 origin "$SHA" &&
-              git -C "$dest" checkout -q --detach FETCH_HEAD; then
-              exit 0
+            if git -C "$src" fetch -q --depth=1 origin "$SHA" &&
+              git -C "$src" checkout -q --detach FETCH_HEAD; then
+              ok=1
+              break
             fi
             echo "fetch attempt $attempt failed; retrying in $((attempt * 10))s"
             sleep $((attempt * 10))
           done
-          echo "fetch of $SHA failed after 5 attempts" >&2
-          exit 1
+          if [ "$ok" -ne 1 ]; then
+            echo "fetch of $SHA failed after 5 attempts" >&2
+            exit 1
+          fi
+          mkdir -p "$dest/deployments"
+          rm -rf "$dest/deployments/docker"
+          cp -R "$src/deployments/docker" "$dest/deployments/docker"
+          ls -1 "$dest/deployments/docker"
 
       - name: Login GHCR
         timeout-minutes: 3
