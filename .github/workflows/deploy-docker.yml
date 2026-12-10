@@ -57,6 +57,7 @@ jobs:
         timeout-minutes: 10
         env:
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # Native git rather than actions/checkout: this self-hosted runner
