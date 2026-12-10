@@ -107,13 +107,14 @@ struct PresenceDot: View {
 }
 
 /// Status chip (chirp.css .chip): pill, 11/600, surface-2/secondary by
-/// default with semantic variants.
+/// default with the §2.5 semantic variants (live/game/warn; restricted
+/// states like mute or deafen use warn, there is no danger chip).
 struct ChipText: View {
     let text: String
     var tone: Tone = .neutral
 
     enum Tone {
-        case neutral, live, game, warn, danger
+        case neutral, live, game, warn
     }
 
     var body: some View {
@@ -131,7 +132,6 @@ struct ChipText: View {
         case .live: Theme.online
         case .game: Theme.accentSoft
         case .warn: Theme.warn
-        case .danger: Theme.danger
         }
     }
 
@@ -141,7 +141,6 @@ struct ChipText: View {
         case .live: Theme.online.opacity(0.12)
         case .game: Theme.accentDim
         case .warn: Theme.warn.opacity(0.12)
-        case .danger: Theme.danger.opacity(0.12)
         }
     }
 }
