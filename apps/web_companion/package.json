@@ -38,7 +38,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^31.0.1",
     "playwright": "1.65.2",
-    "ts-proto": "^2.23.13",
+    "ts-proto": "^2.24.2",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
