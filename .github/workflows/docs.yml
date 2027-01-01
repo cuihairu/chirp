@@ -43,7 +43,7 @@ jobs:
           version: 12
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
           # setup-node 的 pnpm 缓存要求 pnpm 已在场(上一步装好)才能算 store 路径。
@@ -59,7 +59,7 @@ jobs:
         run: pnpm build
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5.0.0
+        uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: ./docs/.vitepress/dist
 
