@@ -1,0 +1,1 @@
+{"stamp": "20270102-5be6731", "commit": "5be673110b5b1fe01af1ec387e2dafd8014679b0", "built": "2027-01-02 01:29 UTC", "components": {"cpp": ["darwin-arm64", "linux-arm64", "linux-x64", "windows-x64"], "symbols": ["linux-arm64", "linux-x64"], "desktop": ["darwin-arm64", "linux-arm64", "linux-x64", "windows-x64"], "go": ["any"], "ts": ["any"]}}
